@@ -19,6 +19,8 @@
 
 **現在のステータス**: Phase 0〜5 完了・公開済み（2026-11-25）。リポジトリも公開し、`main` への push で GitHub Pages（https://tntetsu.github.io/PyVisualizer/）に公開される（[docs/development-plan.md](docs/development-plan.md) 6 節の決定 5・6.2 節）。報告書は [docs/phase0-report.md](docs/phase0-report.md)〜[docs/phase5-report.md](docs/phase5-report.md)。パーサーは Lezer で確定。共通コア `js-interpreter/core` は JSInterpreter の作業ブランチ `feature/interp-core`（JSInterpreter の ADR-015）。フロントエンドは JSVisualizer の作業ブランチ `feature/multilang` の言語プロファイル（JSVisualizer の ADR-055）を使い、Python のプロファイルは [src/lang/python.js](src/lang/python.js)（[ADR-004](docs/adr/ADR-004-python-display-in-frontend.md)）。Python の値の表現は [ADR-002](docs/adr/ADR-002-python-value-representation.md)、トレースへの追加は [ADR-003](docs/adr/ADR-003-python-trace-additions.md)、Phase 5 で入れた機能は ADR-005〜007、公開後の修正は ADR-008（コード表示のオレンジを式にだけ付ける）・ADR-009（値の表記の細部・制御フローのループの else）・ADR-010（エラーメッセージを表示言語に合わせる。英語は CPython と同じ文面）・ADR-011（入門でよく使う書き方）・ADR-012（デコレーター・with・match）・ADR-013（random などのモジュール）。ジェネレーター（yield）とファイル（open()）は見送った（2026-11-25）。方針：リポジトリ構成は [ADR-001](docs/adr/ADR-001-repository-structure.md)、JSInterpreter・JSVisualizer への変更の main へのマージは学期後（2027年2月以降）、BhvVisualizer 連携（Phase 6）は今期の授業が終わってから着手する（2026-11-25 決定）。
 
+**次の作業（2026-11-30 に計画）**: CppVisualizer と同じ成熟度にするため、ハーネス・コンテキストの層を仕組みにする。計画は [docs/harness-plan.md](docs/harness-plan.md)（JavaVisualizer の計画を先に済ませる）。
+
 ## 関連リポジトリ
 
 | リポジトリ | 役割 | PyVisualizer との関係 |

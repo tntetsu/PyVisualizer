@@ -8,10 +8,10 @@
 
 - 台帳 XR-017（GoVisualizer のセッションが見つけた）：`id()` の番号の表を、モジュールの変数から実行の状態 `rt` に移した（`src/engine/builtins.js` の `objectId`）。同じプロセスで実行し直しても、同じプログラムは同じ数になる。テストは `tests/value-model.test.js` に 1 件（直す前に失敗を確認）
 - 確認：`npm test`（464 件）・`coverage:check`・`test:dom`（27 本・1917 件すべて変わらない）は通った。わざと壊す確認（mutation）も 48 通りすべて通った
-- 台帳 XR-017 を「済み」にした。台帳の 2 つの変更は agentic-coding-notes に名指しでコミットした（push は確認待ち）
+- 台帳 XR-017 を「済み」にした。台帳の 2 つの変更は agentic-coding-notes に名指しでコミットし、push 済み（`df04ae6` まで）
 - 台帳 XR-016（共通コアの写しの共有）：CI の `INTERP_CORE_REF` を `multilang-core-2026.12.01` に上げ、CLAUDE.md の「いまの最新」も直した。`scripts/capture-dom.mjs` に `--base-core <タグ>`（比べる相手だけ古い共通コア）を足し、`multilang-core-2026.11.25.2` と比べた：24_class_inheritance の 6 件だけ、インスタンスの誤った「変わった」の強調が消えた（意図した違い）。共有された写し 494 個が、共有なしでも前と中身が同じことも確かめた。台帳には「PyVisualizer の側は済み」を書いた（残りは JavaVisualizer の側なので、項目は open のまま）
 - 前のセッションの分（XR-013・XR-014・HAR-007〜009）は [handoff-history.md](handoff-history.md) の先頭
-- push：PyVisualizer は `82fa285` まで push 済み。それより後のコミット（引継ぎの文書と、この修正）は push していない（利用者の確認待ち）
+- push：PyVisualizer は `536f917` まで push 済み（利用者の確認を取った）。CI 46633789669 は新しい共通コアのタグで成功（公開はしていない）。この引継ぎの更新のコミットは文書だけなので push していない（HAR-008）
 
 ### 次のセッションの最初にやること
 

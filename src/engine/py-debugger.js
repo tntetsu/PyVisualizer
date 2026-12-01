@@ -12,6 +12,7 @@ import { TraceDebugger, ExecutionError, finalizePartialTrace } from 'js-interpre
 import { parse } from './parse.js';
 import { evaluate, createRecorder, PyScope, installInvoker } from './interpreter.js';
 import { PyError } from './values.js';
+import { drive } from './trampoline.js';
 import { setRuntimeLang } from './messages-en.js';
 
 /**
@@ -52,16 +53,16 @@ export function runPython(source, { maxSteps = 100_000, stdin = '', lang = 'ja' 
   const rt = { recorder, stdin: stdin === '' ? [] : stdin.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n') };
   installInvoker(rt);
   try {
-    evaluate(ast, env, rt, 0, 0);
+    drive(evaluate(ast, env, rt, 0, 0));   // 評価器はジェネレーター（ADR-015）
   } catch (e) {
     // exit()・quit()（捕まえられなかった SystemExit）は、その時点で正常に終わる（ADR-011）
     if (e?.exc?.cls?.name === 'SystemExit') {
       return { ast, trace: finalizePartialTrace(recorder.trace), consoleLogs: recorder.consoleLogs };
     }
-    // ホストの JS のスタックがあふれた場合は、Python の RecursionError として扱う
-    // （Node の既定のスタックで約 290 段。CPython の上限 1000 段より浅い。docs/phase0-report.md 3.2 節 g）
+    // ホストの JS のスタックがあふれた場合は、Python の RecursionError として扱う。評価器はトランポリンで動くので（ADR-015）、
+    // あふれるのは組み込みの側から利用者の関数を呼び戻す所（map・sorted の key・特殊メソッドなど）を通した再帰だけ（Node で約 550 段）
     const err = e instanceof RangeError && /call stack|too much recursion/i.test(e.message)
-      ? new PyError('RecursionError', '関数の呼び出しが深くなりすぎたため停止しました（再帰が止まっていない可能性があります）')
+      ? new PyError('RecursionError', '関数の呼び出しが深くなりすぎたため停止しました（組み込み関数（map・sorted など）に渡した関数や特殊メソッド（__str__ など）の中から呼び出しを重ねる再帰は、このツールでは Python 本体より浅い所で止まります）')
       : e;
     throw new ExecutionError(err, source, finalizePartialTrace(recorder.trace), ast, recorder.consoleLogs);
   }

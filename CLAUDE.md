@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- 反映済み: ADR-014 -->
+<!-- 反映済み: ADR-015 -->
 
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
@@ -44,7 +44,8 @@ PyVisualizer/
 ├── src/lang/python.js        # Python の言語プロファイル（エンジン・エディタ・色分け・実行トレースの行・valueModel。ADR-004）
 ├── src/engine/               # Python エンジン（Phase 0 のスパイクで作成、Phase 2 の土台）
 │   ├── parse.js              # Lezer の木 → AST、インデントの検査、構文エラーの日本語説明
-│   ├── interpreter.js        # 評価器（LEGB スコープ・Python の演算）。js-interpreter/core の Recorder・Scope 等を使う
+│   ├── interpreter.js        # 評価器（LEGB スコープ・Python の演算）。ジェネレーター関数で、js-interpreter/core の Recorder・Scope 等を使う（ADR-015）
+│   ├── trampoline.js         # 評価器の駆動役 drive()（ジェネレーターのスタックを配列で持ち、再帰で JS のスタックを使わない。GoVisualizer の写し。ADR-015）
 │   ├── builtins.js           # 組み込み関数・list/str/dict のメソッド・f 文字列の書式指定
 │   ├── values.js             # 値の表現（int の number/BigInt・PyFloat・tuple・set・PyDict・PyRange。ADR-002・005）、repr/str、比較、反復
 │   ├── objects.js            # クラス（PyClass・C3 の MRO）・インスタンス・例外のクラスの階層・特殊メソッドの呼び出し（ADR-006）

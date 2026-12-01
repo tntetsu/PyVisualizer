@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 反映済み: ADR-014 -->
+<!-- 反映済み: ADR-015 -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -225,7 +225,7 @@
         <li>The function passed to <code>map()</code> is called for all items when <code>map()</code> is called (Python itself calls it when each value is taken out)</li>
         <li><code>time.sleep()</code> returns at once without waiting, but times such as <code>time.time()</code> advance as if it had waited</li>
       </ul>
-      <p>Function calls stop when nested deeper than about 290 levels (Python itself allows 1000).</p>
+      <p>Function calls can be nested up to 1000 levels, the same as Python itself (the main program counts as one level). However, recursion that keeps calling through functions passed to built-in functions (such as <code>map()</code> and <code>sorted()</code>) or special methods such as <code>__str__</code> stops at about 500 levels. Deep recursion may take a few seconds to run.</p>
 
       <h3 id="input">Using input()</h3>
       <p>PyVisualizer runs the whole program first and then lets you step through it, so you cannot type input while it is running. Write the lines that <code>input()</code> reads in the <strong>“Input” box</strong> below the source, one per line, before pressing “▶ Run”.</p>

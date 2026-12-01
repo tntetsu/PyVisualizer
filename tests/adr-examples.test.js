@@ -440,3 +440,19 @@ test('ADR-014 例4：小数の整数乗は正確な値に最も近い小数に�
   assert.deepEqual(output('print(144 ** -3)\n'), ['3.3489797668038406e-07']);
   assert.throws(() => new PyDebugger('print(10.0 ** 400)\n'), (e) => e.cause?.pyType === 'OverflowError');
 });
+
+// ADR-015：評価器をジェネレーター＋トランポリンにし、再帰の深さの上限を CPython と同じ 1000 段にした（台帳 XR-018）
+test('ADR-015 例1：止まる再帰は CPython と同じ深さまで動く（total(998) は動き、total(999) は RecursionError）', () => {
+  const src = 'def total(n):\n    if n == 0:\n        return 0\n    return n + total(n - 1)\n\n\nprint(total(998))\n'
+    + 'try:\n    total(999)\nexcept RecursionError:\n    print("RecursionError")\n';
+  assert.deepEqual(output(src), ['498501', 'RecursionError']);
+});
+
+test('ADR-015 例2：組み込み関数に渡した関数の中から呼び出しを重ねる再帰は浅い所で止まり、そのことを説明する', () => {
+  // CPython では最後まで動く（900 段）。このツールでは、map が関数を呼び戻すたびに JS のスタックを使う
+  const src = 'def f(n):\n    if n == 0:\n        return 0\n    return list(map(f, [n - 1]))[0]\n\n\nprint(f(900))\n';
+  assert.throws(() => new PyDebugger(src), (e) => {
+    assert.match(e.message, /^RecursionError: 関数の呼び出しが深くなりすぎたため停止しました（組み込み関数（map・sorted など）に渡した関数や/);
+    return true;
+  });
+});

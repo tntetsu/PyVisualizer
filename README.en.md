@@ -1,6 +1,6 @@
 # PyVisualizer
 
-<!-- 反映済み: ADR-014 -->
+<!-- 反映済み: ADR-015 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — Hosted on GitHub Pages
 
@@ -125,7 +125,7 @@ Differences from CPython:
 - The default display of an instance (`<__main__.Dog object>`) and of `<map object>` has no address
 - The function passed to `map()` is called for all items when `map()` is called (CPython calls it as each value is taken out)
 - `time.sleep()` does not wait; it only advances times such as `time.time()`
-- The call depth limit is about 290 (CPython: 1000), and execution stops after 50,000 steps
+- The call depth limit is 1000, the same as CPython (ADR-015). Recursion that keeps calling through functions passed to built-in functions (such as `map` and `sorted`) or special methods (such as `__str__`) stops at about 500 levels. Execution stops after 50,000 steps
 
 ---
 

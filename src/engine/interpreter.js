@@ -1,9 +1,13 @@
 /**
- * interpreter.js — Python 評価器（Phase 0 スパイク）
+ * interpreter.js — Python 評価器
  *
  * JSInterpreter の共通コア（js-interpreter/core：Recorder・制御シグナル・Scope・クローン）を使い、
  * Python の意味論（スコープ・演算・真偽・反復）だけをここで実装する。
- * 対象範囲は docs/development-plan.md 4.1 節の MVP のうち、スパイクで確かめたい部分。
+ *
+ * 評価器の形はジェネレーター＋トランポリン（ADR-015。GoVisualizer の ADR-005 の写し）：子を評価する関数は function* で、
+ * 子の評価は `yield evaluate(…)` で駆動役（trampoline.js の drive）に渡す。Python の再帰が深くなっても JS のスタックは
+ * 深くならない。記録は共通コアの Recorder の enter()・exit() で、子の評価をはさむ。
+ * 組み込みの側から利用者の関数を呼ぶ所（ctx.call・特殊メソッド）は、同期の callFunction（入れ子の駆動役）を使う。
  */
 import {
   Recorder, Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal, ThrowSignal,
@@ -21,6 +25,7 @@ import {
 } from './objects.js';
 import { importModule } from './modules.js';
 import { missingItem, isCounter, counterBinop } from './lib/collections.js';
+import { drive } from './trampoline.js';
 
 const MAX_RECURSION = 1000;
 
@@ -327,7 +332,7 @@ function paramName(p) {
   return null;
 }
 
-function makeFunction(node, env, rt, depth, callDepth) {
+function* makeFunction(node, env, rt, depth, callDepth) {
   if (!node.pyScope) node.pyScope = analyzeScope(node);
   // 引数の仕様：pos（位置・キーワードどちらでも）・rest（*args）・kwonly（* の後ろ）・kwrest（**kwargs）。
   // デフォルト引数は def の時点で 1 回だけ評価する（Python の意味論）
@@ -339,7 +344,7 @@ function makeFunction(node, env, rt, depth, callDepth) {
     if (p.type === 'KeywordRestElement') { spec.push({ name: p.argument.name, kind: 'kwrest' }); continue; }
     spec.push({
       name: paramName(p), kind: afterStar ? 'kwonly' : 'pos',
-      default: p.type === 'AssignmentPattern' ? evaluate(p.right, env, rt, depth, callDepth) : undefined,
+      default: p.type === 'AssignmentPattern' ? yield evaluate(p.right, env, rt, depth, callDepth) : undefined,
     });
   }
   return {
@@ -398,7 +403,13 @@ function bindArgs(fn, args, kwargs, env, loc) {
   return spec.map(p => vals.get(p.name));
 }
 
+/** 関数を呼ぶ（同期。組み込みの側から利用者の関数を呼び戻す所で使う。その場で入れ子の駆動役を回す） */
 export function callFunction(callee, args, kwargs, rt, depth, callDepth, loc, env = null) {
+  return drive(callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env));
+}
+
+/** 関数を呼ぶ（評価器の中から。`yield callFunctionG(…)`） */
+function* callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env = null) {
   if (typeof callee === 'function') {
     return callee(args, kwargs, {
       rt, loc, env,
@@ -406,11 +417,12 @@ export function callFunction(callee, args, kwargs, rt, depth, callDepth, loc, en
       binop: (op, a, b) => binop(op, a, b, loc),   // divmod・pow が演算子と同じ規則で計算するため
     });
   }
-  if (isClass(callee)) return instantiate(callee, args, kwargs, rt, depth, callDepth, loc, env);
+  if (isClass(callee)) return yield instantiate(callee, args, kwargs, rt, depth, callDepth, loc, env);
   if (!callee || callee.__type__ !== 'JSFunction') {
     throw new PyError('TypeError', `${typeName(callee)} は関数ではないので呼び出せません`, loc);
   }
-  if (callDepth + 1 > MAX_RECURSION) {
+  // モジュールのフレームも 1 段と数える（CPython と同じ。sum(998) までは動き、sum(999) で RecursionError。ADR-015）
+  if (callDepth + 2 > MAX_RECURSION) {
     throw new PyError('RecursionError', `関数の呼び出しが ${MAX_RECURSION} 段を超えました（再帰が止まっていない可能性があります）`, loc);
   }
   const fenv = new PyScope(callee.closure, 'function', callee.scope);
@@ -426,7 +438,7 @@ export function callFunction(callee, args, kwargs, rt, depth, callDepth, loc, en
   }
   let result;
   try {
-    result = evaluate(callee.body, fenv, rt, depth, callDepth + 1);
+    result = yield evaluate(callee.body, fenv, rt, depth, callDepth + 1);
   } finally {
     if (recorder) recorder.popFrame();
   }
@@ -453,11 +465,11 @@ export function installInvoker(rt) {
 }
 
 /** クラスを呼んでインスタンスを作る（__init__ があれば呼ぶ） */
-function instantiate(cls, args, kwargs, rt, depth, callDepth, loc, env) {
+function* instantiate(cls, args, kwargs, rt, depth, callDepth, loc, env) {
   const inst = isExceptionClass(cls) ? makeException(cls, args) : makeInstance(cls);
   const init = classLookup(cls, '__init__');
   if (init !== undefined) {
-    const r = callFunction(init, [inst, ...args], kwargs, rt, depth, callDepth, loc, env);
+    const r = yield callFunctionG(init, [inst, ...args], kwargs, rt, depth, callDepth, loc, env);
     if (r !== null && r !== undefined) throw new PyError('TypeError', '__init__() は None を返さなければなりません', loc);
   } else if (args.length || Object.keys(kwargs).length) {
     throw new PyError('TypeError', `${cls.name}() は引数を受け取りません`, loc);
@@ -494,10 +506,10 @@ function exceptMatches(t, exc, loc) {
 // ── with・match（ADR-012） ─────────────────────────────────────────────────────
 
 /** with の items[i] 以降を実行する（複数の項目は入れ子の with と同じ） */
-function runWith(node, i, env, rt, d, callDepth) {
-  if (i === node.items.length) return evaluate(node.body, env, rt, d, callDepth);
+function* runWith(node, i, env, rt, d, callDepth) {
+  if (i === node.items.length) return yield evaluate(node.body, env, rt, d, callDepth);
   const item = node.items[i];
-  const mgr = evaluate(item.context, env, rt, d, callDepth);
+  const mgr = yield evaluate(item.context, env, rt, d, callDepth);
   if (!isInstance(mgr) || classLookup(mgr.cls, '__enter__') === undefined || classLookup(mgr.cls, '__exit__') === undefined) {
     throw new PyError('TypeError', `${typeName(mgr)} は with で使えません（__enter__ と __exit__ がありません）`, item.loc);
   }
@@ -505,12 +517,11 @@ function runWith(node, i, env, rt, d, callDepth) {
   if (item.target) {
     // as の代入を WithBinding として記録する（「人」のステップが止まる）
     const binding = { type: 'WithBinding', loc: item.loc, end: item.end };
-    const bind = () => { assignTarget(item.target, value, env, rt, d, callDepth); return value; };
-    if (rt.recorder) rt.recorder.record(binding, env, d, callDepth, bind); else bind();
+    yield recorded(rt, binding, env, d, callDepth, bindTarget(item.target, value, env, rt, d, callDepth));
   }
   let r;
   try {
-    r = runWith(node, i + 1, env, rt, d, callDepth);
+    r = yield runWith(node, i + 1, env, rt, d, callDepth);
   } catch (err) {
     const exc = toPyException(err);
     if (!exc) throw err;
@@ -540,26 +551,26 @@ function patternNames(p) {
 const SELF_MATCH_TYPES = new Set(['bool', 'int', 'float', 'str', 'list', 'tuple', 'dict', 'set']);
 
 /** subject がパターン p に当てはまるか。当てはまれば、取り込んだ名前と値を binds に入れる */
-function matchPattern(p, v, binds, env, rt, d, callDepth) {
+function* matchPattern(p, v, binds, env, rt, d, callDepth) {
   const ev = (n) => evaluate(n, env, rt, d, callDepth);
   switch (p.type) {
     case 'WildcardPattern': return true;
     case 'CapturePattern': binds.set(p.name, v); return true;
     case 'LiteralPattern': {
-      const lit = ev(p.value);
+      const lit = yield ev(p.value);
       // None・True・False は is で比べる（1 は case True: に当てはまらない）
       return lit === null || typeof lit === 'boolean' ? v === lit : pyEq(v, lit);
     }
-    case 'ValuePattern': return pyEq(v, ev(p.value));
+    case 'ValuePattern': return pyEq(v, yield ev(p.value));
     case 'AsPattern': {
-      if (!matchPattern(p.pattern, v, binds, env, rt, d, callDepth)) return false;
+      if (!(yield matchPattern(p.pattern, v, binds, env, rt, d, callDepth))) return false;
       binds.set(p.name, v);
       return true;
     }
     case 'OrPattern':
       for (const alt of p.patterns) {
         const b = new Map(binds);
-        if (matchPattern(alt, v, b, env, rt, d, callDepth)) { for (const [k, x] of b) binds.set(k, x); return true; }
+        if (yield matchPattern(alt, v, b, env, rt, d, callDepth)) { for (const [k, x] of b) binds.set(k, x); return true; }
       }
       return false;
     case 'SequencePattern': {
@@ -569,62 +580,83 @@ function matchPattern(p, v, binds, env, rt, d, callDepth) {
       const star = p.elements.findIndex(e => e.type === 'StarPattern');
       if (star < 0 ? items.length !== p.elements.length : items.length < p.elements.length - 1) return false;
       const after = p.elements.length - star - 1;
-      return p.elements.every((e, i) => {
-        if (e.type === 'StarPattern') { if (e.name) binds.set(e.name, items.slice(star, items.length - after)); return true; }
+      for (let i = 0; i < p.elements.length; i++) {
+        const e = p.elements[i];
+        if (e.type === 'StarPattern') { if (e.name) binds.set(e.name, items.slice(star, items.length - after)); continue; }
         const x = star < 0 || i < star ? items[i] : items[items.length - (p.elements.length - i)];
-        return matchPattern(e, x, binds, env, rt, d, callDepth);
-      });
+        if (!(yield matchPattern(e, x, binds, env, rt, d, callDepth))) return false;
+      }
+      return true;
     }
     case 'MappingPattern': {
       if (!isDict(v)) return false;
       const used = [];
       for (let i = 0; i < p.keys.length; i++) {
-        const k = ev(p.keys[i].value);
+        const k = yield ev(p.keys[i].value);
         if (!dictHas(v, k, p.loc)) return false;
         used.push(k);
-        if (!matchPattern(p.values[i], dictGet(v, k, p.loc), binds, env, rt, d, callDepth)) return false;
+        if (!(yield matchPattern(p.values[i], dictGet(v, k, p.loc), binds, env, rt, d, callDepth))) return false;
       }
       if (p.rest) binds.set(p.rest, makeDict(dictEntries(v).filter(([k]) => !used.some(u => pyEq(u, k)))));
       return true;
     }
     case 'ClassPattern': {
-      const cls = ev(p.cls);
+      const cls = yield ev(p.cls);
       if (!truthy(BUILTINS.isinstance([v, cls], {}, { loc: p.loc }))) return false;
       if (p.args.length) {
         if (typeof cls === 'function' && SELF_MATCH_TYPES.has(cls.pyName)) {
           if (p.args.length > 1) throw new PyError('TypeError', `${cls.pyName}() のパターンの位置引数は 1 つまでです`, p.loc);
-          if (!matchPattern(p.args[0], v, binds, env, rt, d, callDepth)) return false;
+          if (!(yield matchPattern(p.args[0], v, binds, env, rt, d, callDepth))) return false;
         } else {
           const names = isClass(cls) ? classLookup(cls, '__match_args__') : undefined;
           if (!isTuple(names) || names.length < p.args.length) {
             throw new PyError('TypeError', `${isClass(cls) ? cls.name : typeName(cls)}() のパターンに位置引数を使うには __match_args__ が必要です`, p.loc);
           }
           for (let i = 0; i < p.args.length; i++) {
-            if (!matchAttr(v, names[i], p.args[i], binds, env, rt, d, callDepth)) return false;
+            if (!(yield matchAttr(v, names[i], p.args[i], binds, env, rt, d, callDepth))) return false;
           }
         }
       }
-      return p.keywords.every(k => matchAttr(v, k.name, k.pattern, binds, env, rt, d, callDepth));
+      for (const k of p.keywords) {
+        if (!(yield matchAttr(v, k.name, k.pattern, binds, env, rt, d, callDepth))) return false;
+      }
+      return true;
     }
   }
   throw new PyError('NotImplemented', `${p.type} はまだ評価できません`, p.loc);
 }
 
 /** クラスのパターンの属性 name が pattern に当てはまるか（属性がなければ当てはまらない） */
-function matchAttr(v, name, pattern, binds, env, rt, d, callDepth) {
+function* matchAttr(v, name, pattern, binds, env, rt, d, callDepth) {
   let x;
   try { x = getAttr(v, name, pattern.loc); } catch (err) { if (err instanceof PyError && err.pyType === 'AttributeError') return false; throw err; }
-  return matchPattern(pattern, x, binds, env, rt, d, callDepth);
+  return yield matchPattern(pattern, x, binds, env, rt, d, callDepth);
 }
 
 /** 並びの要素を評価する。*xs は中身を展開する（[*a, 1]。ADR-011） */
-function spreadElements(elements, ev) {
+function* spreadElements(elements, env, rt, d, callDepth) {
   const out = [];
   for (const e of elements) {
-    if (e.type === 'SpreadElement') out.push(...iterate(ev(e.argument), e.loc));
-    else out.push(ev(e));
+    if (e.type === 'SpreadElement') out.push(...iterate(yield evaluate(e.argument, env, rt, d, callDepth), e.loc));
+    else out.push(yield evaluate(e, env, rt, d, callDepth));
   }
   return out;
+}
+
+/** 記録の enter と exit で、子のジェネレーター body の評価をはさむ（共通コアの Recorder の record() のジェネレーター版） */
+function* recorded(rt, node, env, depth, callDepth, body) {
+  const rec = rt.recorder;
+  if (!rec) return yield body;
+  const tok = rec.enter(node, env, depth, callDepth);
+  const v = yield body;
+  rec.exit(tok, v);
+  return v;
+}
+
+/** 代入先に item を代入して、item を返す（LoopBinding・WithBinding の記録の中身） */
+function* bindTarget(target, item, env, rt, d, callDepth) {
+  yield assignTarget(target, item, env, rt, d, callDepth);
+  return item;
 }
 
 // ── 代入 ──────────────────────────────────────────────────────────────────────
@@ -650,35 +682,44 @@ function unpackStar(value, elements, star, loc) {
   return [...items.slice(0, star), items.slice(star, items.length - after), ...items.slice(items.length - after)];
 }
 
-function assignTarget(target, value, env, rt, d, callDepth) {
+function* assignTarget(target, value, env, rt, d, callDepth) {
+  const ev = (n) => evaluate(n, env, rt, d, callDepth);
   switch (target.type) {
     case 'Identifier': assignName(target.name, value, env, target.loc); return;
     case 'TupleExpression':
     case 'ArrayExpression': {
       const star = target.elements.findIndex(t => t.type === 'SpreadElement');
       const items = star < 0 ? unpack(value, target.elements.length, target.loc) : unpackStar(value, target.elements, star, target.loc);
-      target.elements.forEach((t, i) => assignTarget(t.type === 'SpreadElement' ? t.argument : t, items[i], env, rt, d, callDepth));
+      for (let i = 0; i < target.elements.length; i++) {
+        const t = target.elements[i];
+        yield assignTarget(t.type === 'SpreadElement' ? t.argument : t, items[i], env, rt, d, callDepth);
+      }
       return;
     }
     case 'MemberExpression': {
       if (!target.computed) {
-        setAttr(evaluate(target.object, env, rt, d, callDepth), target.property.name, value, target.loc);
+        setAttr(yield ev(target.object), target.property.name, value, target.loc);
         return;
       }
       if (target.property.type === 'SliceExpression') {
-        const obj = evaluate(target.object, env, rt, d, callDepth);
-        const p = target.property;
-        const bounds = [p.lower, p.upper, p.step].map(x => (x ? num(evaluate(x, env, rt, d, callDepth)) : null));
-        setSlice(obj, bounds, value, target.loc);
+        const obj = yield ev(target.object);
+        setSlice(obj, yield* sliceBounds(target.property, ev), value, target.loc);
         return;
       }
-      const obj = evaluate(target.object, env, rt, d, callDepth);
-      const key = evaluate(target.property, env, rt, d, callDepth);
+      const obj = yield ev(target.object);
+      const key = yield ev(target.property);
       setItem(obj, key, value, target.loc);
       return;
     }
   }
   throw new PyError('SyntaxError', 'ここには代入できません', target.loc);
+}
+
+/** スライスの lower・upper・step をこの順に評価して数にする（書いていないものは null） */
+function* sliceBounds(p, ev) {
+  const out = [];
+  for (const x of [p.lower, p.upper, p.step]) out.push(x ? num(yield ev(x)) : null);
+  return out;
 }
 
 /** obj[lo:hi:st] = value（list だけ）。step が 1 なら長さが変わってよい。拡張スライスは同じ長さのときだけ */
@@ -698,7 +739,7 @@ function setSlice(obj, [lo, hi, st], value, loc) {
 }
 
 /** del の対象を消す */
-function deleteTarget(t, env, rt, d, callDepth) {
+function* deleteTarget(t, env, rt, d, callDepth) {
   if (t.type === 'Identifier') {
     const scope = env.pyScope;
     const home = scope?.globals.has(t.name) ? rootOf(env) : env;
@@ -706,18 +747,18 @@ function deleteTarget(t, env, rt, d, callDepth) {
     home.bindings.delete(t.name);
     return;
   }
-  const obj = evaluate(t.object, env, rt, d, callDepth);
+  const ev = (n) => evaluate(n, env, rt, d, callDepth);
+  const obj = yield ev(t.object);
   if (!t.computed) { delAttr(obj, t.property.name, t.loc); return; }
   if (t.property.type === 'SliceExpression') {
     if (!isList(obj)) throw new PyError('TypeError', `${typeName(obj)} の要素は消せません`, t.loc);
-    const p = t.property;
-    const bounds = [p.lower, p.upper, p.step].map(x => (x ? num(evaluate(x, env, rt, d, callDepth)) : null));
+    const bounds = yield* sliceBounds(t.property, ev);
     const idx = new Set(sliceIndices(obj.length, ...bounds, t.loc));
     const keep = obj.filter((_, i) => !idx.has(i));
     obj.splice(0, obj.length, ...keep);
     return;
   }
-  const key = evaluate(t.property, env, rt, d, callDepth);
+  const key = yield ev(t.property);
   if (isDict(obj)) { dictDelete(obj, key, t.loc); return; }
   if (isList(obj)) { obj.splice(normIndex(obj, key, t.loc, true), 1); return; }
   throw new PyError('TypeError', `${typeName(obj)} の要素は消せません`, t.loc);
@@ -726,9 +767,9 @@ function deleteTarget(t, env, rt, d, callDepth) {
 /**
  * 内包表記を評価する。内包表記ごとのスコープ（ループ変数が外に漏れない）を作り、
  * 最初の iter だけを外側のスコープで評価する。各回のループ変数への代入は LoopBinding として記録する。
- * emit(cenv) は、すべての for と if を通った組み合わせごとに呼ばれる。
+ * emit(cenv) は、すべての for と if を通った組み合わせごとに呼ばれるジェネレーター関数。
  */
-function comprehend(node, env, rt, d, callDepth, emit) {
+function* comprehend(node, env, rt, d, callDepth, emit) {
   if (!node.pyScope) {
     const locals = new Set();
     const add = (t) => {
@@ -740,18 +781,19 @@ function comprehend(node, env, rt, d, callDepth, emit) {
     node.pyScope = { locals, globals: new Set(), nonlocals: new Set() };
   }
   const cenv = new PyScope(env, 'comprehension', node.pyScope);
-  const loop = (gi) => {
-    if (gi === node.generators.length) { emit(cenv); return; }
+  function* loop(gi) {
+    if (gi === node.generators.length) { yield emit(cenv); return; }
     const g = node.generators[gi];
-    const iterable = evaluate(g.iter, gi === 0 ? env : cenv, rt, d, callDepth);
+    const iterable = yield evaluate(g.iter, gi === 0 ? env : cenv, rt, d, callDepth);
     const binding = { type: 'LoopBinding', loc: g.target.loc, end: g.target.end };
     for (const item of iterate(iterable, g.iter.loc)) {
-      const bind = () => { assignTarget(g.target, item, cenv, rt, d + 1, callDepth); return item; };
-      if (rt.recorder) rt.recorder.record(binding, cenv, d, callDepth, bind); else bind();
-      if (g.ifs.every(c => truthy(evaluate(c, cenv, rt, d, callDepth)))) loop(gi + 1);
+      yield recorded(rt, binding, cenv, d, callDepth, bindTarget(g.target, item, cenv, rt, d + 1, callDepth));
+      let ok = true;
+      for (const c of g.ifs) if (!truthy(yield evaluate(c, cenv, rt, d, callDepth))) { ok = false; break; }
+      if (ok) yield loop(gi + 1);
     }
-  };
-  loop(0);
+  }
+  yield loop(0);
 }
 
 // ── 評価 ──────────────────────────────────────────────────────────────────────
@@ -759,17 +801,22 @@ function comprehend(node, env, rt, d, callDepth, emit) {
 const isSignal = (r) => r instanceof ReturnSignal || r instanceof BreakSignal || r instanceof ContinueSignal || r instanceof ThrowSignal;
 
 /**
+ * ノードを評価するジェネレーター（`yield evaluate(…)` で駆動役に渡す。最上位は drive(evaluate(…))）
  * @param {object} node
  * @param {PyScope} env
  * @param {{recorder: Recorder|null}} rt
  */
-export function evaluate(node, env, rt, depth = 0, callDepth = 0) {
+export function* evaluate(node, env, rt, depth = 0, callDepth = 0) {
   if (!node) return undefined;
-  if (rt.recorder) return rt.recorder.record(node, env, depth, callDepth, () => _eval(node, env, rt, depth, callDepth));
-  return _eval(node, env, rt, depth, callDepth);
+  const rec = rt.recorder;
+  if (!rec) return yield* _eval(node, env, rt, depth, callDepth);
+  const tok = rec.enter(node, env, depth, callDepth);
+  const v = yield* _eval(node, env, rt, depth, callDepth);
+  rec.exit(tok, v);
+  return v;
 }
 
-function _eval(node, env, rt, depth, callDepth) {
+function* _eval(node, env, rt, depth, callDepth) {
   const d = depth + 1;
   const ev = (n, e = env) => evaluate(n, e, rt, d, callDepth);
 
@@ -778,31 +825,32 @@ function _eval(node, env, rt, depth, callDepth) {
     case 'BlockStatement': {
       let result;
       for (const s of node.body) {
-        result = ev(s);
+        result = yield ev(s);
         if (isSignal(result)) return result;
       }
       return node.type === 'Program' ? result : undefined;
     }
-    case 'ExpressionStatement': return ev(node.expression);
+    case 'ExpressionStatement': return yield ev(node.expression);
     case 'EmptyStatement':
     case 'GlobalStatement':     return undefined;
     case 'DeleteStatement':
-      for (const t of node.targets) deleteTarget(t, env, rt, d, callDepth);
+      for (const t of node.targets) yield deleteTarget(t, env, rt, d, callDepth);
       return undefined;
 
     case 'ClassDeclaration': {
-      const bases = node.bases.map(b => {
-        const v = ev(b);
+      const bases = [];
+      for (const b of node.bases) {
+        const v = yield ev(b);
         if (!isClass(v)) throw new PyError('TypeError', `基底クラスには クラスを書きます（${typeName(v)} が書かれています）`, b.loc);
-        return v;
-      });
+        bases.push(v);
+      }
       // クラスの本体は自分のスコープで実行し、そこで作った名前がクラスの属性になる
       if (!node.pyScope) {
         const sc = analyzeScope({ params: [], body: node.body });
         node.pyScope = sc;
       }
       const cenv = new PyScope(env, 'class', node.pyScope);
-      const r = ev(node.body, cenv);
+      const r = yield ev(node.body, cenv);
       if (isSignal(r)) return r;
       const cls = new PyClass(node.id.name, bases.length ? bases : [ObjectClass], Object.fromEntries(cenv.bindings));
       for (const b of cenv.bindings.values()) {
@@ -819,33 +867,34 @@ function _eval(node, env, rt, depth, callDepth) {
     }
 
     case 'DecoratedStatement': {   // @dec：デコレーターの式を先に評価し、定義のあと下から順に適用する（ADR-012）
-      const decs = node.decorators.map(x => ev(x));
-      const r = ev(node.definition);
+      const decs = [];
+      for (const x of node.decorators) decs.push(yield ev(x));
+      const r = yield ev(node.definition);
       if (isSignal(r)) return r;
       const name = node.definition.id.name;
       let v = lookup(name, env, node.loc);
-      for (let i = decs.length - 1; i >= 0; i--) v = callFunction(decs[i], [v], {}, rt, d, callDepth, node.decorators[i].loc, env);
+      for (let i = decs.length - 1; i >= 0; i--) v = yield callFunctionG(decs[i], [v], {}, rt, d, callDepth, node.decorators[i].loc, env);
       assignName(name, v, env, node.loc);
       return undefined;
     }
 
     case 'WithStatement':   // with 式 as 名前:（ADR-012）
-      return runWith(node, 0, env, rt, d, callDepth);
+      return yield runWith(node, 0, env, rt, d, callDepth);
 
     case 'MatchStatement': {   // match 式: case パターン:（ADR-012）
-      const subject = ev(node.subject);
+      const subject = yield ev(node.subject);
       for (const c of node.cases) {
         const binds = new Map();
         // case を試すたびに CaseTest として記録する（値は当てはまったか。制御フローのビューの「×N」が試した回数になる）
-        const test = () => matchPattern(c.pattern, subject, binds, env, rt, d, callDepth);
-        const matched = rt.recorder ? rt.recorder.record({ type: 'CaseTest', loc: c.head.loc, end: c.head.end }, env, d, callDepth, test) : test();
+        const matched = yield recorded(rt, { type: 'CaseTest', loc: c.head.loc, end: c.head.end }, env, d, callDepth,
+          matchPattern(c.pattern, subject, binds, env, rt, d, callDepth));
         if (!matched) continue;
         // 当てはまった case を CaseBinding として記録する（「人」のステップが止まる。取り込んだ名前に代入する）
         const binding = { type: 'CaseBinding', loc: c.head.loc, end: c.head.end };
         const bind = () => { for (const [k, v] of binds) assignName(k, v, env, c.loc); return subject; };
         if (rt.recorder) rt.recorder.record(binding, env, d, callDepth, bind); else bind();
-        if (c.guard && !truthy(ev(c.guard))) continue;
-        const r = ev(c.body);
+        if (c.guard && !truthy(yield ev(c.guard))) continue;
+        const r = yield ev(c.body);
         return isSignal(r) ? r : undefined;
       }
       return undefined;
@@ -858,16 +907,16 @@ function _eval(node, env, rt, depth, callDepth) {
       let result;
       let pending = null;   // finally のあとで投げ直す例外
       try {
-        const r = ev(node.block);
+        const r = yield ev(node.block);
         if (isSignal(r)) result = r;
-        else if (node.orelse) { const r2 = ev(node.orelse); if (isSignal(r2)) result = r2; }
+        else if (node.orelse) { const r2 = yield ev(node.orelse); if (isSignal(r2)) result = r2; }
       } catch (err) {
         const exc = toPyException(err);
         if (!exc) throw err;   // 上限超過・未対応の構文などは except で捕まえない
         if (rec) { trimFailedTry(rec.trace, traceStart); rec.curEnv = savedCurEnv; }
         pending = err;
         for (const h of node.handlers) {
-          if (h.exType && !exceptMatches(ev(h.exType), exc, h.loc)) continue;
+          if (h.exType && !exceptMatches(yield ev(h.exType), exc, h.loc)) continue;
           pending = null;
           // 捕まえた時点（except の行）を ExceptBinding として記録する（「人」のステップが止まる）
           const binding = { type: 'ExceptBinding', loc: h.head.loc, end: h.head.end };
@@ -875,7 +924,7 @@ function _eval(node, env, rt, depth, callDepth) {
           if (rec) rec.record(binding, env, d, callDepth, bind); else bind();
           rt.excStack = [...(rt.excStack ?? []), exc];
           try {
-            const r = ev(h.body);
+            const r = yield ev(h.body);
             if (isSignal(r)) result = r;
           } catch (err2) {
             pending = err2;
@@ -887,7 +936,7 @@ function _eval(node, env, rt, depth, callDepth) {
         }
       }
       if (node.finalizer) {
-        const rf = ev(node.finalizer);
+        const rf = yield ev(node.finalizer);
         if (isSignal(rf)) return rf;   // finally の return / break は、例外や前の return より優先する
       }
       if (pending) throw pending;
@@ -900,10 +949,10 @@ function _eval(node, env, rt, depth, callDepth) {
         if (!top) throw new PyError('RuntimeError', '投げ直す例外がありません（raise だけの文は except の中で使います）', node.loc);
         raise(top, node.loc);
       }
-      let v = ev(node.exc);
-      if (isExceptionClass(v)) v = instantiate(v, [], {}, rt, d, callDepth, node.loc, env);
+      let v = yield ev(node.exc);
+      if (isExceptionClass(v)) v = yield instantiate(v, [], {}, rt, d, callDepth, node.loc, env);
       if (!isException(v)) throw new PyError('TypeError', `raise できるのは例外だけです（${typeName(v)}）`, node.loc);
-      if (node.cause) ev(node.cause);
+      if (node.cause) yield ev(node.cause);
       raise(v, node.loc);
       return undefined;
     }
@@ -927,83 +976,83 @@ function _eval(node, env, rt, depth, callDepth) {
     }
 
     case 'AssertStatement':
-      if (!truthy(ev(node.test))) {
-        raise(makeException(EXCEPTIONS.AssertionError, node.msg ? [ev(node.msg)] : []), node.loc);
+      if (!truthy(yield ev(node.test))) {
+        raise(makeException(EXCEPTIONS.AssertionError, node.msg ? [yield ev(node.msg)] : []), node.loc);
       }
       return undefined;
     case 'BreakStatement':      return new BreakSignal();
     case 'ContinueStatement':   return new ContinueSignal();
-    case 'ReturnStatement':     return new ReturnSignal(node.argument ? ev(node.argument) : null);
+    case 'ReturnStatement':     return new ReturnSignal(node.argument ? yield ev(node.argument) : null);
 
     case 'IfStatement':
-      if (truthy(ev(node.test))) return ev(node.consequent);
-      return node.alternate ? ev(node.alternate) : undefined;
+      if (truthy(yield ev(node.test))) return yield ev(node.consequent);
+      return node.alternate ? yield ev(node.alternate) : undefined;
 
     case 'WhileStatement': {
       let broke = false;
-      while (truthy(ev(node.test))) {
-        const r = ev(node.body);
+      while (truthy(yield ev(node.test))) {
+        const r = yield ev(node.body);
         if (r instanceof BreakSignal) { broke = true; break; }
         if (r instanceof ContinueSignal) continue;
         if (isSignal(r)) return r;
       }
-      if (!broke && node.orelse) { const r = ev(node.orelse); if (isSignal(r)) return r; }
+      if (!broke && node.orelse) { const r = yield ev(node.orelse); if (isSignal(r)) return r; }
       return undefined;
     }
 
     case 'ForOfStatement': {
-      const iterable = ev(node.right);
+      const iterable = yield ev(node.right);
       // 各回のループ変数への代入を LoopBinding として記録する（humanStep が各回で止まる。phase0-report 3.2 節 f）
       const binding = { type: 'LoopBinding', loc: node.left.loc, end: node.left.end };
       let broke = false;
       for (const item of iterate(iterable, node.right.loc)) {
-        const bind = () => { assignTarget(node.left, item, env, rt, d + 1, callDepth); return item; };
-        if (rt.recorder) rt.recorder.record(binding, env, d, callDepth, bind); else bind();
-        const r = ev(node.body);
+        yield recorded(rt, binding, env, d, callDepth, bindTarget(node.left, item, env, rt, d + 1, callDepth));
+        const r = yield ev(node.body);
         if (r instanceof BreakSignal) { broke = true; break; }
         if (r instanceof ContinueSignal) continue;
         if (isSignal(r)) return r;
       }
-      if (!broke && node.orelse) { const r = ev(node.orelse); if (isSignal(r)) return r; }
+      if (!broke && node.orelse) { const r = yield ev(node.orelse); if (isSignal(r)) return r; }
       return undefined;
     }
 
     case 'FunctionDeclaration':
-      assignName(node.id.name, makeFunction(node, env, rt, d, callDepth), env, node.loc);
+      assignName(node.id.name, yield makeFunction(node, env, rt, d, callDepth), env, node.loc);
       return undefined;
 
     case 'ArrowFunctionExpression':
-      return makeFunction(node, env, rt, d, callDepth);
+      return yield makeFunction(node, env, rt, d, callDepth);
 
     case 'AssignmentExpression': {
       if (node.operator === '=') {
-        const value = ev(node.right);
-        assignTarget(node.left, value, env, rt, d, callDepth);
-        for (const t of node.extraTargets ?? []) assignTarget(t, value, env, rt, d, callDepth);
+        const value = yield ev(node.right);
+        yield assignTarget(node.left, value, env, rt, d, callDepth);
+        for (const t of node.extraTargets ?? []) yield assignTarget(t, value, env, rt, d, callDepth);
         return value;
       }
       const op = node.operator.slice(0, -1);
       const t = node.left;
       if (t.type === 'Identifier') {
         const cur = lookup(t.name, env, t.loc);
-        const rhs = ev(node.right);
+        const rhs = yield ev(node.right);
         // list の += はその場で延長する（別名の変数からも変化が見える）
         const value = op === '+' && isList(cur) ? (cur.push(...iterate(rhs, node.loc)), cur) : binop(op, cur, rhs, node.loc);
         assignName(t.name, value, env, t.loc);
         return value;
       }
       if (t.type === 'MemberExpression' && t.computed && t.property.type !== 'SliceExpression') {
-        const obj = ev(t.object);
-        const key = ev(t.property);
+        const obj = yield ev(t.object);
+        const key = yield ev(t.property);
         const cur = getItem(obj, key, t.loc);
-        const value = binop(op, cur, ev(node.right), node.loc);
+        const value = binop(op, cur, yield ev(node.right), node.loc);
         setItem(obj, key, value, t.loc);
         return value;
       }
       if (t.type === 'MemberExpression' && !t.computed) {   // self.count += 1
-        const obj = ev(t.object);
+        const obj = yield ev(t.object);
         const cur = getAttr(obj, t.property.name, t.loc);
-        const value = op === '+' && isList(cur) ? (cur.push(...iterate(ev(node.right), node.loc)), cur) : binop(op, cur, ev(node.right), node.loc);
+        const rhs = yield ev(node.right);
+        const value = op === '+' && isList(cur) ? (cur.push(...iterate(rhs, node.loc)), cur) : binop(op, cur, rhs, node.loc);
         setAttr(obj, t.property.name, value, t.loc);
         return value;
       }
@@ -1018,38 +1067,39 @@ function _eval(node, env, rt, depth, callDepth) {
       return lookup(node.name, env, node.loc);
     case 'TemplateLiteral': {
       let s = node.quasis[0].value.cooked;
-      node.expressions.forEach((e, i) => {
+      for (let i = 0; i < node.expressions.length; i++) {
+        const e = node.expressions[i];
         // !r・!s・!a の変換（f"{x=}" は書式指定がなければ !r。ADR-011）
         const conv = node.conversions?.[i];
-        let v = ev(e);
+        let v = yield ev(e);
         if (conv === 'r' || conv === 'a') v = repr(v); else if (conv === 's') v = str(v);
         s += formatValue(v, node.formatSpecs[i], e.loc) + node.quasis[i + 1].value.cooked;
-      });
+      }
       return s;
     }
     case 'BinaryExpression': {
-      const l = ev(node.left);
-      const r = ev(node.right);
+      const l = yield ev(node.left);
+      const r = yield ev(node.right);
       return ['<', '>', '<=', '>=', '==', '!=', 'in', 'not in', 'is', 'is not'].includes(node.operator)
         ? compare(node.operator, l, r, node.loc)
         : binop(node.operator, l, r, node.loc);
     }
     case 'CompareChain': {
-      let l = ev(node.operands[0]);
+      let l = yield ev(node.operands[0]);
       for (let i = 0; i < node.operators.length; i++) {
-        const r = ev(node.operands[i + 1]);
+        const r = yield ev(node.operands[i + 1]);
         if (!compare(node.operators[i], l, r, node.loc)) return false;
         l = r;
       }
       return true;
     }
     case 'LogicalExpression': {
-      const l = ev(node.left);
-      if (node.operator === 'and') return truthy(l) ? ev(node.right) : l;
-      return truthy(l) ? l : ev(node.right);
+      const l = yield ev(node.left);
+      if (node.operator === 'and') return truthy(l) ? yield ev(node.right) : l;
+      return truthy(l) ? l : yield ev(node.right);
     }
     case 'UnaryExpression': {
-      const v = ev(node.argument);
+      const v = yield ev(node.argument);
       // インスタンスの -x・+x は __neg__・__pos__ を呼ぶ（timedelta など。ADR-013）
       if (isInstance(v) && (node.operator === '-' || node.operator === '+')) {
         const r = callSpecial(v, node.operator === '-' ? '__neg__' : '__pos__');
@@ -1064,45 +1114,48 @@ function _eval(node, env, rt, depth, callDepth) {
       throw new PyError('TypeError', `単項の「${node.operator}」は ${typeName(v)} には使えません`, node.loc);
     }
     case 'ConditionalExpression':
-      return truthy(ev(node.test)) ? ev(node.consequent) : ev(node.alternate);
+      return truthy(yield ev(node.test)) ? yield ev(node.consequent) : yield ev(node.alternate);
 
     case 'CallExpression': {
       let callee;
       if (node.callee.type === 'MemberExpression' && !node.callee.computed) {
         // obj.method(...)：obj を 1 回だけ評価し、メソッドを取り出す（JS 版と同じく MemberExpression 自体は記録しない）
-        const obj = ev(node.callee.object);
+        const obj = yield ev(node.callee.object);
         callee = getAttr(obj, node.callee.property.name, node.callee.loc);
       } else {
-        callee = ev(node.callee);
+        callee = yield ev(node.callee);
       }
       const args = [], kwargs = {};
       for (const a of node.arguments) {
-        if (a.type === 'KeywordArgument') kwargs[a.name] = ev(a.value);
-        else if (a.type === 'SpreadElement') args.push(...iterate(ev(a.argument), a.loc));
+        if (a.type === 'KeywordArgument') kwargs[a.name] = yield ev(a.value);
+        else if (a.type === 'SpreadElement') args.push(...iterate(yield ev(a.argument), a.loc));
         else if (a.type === 'KeywordSpreadElement') {
-          const d2 = ev(a.argument);
+          const d2 = yield ev(a.argument);
           if (!isDict(d2)) throw new PyError('TypeError', `** の後ろは辞書でなければなりません（${typeName(d2)}）`, a.loc);
           for (const [k, v] of dictEntries(d2)) {
             if (!isStr(k)) throw new PyError('TypeError', 'キーワード引数の名前は文字列でなければなりません', a.loc);
             kwargs[k] = v;
           }
-        } else args.push(ev(a));
+        } else args.push(yield ev(a));
       }
-      return callFunction(callee, args, kwargs, rt, d, callDepth, node.loc, env);
+      return yield callFunctionG(callee, args, kwargs, rt, d, callDepth, node.loc, env);
     }
     case 'MemberExpression': {
-      const obj = ev(node.object);
+      const obj = yield ev(node.object);
       if (!node.computed) return getAttr(obj, node.property.name, node.loc);
       if (node.property.type === 'SliceExpression') {
         const p = node.property;
-        return getSlice(obj, p.lower && ev(p.lower), p.upper && ev(p.upper), p.step && ev(p.step), node.loc);
+        const lo = p.lower && (yield ev(p.lower));
+        const hi = p.upper && (yield ev(p.upper));
+        const st = p.step && (yield ev(p.step));
+        return getSlice(obj, lo, hi, st, node.loc);
       }
-      return getItem(obj, ev(node.property), node.loc);
+      return getItem(obj, yield ev(node.property), node.loc);
     }
-    case 'ArrayExpression':  return spreadElements(node.elements, ev);
-    case 'TupleExpression':  return makeTuple(spreadElements(node.elements, ev));
+    case 'ArrayExpression':  return yield spreadElements(node.elements, env, rt, d, callDepth);
+    case 'TupleExpression':  return makeTuple(yield spreadElements(node.elements, env, rt, d, callDepth));
     case 'NamedExpression': {   // n := 3。内包表記の中では、内包表記を含むスコープに代入する（PEP 572。ADR-011）
-      const v = ev(node.value);
+      const v = yield ev(node.value);
       let target = env;
       while (target.kind === 'comprehension') target = target.parent;
       assignName(node.target.name, v, target, node.target.loc);
@@ -1111,30 +1164,33 @@ function _eval(node, env, rt, depth, callDepth) {
     case 'ListComprehension':
     case 'GeneratorExpression': {   // ジェネレーター式は、その場で全部計算した list として扱う
       const out = [];
-      comprehend(node, env, rt, d, callDepth, (cenv) => out.push(evaluate(node.element, cenv, rt, d, callDepth)));
+      yield comprehend(node, env, rt, d, callDepth, function* (cenv) { out.push(yield evaluate(node.element, cenv, rt, d, callDepth)); });
       return out;
     }
     case 'SetComprehension': {
       const out = makeSet();
-      comprehend(node, env, rt, d, callDepth, (cenv) => setAdd(out, evaluate(node.element, cenv, rt, d, callDepth), node.loc));
+      yield comprehend(node, env, rt, d, callDepth, function* (cenv) { setAdd(out, yield evaluate(node.element, cenv, rt, d, callDepth), node.loc); });
       return out;
     }
     case 'DictComprehension': {
       const out = makeDict();
-      comprehend(node, env, rt, d, callDepth, (cenv) => {
-        const k = evaluate(node.key, cenv, rt, d, callDepth);
-        dictSet(out, k, evaluate(node.value, cenv, rt, d, callDepth), node.loc);
+      yield comprehend(node, env, rt, d, callDepth, function* (cenv) {
+        const k = yield evaluate(node.key, cenv, rt, d, callDepth);
+        dictSet(out, k, yield evaluate(node.value, cenv, rt, d, callDepth), node.loc);
       });
       return out;
     }
     case 'SetExpression': {
       const out = makeSet();
-      for (const v of spreadElements(node.elements, ev)) setAdd(out, v, node.loc);
+      for (const v of yield spreadElements(node.elements, env, rt, d, callDepth)) setAdd(out, v, node.loc);
       return out;
     }
     case 'DictExpression': {
       const d2 = makeDict();
-      for (const { key, value } of node.entries) dictSet(d2, ev(key), ev(value), key.loc);
+      for (const { key, value } of node.entries) {
+        const k = yield ev(key);
+        dictSet(d2, k, yield ev(value), key.loc);
+      }
       return d2;
     }
   }

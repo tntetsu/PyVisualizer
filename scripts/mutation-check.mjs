@@ -30,7 +30,7 @@ const MUTATIONS = [
   { name: '辞書：1 と 1.0 と True を同じキーにしない（ADR-002 例 3）', file: 'src/engine/values.js',
     from: 'const v = isFloat(k) ? k.v : isBool(k) ? (k ? 1 : 0) : k;', to: 'const v = isFloat(k) ? k.v : k;', test: 'tests/adr-examples.test.js' },
   { name: '連続代入：2 つ目からの代入先に入れない（Phase 2 の報告書 2.3 節）', file: 'src/engine/interpreter.js',
-    from: '        for (const t of node.extraTargets ?? []) assignTarget(t, value, env, rt, d, callDepth);\n', to: '', test: 'tests/oracle.test.js' },
+    from: '        for (const t of node.extraTargets ?? []) yield assignTarget(t, value, env, rt, d, callDepth);\n', to: '', test: 'tests/oracle.test.js' },
 
   // ステップ・トレース（ADR-003・006）
   { name: 'ステップ：for の各回のループ変数への代入で「人」のステップが止まらない（ADR-003 例）', file: 'src/engine/py-debugger.js',
@@ -50,6 +50,12 @@ const MUTATIONS = [
     from: "if (arg.type === 'LogicalExpression' && !arg.parenthesized) {", to: 'if (false) {', test: 'tests/precedence.test.js' },
   { name: '構文：ドット付きのクラスのパターン（case Shapes.Point(x=0)）を読まない', file: 'src/engine/parse.js',
     from: "const cls = head.name === 'AttributePattern' ? dottedName(head) :", to: "const cls = false ? dottedName(head) :", test: 'tests/oracle.test.js' },
+
+  // 評価器の形（ADR-015）
+  { name: '再帰：モジュールのフレームを 1 段と数えない（total(999) が動いてしまう。ADR-015 例 1）', file: 'src/engine/interpreter.js',
+    from: 'if (callDepth + 2 > MAX_RECURSION) {', to: 'if (callDepth + 1 > MAX_RECURSION) {', test: 'tests/adr-examples.test.js' },
+  { name: '駆動役：子のジェネレーターの例外を親へ投げ直さない（try・except・finally が働かない）', file: 'src/engine/trampoline.js',
+    from: 'hasErr = true; err = e; val = undefined;', to: 'throw e;', test: 'tests/oracle.test.js' },
 
   // 小数（ADR-014）
   { name: '小数：// を Math.floor(x / y) で計算する（5 // 0.04 が 125.0 になる）', file: 'src/engine/interpreter.js',

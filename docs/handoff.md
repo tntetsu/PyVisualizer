@@ -2,17 +2,15 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-01。台帳 XR-013 のこちらの側を直し、Cpp-HAR-028 を写した）
+## 0. 最新（2026-12-01。台帳 XR-017：id() の番号を実行ごとに数え直すようにした）
 
 ### 今の状態
 
-- 台帳 XR-013（共有の作業ツリーでの `git add -A`）：`command-guard.py` に CppVisualizer の `bulk_stage_in_other_repo` を写した（[HAR-007](harness/HAR-007-shared-repo-add-all.md)）。このリポジトリの外での `git add -A`・`.`・ディレクトリ・`git commit -a` を止め、名指しの `git add` は通す。テスト（止める 10・通す 7。直す前に失敗を確認）、わざと壊す確認（mutation）に 1 通り、CLAUDE.md に 1 行
-- Cpp-HAR-028 を写した（[HAR-008](harness/HAR-008-ci-runs-on-docs.md)。利用者の依頼）：`deploy.yml` の push に `paths-ignore`（`docs/**`・`*.md`）、`concurrency` をイベントの種類で分けた。CLAUDE.md に 1 行。文書だけの push（`82fa285`）で CI が走らないことを、Actions の一覧で確かめた
-- 確認：`npm test`・`coverage:check`・`mutation:check`（48 通りすべて）は通った。画面に出るものは変えていないので `test:dom` は流していない
-- 台帳 XR-013 は Cpp・Java・Py の 3 つが済んだので「済み」にした（agentic-coding-notes `8c041e5`。GoVisualizer のセッションの push で出た）
-- CppVisualizer の HAR は Cpp-HAR-030 まで読み、028〜030 を写した。030 は [HAR-009](harness/HAR-009-sibling-tests-skipped-in-mutation.md)（台帳 XR-014 のこちらの側）：わざと壊す確認（mutation）の一時的な作業ツリーから台帳と CppVisualizer が見えず、文書のテストが飛ばされていた。`tests/docs.test.js` が兄弟を git の本体の隣で探す。壊し方を 2 通り足し、直す前に見逃すことを確かめた
-- 台帳 XR-014 の項目に「PyVisualizer の側は済み」を書き、agentic-coding-notes に名指しでコミットした（`bc6a3af`。別のプロジェクトのセッションの push で出た）。Cpp・Java・Go の側も済んだので、XR-014 を「済み」にした（agentic-coding-notes `220d362`。push 済み）
-- PyVisualizer は `82fa285` まで push 済み（最後の CI は 46575290408 で成功）。この引継ぎの更新のコミットは文書だけなので push していない（HAR-008：次の作業のコミットと一緒に出す）
+- 台帳 XR-017（GoVisualizer のセッションが見つけた）：`id()` の番号の表を、モジュールの変数から実行の状態 `rt` に移した（`src/engine/builtins.js` の `objectId`）。同じプロセスで実行し直しても、同じプログラムは同じ数になる。テストは `tests/value-model.test.js` に 1 件（直す前に失敗を確認）
+- 確認：`npm test`（464 件）・`coverage:check`・`test:dom`（27 本・1917 件すべて変わらない）は通った。わざと壊す確認（mutation）も 48 通りすべて通った
+- 台帳 XR-017 を「済み」にした（agentic-coding-notes に名指しでコミット。push は確認待ち）
+- 前のセッションの分（XR-013・XR-014・HAR-007〜009）は [handoff-history.md](handoff-history.md) の先頭
+- push：PyVisualizer は `82fa285` まで push 済み。それより後のコミット（引継ぎの文書と、この修正）は push していない（利用者の確認待ち）
 
 ### 次のセッションの最初にやること
 
@@ -20,8 +18,9 @@
 2. 決まった次の作業はない。利用者に聞く。候補：
    - 内包表記の `for x, *rest in …` が `@lezer/python` で読めない（HAR-003。使われてから決める）
    - 累乗の glibc との食い違いの残り（ADR-014。今は止める判断）
+   - 台帳 XR-016（共通コアの Recorder のメモリ。直す先は JSInterpreter の作業ブランチで、そのリポジトリのセッションで）
    - BhvVisualizer 連携（Phase 6）と作業ブランチの main へのマージ（台帳 XR-001）は学期後（2027 年 2 月以降）
-3. 公開（`gh workflow run`）は、そのたびに利用者の確認を取ってから
+3. 公開（`gh workflow run`）は、そのたびに利用者の確認を取ってから。`id()` の修正は公開版にはまだ出ていない
 4. CppVisualizer に HAR が増えたら、読んで要るものを写し、[harness/README.md](harness/README.md) の印を上げる
 5. ADR を足したら、[sources-of-truth.md](sources-of-truth.md) の 2 節の写し 6 つを読み、印を上げる
 

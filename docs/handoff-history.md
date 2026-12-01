@@ -2,6 +2,29 @@
 
 [handoff.md](handoff.md) の古い「0. 最新」を、新しいものから順に置く（今の状態は handoff.md だけを見る）。
 
+## 2026-12-01（台帳 XR-013 のこちらの側を直し、Cpp-HAR-028 を写した）
+
+#### 今の状態
+
+- 台帳 XR-013（共有の作業ツリーでの `git add -A`）：`command-guard.py` に CppVisualizer の `bulk_stage_in_other_repo` を写した（[HAR-007](harness/HAR-007-shared-repo-add-all.md)）。このリポジトリの外での `git add -A`・`.`・ディレクトリ・`git commit -a` を止め、名指しの `git add` は通す。テスト（止める 10・通す 7。直す前に失敗を確認）、わざと壊す確認（mutation）に 1 通り、CLAUDE.md に 1 行
+- Cpp-HAR-028 を写した（[HAR-008](harness/HAR-008-ci-runs-on-docs.md)。利用者の依頼）：`deploy.yml` の push に `paths-ignore`（`docs/**`・`*.md`）、`concurrency` をイベントの種類で分けた。CLAUDE.md に 1 行。文書だけの push（`82fa285`）で CI が走らないことを、Actions の一覧で確かめた
+- 確認：`npm test`・`coverage:check`・`mutation:check`（48 通りすべて）は通った。画面に出るものは変えていないので `test:dom` は流していない
+- 台帳 XR-013 は Cpp・Java・Py の 3 つが済んだので「済み」にした（agentic-coding-notes `8c041e5`。GoVisualizer のセッションの push で出た）
+- CppVisualizer の HAR は Cpp-HAR-030 まで読み、028〜030 を写した。030 は [HAR-009](harness/HAR-009-sibling-tests-skipped-in-mutation.md)（台帳 XR-014 のこちらの側）：わざと壊す確認（mutation）の一時的な作業ツリーから台帳と CppVisualizer が見えず、文書のテストが飛ばされていた。`tests/docs.test.js` が兄弟を git の本体の隣で探す。壊し方を 2 通り足し、直す前に見逃すことを確かめた
+- 台帳 XR-014 の項目に「PyVisualizer の側は済み」を書き、agentic-coding-notes に名指しでコミットした（`bc6a3af`。別のプロジェクトのセッションの push で出た）。Cpp・Java・Go の側も済んだので、XR-014 を「済み」にした（agentic-coding-notes `220d362`。push 済み）
+- PyVisualizer は `82fa285` まで push 済み（最後の CI は 46575290408 で成功）。この引継ぎの更新のコミットは文書だけなので push していない（HAR-008：次の作業のコミットと一緒に出す）
+
+#### 次のセッションの最初にやること
+
+1. `git status -sb` と `git -C ../agentic-coding-notes status -sb` で、push していないものを確かめる
+2. 決まった次の作業はない。利用者に聞く。候補：
+   - 内包表記の `for x, *rest in …` が `@lezer/python` で読めない（HAR-003。使われてから決める）
+   - 累乗の glibc との食い違いの残り（ADR-014。今は止める判断）
+   - BhvVisualizer 連携（Phase 6）と作業ブランチの main へのマージ（台帳 XR-001）は学期後（2027 年 2 月以降）
+3. 公開（`gh workflow run`）は、そのたびに利用者の確認を取ってから
+4. CppVisualizer に HAR が増えたら、読んで要るものを写し、[harness/README.md](harness/README.md) の印を上げる
+5. ADR を足したら、[sources-of-truth.md](sources-of-truth.md) の 2 節の写し 6 つを読み、印を上げる
+
 ## 2026-12-01（ハーネスの計画は済み。すべてコミット・push・公開した）
 
 #### 今の状態

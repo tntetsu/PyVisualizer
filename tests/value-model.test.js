@@ -76,6 +76,13 @@ test('id()：CPython と同じくらいの大きさの数で、同じものは�
   assert.notEqual(a, c);
 });
 
+test('id()：同じプログラムは何度実行しても同じ数（実行ごとに数え直す。台帳 XR-017）', () => {
+  const src = 'xs = [1]\nprint(id(xs))\nprint(id(3))\nprint(id([2]))\n';
+  const first = output(src);
+  assert.deepEqual(output(src), first);
+  assert.equal(Number(first[0]), 4_300_000_000);
+});
+
 test('date.today()・datetime.now() は今の日付・時刻で、time.sleep() の分だけ進む（ADR-013）', () => {
   const now = new Date();
   const [today, nowText, diff] = output(`import time

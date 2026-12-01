@@ -315,15 +315,14 @@ function radix(v, base, prefix, loc) {
   return (b < 0n ? '-' : '') + prefix + (b < 0n ? -b : b).toString(base);
 }
 
-/** id()：オブジェクトごとに決まった番号（実行ごとに同じ。CPython のアドレスとは違う） */
-const ids = new WeakMap();
-const primitiveIds = new Map();
-let nextId = 0;
-function objectId(v) {
+/** id()：オブジェクトごとに決まった番号（CPython のアドレスとは違う）。
+ *  番号の表は実行の状態 rt に持たせ、実行ごとに数え直す（同じプログラムは何度実行しても同じ数。台帳 XR-017） */
+function objectId(v, rt) {
+  rt.ids ??= { objects: new WeakMap(), primitives: new Map(), next: 0 };
   const isObj = v !== null && (typeof v === 'object' || typeof v === 'function');
-  const table = isObj ? ids : primitiveIds;
+  const table = isObj ? rt.ids.objects : rt.ids.primitives;
   const key = isObj ? v : `${typeof v}:${String(v)}`;
-  if (!table.has(key)) table.set(key, 4_300_000_000 + 16 * nextId++);
+  if (!table.has(key)) table.set(key, 4_300_000_000 + 16 * rt.ids.next++);
   return table.get(key);
 }
 
@@ -621,7 +620,7 @@ export const BUILTINS = {
       || (isInstance(v) && classLookup(v.cls, '__call__') !== undefined);
   }),
   format: def('format', (args, _k, ctx) => { argCount('format', args, 1, 2, ctx.loc); return formatValue(args[0], args[1] ?? '', ctx.loc); }),
-  id: def('id', (args) => objectId(args[0])),
+  id: def('id', (args, _k, ctx) => objectId(args[0], ctx.rt)),
   hash: def('hash', (args, _k, ctx) => pyHash(args[0], ctx.loc)),
   // ── デコレーターで使う組み込み（ADR-012） ──
   staticmethod: def('staticmethod', (args, _k, ctx) => { argCount('staticmethod', args, 1, 1, ctx.loc); return { __type__: 'PyStaticMethod', fn: args[0], name: args[0]?.name ?? args[0]?.pyName }; }),

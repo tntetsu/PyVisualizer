@@ -11,7 +11,7 @@
 - 台帳 XR-017 を「済み」にした。台帳の 2 つの変更は agentic-coding-notes に名指しでコミットし、push 済み（`df04ae6` まで）
 - 台帳 XR-016（共通コアの写しの共有）：CI の `INTERP_CORE_REF` を `multilang-core-2026.12.01` に上げ、CLAUDE.md の「いまの最新」も直した。`scripts/capture-dom.mjs` に `--base-core <タグ>`（比べる相手だけ古い共通コア）を足し、`multilang-core-2026.11.25.2` と比べた：24_class_inheritance の 6 件だけ、インスタンスの誤った「変わった」の強調が消えた（意図した違い）。共有された写し 494 個が、共有なしでも前と中身が同じことも確かめた。台帳には「PyVisualizer の側は済み」を書いた（残りは JavaVisualizer の側なので、項目は open のまま）
 - 前のセッションの分（XR-013・XR-014・HAR-007〜009）は [handoff-history.md](handoff-history.md) の先頭
-- push：PyVisualizer は `536f917` まで push 済み（利用者の確認を取った）。CI 46633789669 は新しい共通コアのタグで成功（公開はしていない）。この引継ぎの更新のコミットは文書だけなので push していない（HAR-008）
+- push：PyVisualizer は `536f917` まで push 済み（CI 46633789669 は成功）。公開も済み（利用者の確認を取り、手動の実行 46634149175 で `536f917` を公開。build・deploy とも成功し、公開版の bundle に新しいコードが入っていることを確かめた）。引継ぎの更新のコミット（文書だけ）は push していない（HAR-008：次の作業のコミットと一緒に出す）
 
 ### 次のセッションの最初にやること
 
@@ -20,7 +20,7 @@
    - 内包表記の `for x, *rest in …` が `@lezer/python` で読めない（HAR-003。使われてから決める）
    - 累乗の glibc との食い違いの残り（ADR-014。今は止める判断）
    - BhvVisualizer 連携（Phase 6）と作業ブランチの main へのマージ（台帳 XR-001）は学期後（2027 年 2 月以降）
-3. 公開（`gh workflow run`）は、そのたびに利用者の確認を取ってから。`id()` の修正と新しい共通コアは公開版にはまだ出ていない
+3. 公開（`gh workflow run`）は、そのたびに利用者の確認を取ってから。`id()` の修正と新しい共通コアは公開済み
 4. CppVisualizer に HAR が増えたら、読んで要るものを写し、[harness/README.md](harness/README.md) の印を上げる
 5. ADR を足したら、[sources-of-truth.md](sources-of-truth.md) の 2 節の写し 6 つを読み、印を上げる
 

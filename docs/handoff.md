@@ -11,14 +11,13 @@
 - 確認：`npm test`・`coverage:check`・`mutation:check`（48 通りすべて）は通った。画面に出るものは変えていないので `test:dom` は流していない
 - 台帳 XR-013 は Cpp・Java・Py の 3 つが済んだので「済み」にした（agentic-coding-notes `8c041e5`。GoVisualizer のセッションの push で出た）
 - CppVisualizer の HAR は Cpp-HAR-030 まで読み、028〜030 を写した。030 は [HAR-009](harness/HAR-009-sibling-tests-skipped-in-mutation.md)（台帳 XR-014 のこちらの側）：わざと壊す確認（mutation）の一時的な作業ツリーから台帳と CppVisualizer が見えず、文書のテストが飛ばされていた。`tests/docs.test.js` が兄弟を git の本体の隣で探す。壊し方を 2 通り足し、直す前に見逃すことを確かめた
-- 台帳 XR-014 の項目に「PyVisualizer の側は済み」を書き、agentic-coding-notes に名指しでコミットした（`bc6a3af`。push していない。push は利用者に確かめる）
-- PyVisualizer は `2a25b9a` まで push 済み（CI 46573454673 は成功）。その後の HAR-009 と引継ぎのコミットは push していない（HAR-008：次の作業のコミットと一緒に出す）
+- 台帳 XR-014 の項目に「PyVisualizer の側は済み」を書き、agentic-coding-notes に名指しでコミットした（`bc6a3af`。別のプロジェクトのセッションの push で出た）
+- PyVisualizer は `633bd07`（HAR-009）まで push 済み。この引継ぎの更新のコミットは文書だけなので push していない（HAR-008：次の作業のコミットと一緒に出す）
 
 ### 次のセッションの最初にやること
 
 1. `git status -sb` と `git -C ../agentic-coding-notes status -sb` で、push していないものを確かめる
 2. 決まった次の作業はない。利用者に聞く。候補：
-   - agentic-coding-notes の `bc6a3af`（XR-014 の Py の側）の push。手元の main に、ほかのセッションの未 push のコミットがないかを先に見る
    - 内包表記の `for x, *rest in …` が `@lezer/python` で読めない（HAR-003。使われてから決める）
    - 累乗の glibc との食い違いの残り（ADR-014。今は止める判断）
    - BhvVisualizer 連携（Phase 6）と作業ブランチの main へのマージ（台帳 XR-001）は学期後（2027 年 2 月以降）

@@ -17,6 +17,7 @@
 
 1. `git status -sb` と `git -C ../agentic-coding-notes status -sb` で、push していないものを確かめる
 2. 決まった次の作業はない。利用者に聞く。候補：
+   - 台帳 XR-018（CppVisualizer から）：正しい再帰が浅く止まる。Python は手元の Node で 122 段まで（`sum(123)` で RecursionError。本物は 1000 段近くまで）。当座の直し（説明の文を「止まっていない可能性」から「このツールで扱える深さを超えた」へ。CppVisualizer の ADR-004 の追記）か、GoVisualizer の ADR-005 の評価器の形（ジェネレーター＋トランポリン）を写すか、利用者の判断待ち
    - 内包表記の `for x, *rest in …` が `@lezer/python` で読めない（HAR-003。使われてから決める）
    - 累乗の glibc との食い違いの残り（ADR-014。今は止める判断）
    - BhvVisualizer 連携（Phase 6）と作業ブランチの main へのマージ（台帳 XR-001）は学期後（2027 年 2 月以降）

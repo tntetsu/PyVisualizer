@@ -115,7 +115,6 @@ CI の `VISUALIZER_REF` を `multilang-2026.11.25` から最新（2026-11-30 時
 
 ### 6.4 残ったこと
 
-- push・CI の確認・公開（手動の実行）は、利用者の確認を取ってから
-- agentic-coding-notes の 07 章 2 節の表に PyVisualizer の再点検を書く（向こうのリポジトリ。利用者の確認を取ってから）
-- 台帳 XR-012（JavaVisualizer・CppVisualizer の hook の誤り）は向こうのセッションで直す
+- 済み（2026-12-01、利用者の確認を取って）：push（`e6cc6bb`。CI は通った）、公開（run 46541992975）、agentic-coding-notes の 07 章 2.3 節（`c848130`）
+- 台帳 XR-012（JavaVisualizer・CppVisualizer の hook の誤り）：CppVisualizer の側は同じ日に直った（Cpp-HAR-026）。残りは JavaVisualizer
 - 内包表記の `for x, *rest in …` は `@lezer/python` が読めない（HAR-003。使われてから決める）

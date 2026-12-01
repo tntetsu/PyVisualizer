@@ -82,6 +82,8 @@ const MUTATIONS = [
     from: 'for seg in re.split(r"&&|\\|\\||;|\\||\\n", strip_heredocs(command)):', to: 'for seg in re.split(r"&&|\\|\\||;|\\||\\n", command):', test: 'tests/harness.test.js' },
   { name: 'hook：兄弟のタグの一覧を止める（HAR-005）', file: '.claude/hooks/protect-production.py',
     from: 'if sub == "tag" and (not rest', to: 'if False and (not rest', test: 'tests/harness.test.js' },
+  { name: 'hook：共有のリポジトリの git add -A を止めない（HAR-007、台帳 XR-013）', file: '.claude/hooks/command-guard.py',
+    from: '    bulk = bulk_stage_in_other_repo(command, cwd)\n', to: '    bulk = []\n', test: 'tests/harness.test.js' },
   { name: 'hook：pkill -f を止めない', file: '.claude/hooks/command-guard.py', from: '           for w in commands_of(command)):', to: '           for w in []):', test: 'tests/harness.test.js' },
   { name: 'hook：同じコマンドの中の書き換え＋コミットを止めない', file: '.claude/hooks/commit-gate.py',
     from: 'def writes_before_commit(command):\n', to: 'def writes_before_commit(command):\n    return False\n', test: 'tests/harness.test.js' },

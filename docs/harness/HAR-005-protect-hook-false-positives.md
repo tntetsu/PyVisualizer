@@ -21,4 +21,4 @@
 
 ## 残ったこと
 
-JavaVisualizer・CppVisualizer の同じ hook にも同じ誤りがある。向こうのセッションで直す（台帳 XR-012）。
+JavaVisualizer・CppVisualizer の同じ hook にも同じ誤りがある。向こうのセッションで直す（台帳 XR-012）。CppVisualizer は同じ日に直した（Cpp-HAR-026）。向こうが足したわざと壊す確認の 2 通り（heredoc の中身をコマンドと読む・タグの一覧を止める）を、こちらにも写した

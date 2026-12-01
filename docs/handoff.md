@@ -2,21 +2,21 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-01。台帳 XR-013 のこちらの側を直した）
+## 0. 最新（2026-12-01。台帳 XR-013 のこちらの側を直し、Cpp-HAR-028 を写した）
 
 ### 今の状態
 
 - 台帳 XR-013（共有の作業ツリーでの `git add -A`）：`command-guard.py` に CppVisualizer の `bulk_stage_in_other_repo` を写した（[HAR-007](harness/HAR-007-shared-repo-add-all.md)）。このリポジトリの外での `git add -A`・`.`・ディレクトリ・`git commit -a` を止め、名指しの `git add` は通す。テスト（止める 10・通す 7。直す前に失敗を確認）、わざと壊す確認（mutation）に 1 通り、CLAUDE.md に 1 行
-- 確認：`npm test` 461 件・`coverage:check`（行 99.7%）・`mutation:check`（44 通りすべて）は通った。画面に出るものは変えていないので `test:dom` は流していない
+- Cpp-HAR-028 を写した（[HAR-008](harness/HAR-008-ci-runs-on-docs.md)。利用者の依頼）：`deploy.yml` の push に `paths-ignore`（`docs/**`・`*.md`）、`concurrency` をイベントの種類で分けた。CLAUDE.md に 1 行。文書だけの push で CI が走らないことは、次の文書だけの push で Actions の一覧を見て確かめる
+- 確認：`npm test`・`coverage:check`・`mutation:check`（46 通りすべて）は通った。画面に出るものは変えていないので `test:dom` は流していない
 - 台帳 XR-013 の項目に「PyVisualizer の側は済み」を書いた。残りは JavaVisualizer の側なので、項目は「まだ」のまま
-- CppVisualizer の HAR は Cpp-HAR-029 まで読んだ。Cpp-HAR-028（文書だけの push では CI を走らせない）は今回は写さず、[harness/README.md](harness/README.md) の「写していない」表に載せた
+- CppVisualizer の HAR は Cpp-HAR-029 まで読み、028・029 を写した
 - push の有無は下の「次にやること」の 1 で確かめる（このセッションの終わりに、利用者に push の確認を取った）
 
 ### 次のセッションの最初にやること
 
 1. `git status -sb` と `git -C ../agentic-coding-notes status -sb` で、push していないものを確かめる
 2. 決まった次の作業はない。利用者に聞く。候補：
-   - Cpp-HAR-028 を写すか（`.github/workflows/deploy.yml` の push に `paths-ignore: docs/**・*.md`。公開の手動の実行の最中に push しない）
    - 台帳 XR-013 の残り（JavaVisualizer の `command-guard.py`）は **JavaVisualizer のセッションで**直す
    - 内包表記の `for x, *rest in …` が `@lezer/python` で読めない（HAR-003。使われてから決める）
    - 累乗の glibc との食い違いの残り（ADR-014。今は止める判断）

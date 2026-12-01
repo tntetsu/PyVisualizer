@@ -6,6 +6,11 @@ name: Test, build, and deploy
 on:
   push:
     branches: [main]
+    # 文書だけの push では走らせない（HAR-008、CppVisualizer の HAR-028 の写し。利用者の依頼）。変更がすべてこれに当たるときだけ飛ばす。
+    # 文書のテストは、コミットの前に hook（commit-gate.py）が手元で流す。マニュアル（manual/）は公開するものなので除かない
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
   pull_request:
   workflow_dispatch:
 
@@ -21,8 +26,9 @@ permissions:
   pages: write
   id-token: write
 
+# push の実行と手動の実行（公開）は別のまとまりにする。push の実行が公開の実行を取り消さないように（HAR-008）
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 # ビルドとデプロイを別のジョブにする（GitHub の Pages 用の標準のワークフローと同じ形）。

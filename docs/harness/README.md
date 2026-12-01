@@ -18,6 +18,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | リポジトリと一時ディレクトリの外を `rm -r` で消さない | hook `command-guard.py` が人に確かめる | `tests/harness.test.js` |
 | リポジトリの直下に、決まったもの以外を置かない | テスト（Cpp-HAR-006） | `tests/harness.test.js` |
 | テストが通り、通っていない行に理由がある状態で main に入れる。公開は手動の実行だけ | CI（[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml)。push・プルリクエストで `npm run coverage:check`、CPython との比較を含む。harness-plan.md 5 節の決定 1） | `tests/harness.test.js`（CI の参照するタグと CLAUDE.md の一致、公開のジョブが手動の実行だけ） |
+| CI を無駄に走らせない。push の実行で公開の実行を取り消さない | `deploy.yml` の push の `paths-ignore`（`docs/**`・`*.md`。文書のテストはコミットの前に hook が流す）と、`concurrency` の `group` に `github.event_name`（HAR-008、Cpp-HAR-028） | `tests/harness.test.js` |
 | `src/`・`tests/`・`samples/` を変えたら、コミットの前に `npm run coverage:check` を通す | `coverage:check` が通ると印（`.harness/coverage.json`、確かめたファイルの中身のハッシュ）を書き、hook [`.claude/hooks/commit-gate.py`](../../.claude/hooks/commit-gate.py) が `git commit` の前に照らし合わせる | `tests/harness.test.js` |
 | 画面に出るもの（エンジン・言語プロファイル・画面の入口・サンプル）を変えたら、コミットの前に `npm run test:dom` を流し、違いを読む | `test:dom` が全サンプルを比べ終わると印（`.harness/test-dom.json`、表示が変わったサンプルの数も）を書き、`commit-gate.py` が照らし合わせる。表示が変わったときは、コミットのメッセージに「test:dom」と意図した違いを書かないと通さない | `tests/harness.test.js` |
 | テスト・hook を変えたら、わざと壊したコードをテストが見つけることを確かめる（テストを弱めない） | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（`npm run mutation:check`）が、表の壊し方のすべてをテストが見つけたら印（`.harness/mutation.json`）を書き、`commit-gate.py` が `tests/`・`.claude/hooks/` を変えたコミットの前に照らし合わせる | `tests/harness.test.js` |
@@ -35,7 +36,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | マニュアルの画像・ページの中のリンクが切れていない。日本語版と英語版の節・画像・使える範囲の表のコードがそろっている。サンプルの数が合っている | テスト（Cpp-HAR-019） | [`tests/manual.test.js`](../../tests/manual.test.js) |
 | CPython と同じに動く | テスト（`python3` と比べる。出力・例外・英語のメッセージ、変数の状態の変化、書式、演算子の優先順位。HAR-002） | `tests/oracle.test.js`・`tests/line-state.test.js`・`tests/format.test.js`・`tests/precedence.test.js` |
 
-**わざと壊す確認（mutation）について**：ミューテーションテスト（mutation testing）の考え方で、テストされる側のコードをわざと壊し、テストが失敗する（誤りを見つける）ことを確かめる。一般のミューテーションテストの道具（Stryker・PIT など）は、決まった規則でコード全体から壊し方を機械的に大量に作るが、このリポジトリのものは、過去の不具合・ADR の決定・写した hook と文書の約束から、見張り続けたい誤りを人が 1 つずつ選んで表（`scripts/mutation-check.mjs` の `MUTATIONS`）に書き、壊し方ごとに見つけるはずのテストを決めておき、1 つでも見逃したら失敗にする。網羅的なものではない（2026-12-01 時点で 44 通り。エンジンの過去の失敗 21・hook と道具 17・文書 6）。文書では「わざと壊す確認（mutation）」のように両方を書く。
+**わざと壊す確認（mutation）について**：ミューテーションテスト（mutation testing）の考え方で、テストされる側のコードをわざと壊し、テストが失敗する（誤りを見つける）ことを確かめる。一般のミューテーションテストの道具（Stryker・PIT など）は、決まった規則でコード全体から壊し方を機械的に大量に作るが、このリポジトリのものは、過去の不具合・ADR の決定・写した hook と文書の約束から、見張り続けたい誤りを人が 1 つずつ選んで表（`scripts/mutation-check.mjs` の `MUTATIONS`）に書き、壊し方ごとに見つけるはずのテストを決めておき、1 つでも見逃したら失敗にする。網羅的なものではない（2026-12-01 時点で 46 通り。エンジンの過去の失敗 21・hook と道具と CI 19・文書 6）。文書では「わざと壊す確認（mutation）」のように両方を書く。
 
 **まだ文章だけのルール**：ドキュメントを日本語の平易な文で書く、ADR の例のテストは「直す前のコードで失敗することを確かめてから足す」、テストケースの 1 行に複数の文を書かない（変数の状態の比較が合わなくなる）、`docs/multilang-plan.md` を変えるときはほかの言語への影響を確かめる（機械で確かめにくいもの）。
 
@@ -45,7 +46,6 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 |---|---|---|
 | Cpp-HAR-024 | `test:dom` の比べる相手の記録を、リポジトリの外（`~/.cache/`）にキャッシュする | Python の `test:dom` は約 3 分半（Cpp は約 8 分）で効き目が小さい（JavaVisualizer と同じ判断） |
 | Cpp-HAR-025 の `page-ready.mjs` | `?code=` の読み込み待ちを部品にし、読めないときは 15 秒で止める | 待つこと自体は写した（`dom-capture.mjs`・`py-page.mjs`・`capture-spike.mjs`）。部品にはしていない |
-| Cpp-HAR-028 | 文書だけの push では CI を走らせない（`paths-ignore`）。公開の手動の実行の最中に push しない | XR-013 の作業の範囲外。CI の設定を変えるので、別の作業で決める（引継ぎの候補） |
 
 ## ハーネスの変更の記録（HAR）
 
@@ -60,6 +60,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [005](HAR-005-protect-hook-false-positives.md) | 写した hook が、読むだけの操作（兄弟のタグの一覧）と、heredoc の中の文字列を、運用中のリポジトリの書き換えと読んで止めた | `protect-production.py` がタグの一覧を通し、heredoc の中身を調べない | 済み |
 | [006](HAR-006-mutation-first-run.md) | わざと壊す確認の初回で、41 通りのうち 1 通りを見逃した（壊し方の誤り：外しても動きの変わらない守りを外していた） | 壊し方を替えた | 済み |
 | [007](HAR-007-shared-repo-add-all.md) | CppVisualizer のセッションが共有の agentic-coding-notes で `git add -A` をし、別のセッションの未コミットの変更まで自分のコミットに入れた（台帳 XR-013） | `command-guard.py` が、このリポジトリの外での名指ししない `git add`・`git commit -a` を止める（Cpp-HAR-029 の写し） | 済み |
+| [008](HAR-008-ci-runs-on-docs.md) | 文書だけの push のたびに CI が走り、公開の手動の実行の直後の push が公開の実行を取り消しうる（Cpp-HAR-028。利用者の依頼で写した） | `deploy.yml` の push に `paths-ignore`（`docs/**`・`*.md`）、`concurrency` をイベントの種類で分ける | 済み |
 
 ## エージェントが使う道具
 

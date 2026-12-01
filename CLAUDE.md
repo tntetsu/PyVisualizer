@@ -141,6 +141,7 @@ JSVisualizer と BhvVisualizer は「ソフトウェア基礎論」（2026-09-30
 ### 確認を取ること
 
 - push、GitHub のリポジトリの作成・公開設定の変更、タグの push、公開（ワークフローの手動の実行）につながる操作は、実行する前に確認を取る（**hook が強制する**：`.claude/settings.json` の `permissions.ask` と `.claude/hooks/command-guard.py`）
+- **CI を無駄に走らせない**（HAR-008。利用者の依頼）：文書だけ（`docs/`・直下の `*.md`）の push では CI は走らない（`deploy.yml` の `paths-ignore`）。公開の結果を引継ぎに書くだけのコミットは、すぐには push せず、次の作業のコミットと一緒に出す。公開の手動の実行の最中に push しない
 - **引継ぎは、頼まれなくても応答を終える前に今の状態にする**（利用者がいつセッションを終えても、次のセッションで続きができるように）。[docs/handoff.md](docs/handoff.md) の「0. 最新」に、済んだこと・コミットしていない変更・push や公開の有無・確認待ちのこと・次にやることを書く（**hook が強制する**：Stop の hook `.claude/hooks/handoff-gate.py`。セッションの始まりには、SessionStart の hook `.claude/hooks/handoff-show.py` が「0. 最新」を表示する）
 - ADR を足したら、写しの文書（[docs/sources-of-truth.md](docs/sources-of-truth.md) の 2 節）を読んで追いつかせ、「反映済みの印」を上げる（`tests/docs.test.js` が失敗して知らせる）
 

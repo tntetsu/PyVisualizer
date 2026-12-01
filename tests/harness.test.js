@@ -201,6 +201,30 @@ test('CI が参照する兄弟リポジトリのタグは、CLAUDE.md の「最�
   assert.match(ci, /deploy:\n\s+if: github\.event_name == 'workflow_dispatch'/);
 });
 
+// HAR-008（Cpp-HAR-028 の写し）：文書だけの push のたびに CI が走り、公開の実行と重なると取り消すこともあった
+test('HAR-008：CI は、文書だけ（docs/・直下の *.md）の push では走らない。マニュアル・ソース・テスト・CI の設定の push では走る', () => {
+  const ci = readFileSync(join(ROOT, '.github/workflows/deploy.yml'), 'utf8');
+  const push = ci.split(/\n  pull_request:/)[0].split(/\n  push:\n/)[1];
+  assert.ok(push, 'on.push が読めない');
+  const ignored = [...push.matchAll(/^\s+- '([^']+)'$/gm)].map(m => m[1]);
+  assert.deepEqual(ignored.sort(), ['*.md', 'docs/**']);
+  // GitHub の paths-ignore の照らし合わせ（* は / をまたがない、** はまたぐ）で、どれを飛ばすか
+  const re = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\0').replace(/\*/g, '[^/]*').replace(/\0/g, '.*') + '$');
+  const skipped = (files) => files.every(f => ignored.some(g => re(g).test(f)));
+  assert.equal(skipped(['docs/handoff.md', 'docs/harness/HAR-008-ci-runs-on-docs.md']), true);
+  assert.equal(skipped(['CLAUDE.md', 'README.en.md']), true);
+  for (const f of ['manual/manual.html', 'manual/ja/view-memory.png', 'src/lang/python.js', 'tests/docs.test.js', '.github/workflows/deploy.yml', 'samples/01_hello.py', 'samples/samples.json']) {
+    assert.equal(skipped(['docs/handoff.md', f]), false, f);
+  }
+});
+
+test('HAR-008：push の実行が、公開の手動の実行を取り消さない（取り消すまとまりを、イベントの種類で分ける）', () => {
+  const ci = readFileSync(join(ROOT, '.github/workflows/deploy.yml'), 'utf8');
+  const group = ci.match(/\nconcurrency:\n\s+group: (.+)\n/)?.[1];
+  assert.ok(group, 'concurrency の group が読めない');
+  assert.match(group, /github\.event_name/);
+});
+
 // ── 他のリポジトリに関わる課題の台帳（Cpp-HAR-016） ──
 
 test('セッションの始まりに、台帳から、このリポジトリに関係する「まだ」の項目だけを見せる', (t) => {

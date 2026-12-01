@@ -112,6 +112,7 @@ npm test                               # 全テスト（node:test。CPython と�
 npm run coverage:check                 # カバレッジの抜けの確認：テストが通っていない行のうち、理由（tests/coverage-allowlist.json）のないものを一覧にする
 npm run test:dom                       # 画面の回帰テスト：HEAD（--base で変更可）と作業中のソースで、全サンプル × 5 位置 × 全タブの表示を比べる（約 4 分）
 node scripts/capture-dom.mjs --base-visualizer <画面のタグ>   # 比べる相手だけ古い画面でビルドする（画面のタグを上げるとき）
+node scripts/capture-dom.mjs --base-core <共通コアのタグ>   # 比べる相手だけ古い共通コアでビルドする（共通コアのタグを上げるとき）
 npm run mutation:check                 # わざと壊す確認（mutation）：表の壊し方をテストが見つけるか（テスト・hook を変えたとき）
 npm run doctor                         # 開発環境の点検（python3・兄弟の worktree のタグ・Chromium・hooks）
 node scripts/run.mjs program.py [--en] # エンジンだけで実行（出力と例外を表示。同じ名前の .stdin を input() が読む）
@@ -123,7 +124,7 @@ node scripts/capture-spike.mjs <出力先> [サンプルid...]   # スクリー�
 node scripts/compare-js-core.mjs       # JSInterpreter の master と作業ブランチで JS のトレースが一致するか
 ```
 
-> **依存先**：`js-interpreter` は JSInterpreter の作業ブランチ `feature/interp-core` を指す（`file:../JSInterpreter-core`。`git -C ../JSInterpreter worktree add ../JSInterpreter-core feature/interp-core` で作る）。共通コア（`js-interpreter/core`）は main（master）にはまだない（学期後にマージ）。`js-visualizer` は JSVisualizer の作業ブランチ `feature/multilang` を指す（`file:../JSVisualizer-multilang`。`git -C ../JSVisualizer worktree add ../JSVisualizer-multilang feature/multilang` で作る。言語プロファイルは main にはまだない）。CI（`.github/workflows/deploy.yml`）は、兄弟リポジトリをブランチの最新ではなくタグ（ワークフローの `env`）で固定して取得する。いまの最新は JSInterpreter の `multilang-core-2026.11.25.2`・`multilang-master-2026.11.25.2`、JSVisualizer の `multilang-2026.11.30.2`（2026-12-01 に上げ、Python の表示が変わらないことを `node scripts/capture-dom.mjs --base-visualizer multilang-2026.11.25` で確かめた。CI のタグと同じことを `tests/harness.test.js` が確かめる）。土台を変えたら兄弟リポジトリに新しいタグを付け、`env` を書き換える（[docs/multilang-plan.md](docs/multilang-plan.md) 3.1 節）。
+> **依存先**：`js-interpreter` は JSInterpreter の作業ブランチ `feature/interp-core` を指す（`file:../JSInterpreter-core`。`git -C ../JSInterpreter worktree add ../JSInterpreter-core feature/interp-core` で作る）。共通コア（`js-interpreter/core`）は main（master）にはまだない（学期後にマージ）。`js-visualizer` は JSVisualizer の作業ブランチ `feature/multilang` を指す（`file:../JSVisualizer-multilang`。`git -C ../JSVisualizer worktree add ../JSVisualizer-multilang feature/multilang` で作る。言語プロファイルは main にはまだない）。CI（`.github/workflows/deploy.yml`）は、兄弟リポジトリをブランチの最新ではなくタグ（ワークフローの `env`）で固定して取得する。いまの最新は JSInterpreter の `multilang-core-2026.12.01`・`multilang-master-2026.11.25.2`、JSVisualizer の `multilang-2026.11.30.2`（2026-12-01 に上げた。画面は `node scripts/capture-dom.mjs --base-visualizer multilang-2026.11.25` で Python の表示が変わらないこと、共通コア（変わっていない写しの共有。台帳 XR-016）は `--base-core multilang-core-2026.11.25.2` で、誤った「変わった」の強調が消えるだけ（24_class_inheritance の 6 件）であることを確かめた。CI のタグと同じことを `tests/harness.test.js` が確かめる）。土台を変えたら兄弟リポジトリに新しいタグを付け、`env` を書き換える（[docs/multilang-plan.md](docs/multilang-plan.md) 3.1 節）。
 
 > テストは Jest ではなく Node 標準の `node:test` を使う（ES modules のまま追加の設定なしで動くため）。
 

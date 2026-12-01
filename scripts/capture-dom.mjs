@@ -10,6 +10,8 @@
  *   node scripts/capture-dom.mjs --only 05_bubble_sort,14_binary_tree   一部のサンプルだけ
  *   node scripts/capture-dom.mjs --base-visualizer multilang-2026.11.26.2   比べる相手だけ、画面（../JSVisualizer-multilang）の
  *                                                       そのタグでビルドする（画面のタグを上げても Python の表示が変わらないことの確認）
+ *   node scripts/capture-dom.mjs --base-core multilang-core-2026.11.25.2   比べる相手だけ、共通コア（../JSInterpreter-core）の
+ *                                                       そのタグでビルドする（共通コアのタグを上げたときの表示の違いの確認。台帳 XR-016）
  *   node scripts/capture-dom.mjs --perturb              今の側だけ文字の幅をわざと変える（正規化がレイアウトの違いを吸収できるかの確認用）
  *
  * 表示を意図して変えたときは、出てきた違いが意図どおりかを読んで確かめる（違いがあれば終了コード 1）。
@@ -36,6 +38,7 @@ const BASE = arg('--base') ?? 'HEAD';
 const ONLY = arg('--only') ? new Set(arg('--only').split(',')) : null;
 const PERTURB = process.argv.includes('--perturb');
 const BASE_VISUALIZER = arg('--base-visualizer');
+const BASE_CORE = arg('--base-core');
 
 export { normalize };
 
@@ -47,15 +50,28 @@ console.log(`比べる相手：${BASE}（${git('rev-parse', '--short', BASE)}）
 git('worktree', 'add', '--detach', baseDir, BASE);
 const cleanup = () => { try { git('worktree', 'remove', '--force', baseDir); } catch { rmSync(baseDir, { recursive: true, force: true }); } };
 process.on('exit', cleanup);
-if (!BASE_VISUALIZER) {
+/** 兄弟リポジトリの古いタグを、そのリポジトリから読むだけで取り出す（git archive。兄弟のリポジトリには何も書かない） */
+const extractTag = (repo, tag, name) => {
+  const dir = join(baseDir, name);
+  mkdirSync(dir);
+  execFileSync('sh', ['-c', 'git -C "$1" archive "$2" | tar -x -C "$3"', 'sh', repo, tag, dir]);
+  return dir;
+};
+if (BASE_CORE) {
+  // 共通コアは外の依存を持たないので、取り出したものをそのまま js-interpreter として使う。画面は今のもの
+  const oldCore = extractTag(join(ROOT, '../JSInterpreter-core'), BASE_CORE, '.base-core');
+  mkdirSync(join(baseDir, 'node_modules'));
+  for (const f of readdirSync(join(ROOT, 'node_modules'))) {
+    symlinkSync(f === 'js-interpreter' ? oldCore : join(ROOT, 'node_modules', f), join(baseDir, 'node_modules', f));
+  }
+  console.log(`比べる相手の共通コア：${BASE_CORE}`);
+} else if (!BASE_VISUALIZER) {
   symlinkSync(join(ROOT, 'node_modules'), join(baseDir, 'node_modules'));
 } else {
   // 画面の古いタグを、画面のリポジトリから読むだけで取り出す（git archive。画面のリポジトリには何も書かない）。
   // 依存（node_modules）と、git に入っていない JS のエンジンの bundle は、今の画面のものを使う
   const jsv = join(ROOT, '../JSVisualizer-multilang');
-  const oldJsv = join(baseDir, '.base-visualizer');
-  mkdirSync(oldJsv);
-  execFileSync('sh', ['-c', 'git -C "$1" archive "$2" | tar -x -C "$3"', 'sh', jsv, BASE_VISUALIZER, oldJsv]);
+  const oldJsv = extractTag(jsv, BASE_VISUALIZER, '.base-visualizer');
   symlinkSync(join(jsv, 'node_modules'), join(oldJsv, 'node_modules'));
   copyFileSync(join(jsv, 'web/interpreter.bundle.js'), join(oldJsv, 'web/interpreter.bundle.js'));
   mkdirSync(join(baseDir, 'node_modules'));
@@ -105,7 +121,7 @@ for (const id of ids) {
 }
 await browser.close();
 // 全サンプルを HEAD と比べたら、確かめたソースの印を書く（違いの数も残す。コミットの前に hook が照らし合わせる）
-if (!ONLY && !PERTURB && !BASE_VISUALIZER && BASE === 'HEAD') {
+if (!ONLY && !PERTURB && !BASE_VISUALIZER && !BASE_CORE && BASE === 'HEAD') {
   if (hashOf('test-dom') === hashAtStart) {
     writeStamp('test-dom', { changedSamples: changed, compared: ids.length - added, records: total }, hashAtStart);
     console.log('印を書いた（.harness/test-dom.json）');

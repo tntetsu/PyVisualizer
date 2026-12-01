@@ -64,6 +64,7 @@ export function floatRepr(v) {
   if (Number.isNaN(v)) return 'nan';
   if (v === Infinity) return 'inf';
   if (v === -Infinity) return '-inf';
+  if (Object.is(v, -0)) return '-0.0';   // String(-0) は '0'。CPython は符号を残す（-(7 / 6 // 5) → -0.0。precedence.test.js が見つけた）
   // CPython の repr と同じく、最短の桁で表し、10 進の指数が -4 未満か 16 以上なら指数表記（1e+16・1e-05）にする
   const exp = v === 0 ? 0 : Number(v.toExponential().split('e')[1]);
   if (exp < -4 || exp >= 16) return v.toExponential().replace(/e([+-])(\d)$/, 'e$10$2');
@@ -72,6 +73,87 @@ export function floatRepr(v) {
 }
 
 export const makeFloat = (v) => new PyFloat(v);
+
+/**
+ * float の // と % の結果（[商, 余り]）。CPython の float_divmod（Objects/floatobject.c）と同じ手順：
+ * Math.floor(x / y) では、x / y の丸めで商が 1 ずれる（5 // 0.04 は 124.0。x / y は 125.0 に丸まる）。
+ * 余りが 0 のときは割る数の符号、商が 0 のときは x / y の符号の 0 にする（0.0 % -5 → -0.0）。0 での割り算は呼び出し側で扱う
+ */
+/** 小数の正確な値 [分子, 分母]（BigInt。分母は 2 の累乗で正）。有限の数だけ */
+export function floatToRatio(x) {
+  if (Number.isInteger(x)) return [BigInt(x), 1n];
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, x);
+  const bits = view.getBigUint64(0);
+  const e = Number((bits >> 52n) & 0x7ffn);
+  const m = bits & ((1n << 52n) - 1n);
+  const mant = (e === 0 ? m : m | (1n << 52n)) * (bits >> 63n ? -1n : 1n);
+  const exp = e === 0 ? -1074 : e - 1075;   // 整数でないので exp < 0
+  return [mant, 1n << BigInt(-exp)];
+}
+
+/** v × 2^k（途中で丸めない。v は 53 ビットまでの整数） */
+function ldexp(v, k) {
+  while (k > 1000) { v *= 2 ** 1000; k -= 1000; }
+  while (k < -1000) { v *= 2 ** -1000; k += 1000; }
+  return v * 2 ** k;
+}
+
+/** 有理数 n / d（BigInt。d は正）を、最も近い小数にする（1 回だけ丸める。同じ近さなら偶数の側。非正規化数・あふれも扱う） */
+export function ratioToFloat(n, d) {
+  if (n === 0n) return 0;
+  const neg = n < 0n;
+  if (neg) n = -n;
+  const bl = (x) => x.toString(2).length;
+  const shift = bl(n) - bl(d) - 55;   // 商 q を 55 ビット以上にする：n / d ≈ q × 2^shift（余り r は丸めの判定に使う）
+  const [N, D] = shift >= 0 ? [n, d << BigInt(shift)] : [n << BigInt(-shift), d];
+  let q = N / D;
+  const r = N % D;
+  const L = bl(q);
+  if (shift + L - 1 > 1023) return neg ? -Infinity : Infinity;
+  const drop = Math.max(L - 53, -1074 - shift);   // 捨てるビットの数（非正規化数では多くなる）
+  if (drop > L) return neg ? -0 : 0;
+  const B = BigInt(drop);
+  const low = q & ((1n << B) - 1n), half = 1n << (B - 1n);
+  q >>= B;
+  if (low > half || (low === half && (r !== 0n || (q & 1n)))) q += 1n;
+  const v = ldexp(Number(q), shift + drop);
+  return neg ? -v : v;
+}
+
+/**
+ * float の累乗 x ** y。指数が整数なら、正確な値を BigInt で計算して 1 回だけ丸める（CPython が使う C の pow と同じ結果。
+ * JS の ** は最後の桁がずれることがある：144 ** -3 は 3.348979766803841e-7、CPython は 3.3489797668038406e-07。precedence.test.js が見つけた）。
+ * 指数が整数でない・大きすぎるときは JS の ** のまま
+ */
+export function floatPow(x, y) {
+  if (!Number.isInteger(y) || y === 0 || Math.abs(y) > 1024 || !Number.isFinite(x) || x === 0) return x ** y;
+  const [n, d] = floatToRatio(x);
+  const k = BigInt(Math.abs(y));
+  if (y > 0) return ratioToFloat(n ** k, d ** k);
+  const sign = n < 0n && k % 2n === 1n ? -1n : 1n;
+  return ratioToFloat(sign * d ** k, (n < 0n ? -n : n) ** k);
+}
+
+const zeroWithSignOf = (s) => (s < 0 || Object.is(s, -0) ? -0 : 0);   // C の copysign(0.0, s)
+
+export function floatDivmod(x, y) {
+  let mod = x % y;   // C の fmod と同じ
+  let div = (x - mod) / y;
+  if (mod) {
+    if ((y < 0) !== (mod < 0)) { mod += y; div -= 1; }
+  } else {
+    mod = zeroWithSignOf(y);
+  }
+  let floordiv;
+  if (div) {
+    floordiv = Math.floor(div);
+    if (div - floordiv > 0.5) floordiv += 1;
+  } else {
+    floordiv = zeroWithSignOf(x / y);
+  }
+  return [floordiv, mod];
+}
 
 /**
  * スナップショット用のクローンの hook（共通コアの deepClone に渡す）。

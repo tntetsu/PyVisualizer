@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+<!-- 反映済み: ADR-014 -->
+
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
 ## プロジェクト概要
@@ -17,9 +19,7 @@
 
 [BhvVisualizer](../BhvVisualizer)（学習ログの収集・分析）と組み合わせて授業で使えるようにすることも目標です。
 
-**現在のステータス**: Phase 0〜5 完了・公開済み（2026-11-25）。リポジトリも公開し、`main` への push で GitHub Pages（https://tntetsu.github.io/PyVisualizer/）に公開される（[docs/development-plan.md](docs/development-plan.md) 6 節の決定 5・6.2 節）。報告書は [docs/phase0-report.md](docs/phase0-report.md)〜[docs/phase5-report.md](docs/phase5-report.md)。パーサーは Lezer で確定。共通コア `js-interpreter/core` は JSInterpreter の作業ブランチ `feature/interp-core`（JSInterpreter の ADR-015）。フロントエンドは JSVisualizer の作業ブランチ `feature/multilang` の言語プロファイル（JSVisualizer の ADR-055）を使い、Python のプロファイルは [src/lang/python.js](src/lang/python.js)（[ADR-004](docs/adr/ADR-004-python-display-in-frontend.md)）。Python の値の表現は [ADR-002](docs/adr/ADR-002-python-value-representation.md)、トレースへの追加は [ADR-003](docs/adr/ADR-003-python-trace-additions.md)、Phase 5 で入れた機能は ADR-005〜007、公開後の修正は ADR-008（コード表示のオレンジを式にだけ付ける）・ADR-009（値の表記の細部・制御フローのループの else）・ADR-010（エラーメッセージを表示言語に合わせる。英語は CPython と同じ文面）・ADR-011（入門でよく使う書き方）・ADR-012（デコレーター・with・match）・ADR-013（random などのモジュール）。ジェネレーター（yield）とファイル（open()）は見送った（2026-11-25）。方針：リポジトリ構成は [ADR-001](docs/adr/ADR-001-repository-structure.md)、JSInterpreter・JSVisualizer への変更の main へのマージは学期後（2027年2月以降）、BhvVisualizer 連携（Phase 6）は今期の授業が終わってから着手する（2026-11-25 決定）。
-
-**次の作業（2026-11-30 に計画）**: CppVisualizer と同じ成熟度にするため、ハーネス・コンテキストの層を仕組みにする。計画は [docs/harness-plan.md](docs/harness-plan.md)（JavaVisualizer の計画を先に済ませる）。
+**現在のステータス**（2026-12-01）: **Phase 0〜5 は済み**。https://tntetsu.github.io/PyVisualizer/ に公開している（**公開はワークフローの手動の実行（workflow_dispatch）だけ**で、main への push ではテストとビルドだけ。手動の実行は、実行する前に確認を取る）。Phase・公開後の修正（ADR-008〜）の内容と報告書は [docs/development-plan.md](docs/development-plan.md) の 3 節の表（経緯はそちらを正とし、ここには書き足さない）。ハーネス（hooks・印・わざと壊す確認。CppVisualizer の写し）は [docs/harness/](docs/harness/README.md)。今の作業の状態と次にやることは [docs/handoff.md](docs/handoff.md)。どの文書が正で、どれが写しかは [docs/sources-of-truth.md](docs/sources-of-truth.md)。
 
 ## 関連リポジトリ
 
@@ -54,7 +54,8 @@ PyVisualizer/
 │   └── py-debugger.js        # PyDebugger（TraceDebugger の派生、PY_NODE_CATEGORIES。debugger-adapter.js が使う名前でも export）
 ├── samples/                  # Python のサンプル 27 本（JSVisualizer の組み込みサンプルに対応）と samples.json（表示名・分類・既定。ビルドが食い違いを検出する）
 ├── manual/                   # 利用者向けマニュアル（manual.html・manual.en.html と ja/・en/ のスクリーンショット）。ビルドが web/ にコピーする
-├── .github/workflows/deploy.yml  # GitHub Pages へのデプロイ（main への push と手動実行。兄弟リポジトリの作業ブランチを clone してビルド）
+├── .github/workflows/deploy.yml  # CI（push・PR で coverage:check とビルド）と GitHub Pages への公開（手動の実行だけ）。兄弟リポジトリはタグで固定して clone
+├── .claude/                  # ハーネス：settings.json（権限・hooks の登録）と hooks/（運用中の main を守る・危ないコマンド・コミットの前の印・台帳・引継ぎ）。docs/harness/README.md
 ├── tests/
 │   ├── oracle.test.js        # CPython（python3）を正解とした比較（samples/ と tests/cases/）
 │   ├── parse.test.js         # 構文エラーの検出と説明、AST の形
@@ -64,6 +65,12 @@ PyVisualizer/
 │   ├── adr-examples.test.js  # 利用者に見える ADR の例をそのままテストにしたもの（テスト名に ADR 番号）
 │   ├── messages-en.test.js   # エラーメッセージの英語化。エンジンのソースからメッセージを集めて訳し漏れを検出する（ADR-010）
 │   ├── format.test.js        # 書式指定（f 文字列・format()）と小数の repr を CPython と比べる（ADR-011）
+│   ├── precedence.test.js    # 演算子の優先順位と結合の向きを、乱数で作った 1150 個の式で CPython と比べる（ADR-014）
+│   ├── value-model.test.js   # CPython と比べられない所（画面への値の見せ方・id()・今の時刻・種のない random）
+│   ├── harness.test.js       # hooks・設定・CI のタグ・画面の取り込みの部品のテスト
+│   ├── docs.test.js          # 文書の約束（ADR の例のテスト・リンク・HAR の索引・反映済みの印・引継ぎの大きさ・台帳の番号）
+│   ├── manual.test.js        # マニュアルの画像・リンク、日英の節・画像・使える範囲の表のコードの並び
+│   ├── coverage-allowlist.json  # テストが通っていない行と、届かない理由（npm run coverage:check）
 │   ├── tools/trace_states.py # CPython で sys.settrace を使い、変数の状態の変化の列を JSON で出す
 │   └── cases/                # 意味論・例外の比較用の Python プログラム
 ├── scripts/
@@ -71,7 +78,11 @@ PyVisualizer/
 │   ├── capture-spike.mjs     # 全サンプル × 全タブのスクリーンショットとブラウザのエラーを収集
 │   ├── capture-manual-screenshots.mjs  # マニュアルのスクリーンショットを manual/ja・manual/en に撮り直す
 │   ├── compare-js-core.mjs   # JSInterpreter の master と作業ブランチで JS のトレースを 1 件ずつ比べる
-│   └── capture-js-dom.mjs    # JSVisualizer（JS 版）の全サンプル・全タブの画面の状態を記録し、2 つのビルドを比べる（Phase 3）
+│   ├── capture-js-dom.mjs    # JSVisualizer（JS 版）の全サンプル・全タブの画面の状態を記録し、2 つのビルドを比べる（Phase 3）
+│   ├── capture-dom.mjs       # 画面の回帰テスト（npm run test:dom）。HEAD と作業中のソースで、全サンプル × 5 位置 × 全タブの表示を比べる
+│   ├── coverage-check.mjs・mutation-check.mjs・harness-stamp.mjs  # カバレッジの抜け・わざと壊す確認（mutation）・確認の印
+│   ├── doctor.mjs・shot.mjs・run.mjs  # 環境の点検・1 つの場面の撮影・エンジンだけで実行
+│   └── lib/                  # 画面の取り込み（dom-capture.mjs・page-snapshot.mjs）・配信（serve-free.mjs）・撮影（py-page.mjs）・作業ツリー（worktree-overlay.mjs）
 ├── web/                      # ビルド出力（gitignore 対象）
 ├── docs/
 │   ├── development-plan.md   # 開発計画書（アーキテクチャ・フェーズ・リスク・決定事項）
@@ -83,6 +94,10 @@ PyVisualizer/
 │   ├── phase4-report.md      # Phase 4 の報告書（サンプル、マニュアル、デプロイの準備）
 │   ├── phase5-report.md      # Phase 5 の報告書（基本の拡張・例外・class・import math と input()）
 │   ├── phase0/               # 報告書のスクリーンショット
+│   ├── harness-plan.md       # ハーネス・コンテキストの計画（2026-11-30）
+│   ├── harness/              # ハーネスの記録（ルール → 仕組み → テストの表、HAR-001〜）
+│   ├── handoff.md            # 引継ぎ（今の状態だけ。古い分は handoff-history.md）
+│   ├── sources-of-truth.md   # 事柄ごとの正の文書と写し
 │   └── adr/                  # Architecture Decision Records（ADR-001〜）
 ├── CLAUDE.md                 # このファイル
 ├── README.md / README.en.md
@@ -93,14 +108,22 @@ PyVisualizer/
 
 ```bash
 npm install                            # 兄弟ディレクトリに ../JSInterpreter-core・../JSVisualizer が必要（file: 依存。下記）
-npm test                               # 全テスト（node:test。CPython との比較に python3 が必要）
-node scripts/build.mjs --serve         # http://127.0.0.1:8123/ で確認
+npm test                               # 全テスト（node:test。CPython との比較に python3 が必要。約 10 秒）
+npm run coverage:check                 # カバレッジの抜けの確認：テストが通っていない行のうち、理由（tests/coverage-allowlist.json）のないものを一覧にする
+npm run test:dom                       # 画面の回帰テスト：HEAD（--base で変更可）と作業中のソースで、全サンプル × 5 位置 × 全タブの表示を比べる（約 4 分）
+node scripts/capture-dom.mjs --base-visualizer <画面のタグ>   # 比べる相手だけ古い画面でビルドする（画面のタグを上げるとき）
+npm run mutation:check                 # わざと壊す確認（mutation）：表の壊し方をテストが見つけるか（テスト・hook を変えたとき）
+npm run doctor                         # 開発環境の点検（python3・兄弟の worktree のタグ・Chromium・hooks）
+node scripts/run.mjs program.py [--en] # エンジンだけで実行（出力と例外を表示。同じ名前の .stdin を input() が読む）
+node scripts/shot.mjs 14_binary_tree --human 6 --tab memory -o <出力.png>   # 1 つの場面の撮影
+node scripts/harness-stamp.mjs check coverage｜test-dom｜mutation            # 印が今のソースと合うか
+node scripts/build.mjs --serve         # http://127.0.0.1:8123/ で確認（ふさがっていれば次のポート）
 node scripts/capture-manual-screenshots.mjs   # 画面を変えたらマニュアルのスクリーンショットを撮り直す
 node scripts/capture-spike.mjs <出力先> [サンプルid...]   # スクリーンショットの収集
 node scripts/compare-js-core.mjs       # JSInterpreter の master と作業ブランチで JS のトレースが一致するか
 ```
 
-> **依存先**：`js-interpreter` は JSInterpreter の作業ブランチ `feature/interp-core` を指す（`file:../JSInterpreter-core`。`git -C ../JSInterpreter worktree add ../JSInterpreter-core feature/interp-core` で作る）。共通コア（`js-interpreter/core`）は main（master）にはまだない（学期後にマージ）。`js-visualizer` は JSVisualizer の作業ブランチ `feature/multilang` を指す（`file:../JSVisualizer-multilang`。`git -C ../JSVisualizer worktree add ../JSVisualizer-multilang feature/multilang` で作る。言語プロファイルは main にはまだない）。CI（`.github/workflows/deploy.yml`）は、兄弟リポジトリをブランチの最新ではなくタグ（`multilang-core-2026.11.25` など、ワークフローの `env`）で固定して取得する。土台を変えたら兄弟リポジトリに新しいタグを付け、`env` を書き換える（[docs/multilang-plan.md](docs/multilang-plan.md) 3.1 節）。
+> **依存先**：`js-interpreter` は JSInterpreter の作業ブランチ `feature/interp-core` を指す（`file:../JSInterpreter-core`。`git -C ../JSInterpreter worktree add ../JSInterpreter-core feature/interp-core` で作る）。共通コア（`js-interpreter/core`）は main（master）にはまだない（学期後にマージ）。`js-visualizer` は JSVisualizer の作業ブランチ `feature/multilang` を指す（`file:../JSVisualizer-multilang`。`git -C ../JSVisualizer worktree add ../JSVisualizer-multilang feature/multilang` で作る。言語プロファイルは main にはまだない）。CI（`.github/workflows/deploy.yml`）は、兄弟リポジトリをブランチの最新ではなくタグ（ワークフローの `env`）で固定して取得する。いまの最新は JSInterpreter の `multilang-core-2026.11.25.2`・`multilang-master-2026.11.25.2`、JSVisualizer の `multilang-2026.11.30.2`（2026-12-01 に上げ、Python の表示が変わらないことを `node scripts/capture-dom.mjs --base-visualizer multilang-2026.11.25` で確かめた。CI のタグと同じことを `tests/harness.test.js` が確かめる）。土台を変えたら兄弟リポジトリに新しいタグを付け、`env` を書き換える（[docs/multilang-plan.md](docs/multilang-plan.md) 3.1 節）。
 
 > テストは Jest ではなく Node 標準の `node:test` を使う（ES modules のまま追加の設定なしで動くため）。
 
@@ -113,6 +136,13 @@ JSVisualizer と BhvVisualizer は「ソフトウェア基礎論」（2026-09-30
 - JSInterpreter・JSVisualizer・BhvVisualizer への変更（共通コアの切り出し、フロントエンドの言語非依存化など）は**ブランチで進め、main へのマージは学期後（2027年2月以降）**。マージの前には必ず確認を取る
 - 作業ブランチは `git worktree` で別ディレクトリ（例：`../JSInterpreter-core`、`../JSVisualizer-multilang`）に取り出す。元の作業ディレクトリは main のまま残す（授業中の修正用）。PyVisualizer の `file:` 依存は worktree 側を指す
 - 変更する場合は、それぞれのリポジトリの CLAUDE.md の手順（回帰テスト・ドキュメント更新・評価計画への記録）に従う
+- 運用中の 3 つのリポジトリ（`../JSVisualizer`・`../JSInterpreter`・`../BhvVisualizer`）は書き換えない（**hook が強制する**：`.claude/hooks/protect-production.py`）
+
+### 確認を取ること
+
+- push、GitHub のリポジトリの作成・公開設定の変更、タグの push、公開（ワークフローの手動の実行）につながる操作は、実行する前に確認を取る（**hook が強制する**：`.claude/settings.json` の `permissions.ask` と `.claude/hooks/command-guard.py`）
+- **引継ぎは、頼まれなくても応答を終える前に今の状態にする**（利用者がいつセッションを終えても、次のセッションで続きができるように）。[docs/handoff.md](docs/handoff.md) の「0. 最新」に、済んだこと・コミットしていない変更・push や公開の有無・確認待ちのこと・次にやることを書く（**hook が強制する**：Stop の hook `.claude/hooks/handoff-gate.py`。セッションの始まりには、SessionStart の hook `.claude/hooks/handoff-show.py` が「0. 最新」を表示する）
+- ADR を足したら、写しの文書（[docs/sources-of-truth.md](docs/sources-of-truth.md) の 2 節）を読んで追いつかせ、「反映済みの印」を上げる（`tests/docs.test.js` が失敗して知らせる）
 
 ### ドキュメント
 
@@ -125,3 +155,10 @@ JSVisualizer と BhvVisualizer は「ソフトウェア基礎論」（2026-09-30
 **利用者に見える ADR には例とテストを付ける**（2026-11-25、JSVisualizer と同じ約束）：画面やステップ実行で何が表示される／されないかを決める・直す ADR には、利用者に見える例（入力のプログラムと「表示される／されない」）を実装用語なしで書き、同じ例をテストにする（テスト名に ADR 番号を入れる。`tests/adr-examples.test.js`）。テストは、直す前のコードで失敗することを確かめてから足す。内部の構造だけの ADR には求めない。
 
 Python の意味論の正しさは、同じプログラムを CPython（`python3`）でも実行して比較するテストで確認する（[docs/development-plan.md](docs/development-plan.md) 4.3 節）。出力と例外の種類（`tests/oracle.test.js`。英語表示でも実行し、出力と例外のメッセージを CPython と比べる。ADR-010）と、変数の状態の変化の列（`tests/line-state.test.js`）の 2 つを比べる。`samples/` と `tests/cases/` に置いた `.py` は自動で両方の対象になる（`error_`（例外で終わる）・`output_`（`sorted` が特殊メソッドを呼ぶ順序など、変数の状態を比べられない）で始まるテストケースは出力の比較だけ）。`input()` で読む行は、同じ名前の `.stdin` ファイルに書く（CPython 側は `tests/tools/run_echo.py` で、読んだ行を表示する形にそろえる）。1 行に複数の文を書くと変数の状態の比較が合わなくなるので書かない。
+
+**コミットの前の確認**（**hook が強制する**：`.claude/hooks/commit-gate.py` が、確認が通ったときに書かれる印 `.harness/*.json` を照らし合わせる。[docs/harness/README.md](docs/harness/README.md)）：
+
+- `src/`・`tests/`・`samples/` を変えたら `npm run coverage:check`。テストが通っていない行のうち、`tests/coverage-allowlist.json` に理由のないものが出たら、CPython と比べられるものは `tests/cases/` に、比べられないものは `tests/*.test.js` にテストを足す。届かない守りの行だけ、理由を書いて登録する。CI も同じものを流す
+- 画面に出るもの（エンジン・言語プロファイル・画面の入口・サンプル）を変えたら `npm run test:dom` を流し、出た違いが意図どおりかを読む。表示が変わったときは、コミットのメッセージに「test:dom」と意図を書く
+- テスト・hook を変えたら `npm run mutation:check`（わざと壊す確認（mutation）。壊し方の表は `scripts/mutation-check.mjs`。テストを弱めていないかの確認）
+- 文書（CLAUDE.md・`docs/`・README・`manual/`）を変えたら、hook がその場で `tests/docs.test.js`・`tests/manual.test.js` を流す

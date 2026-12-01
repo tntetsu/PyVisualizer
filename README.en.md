@@ -1,5 +1,7 @@
 # PyVisualizer
 
+<!-- 反映済み: ADR-014 -->
+
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — Hosted on GitHub Pages
 
 > [日本語版 README はこちら](README.md)
@@ -111,7 +113,7 @@ Syntax errors show the offending line and an explanation of common causes (a mis
 | Expressions | arithmetic (`//`, `%`, `**` with Python semantics), chained comparisons, `and`/`or`/`not`, `in`, `is`, negative indices, slices, conditional expressions, `lambda`, `:=`, `[*a, *b]`, f-strings (`{x=}`, `!r`, format specs), `"{}".format()`, `%` formatting, comprehensions (list / dict / set), generator expressions |
 | Arguments | default arguments, keyword arguments, `*args`/`**kwargs`, keyword-only arguments, `f(*xs, **d)` |
 | Classes | `__init__`, methods, attributes, inheritance (C3 MRO), `super()`, special methods (`__str__`, `__eq__`, `__lt__`, `__add__`, etc.), user-defined exceptions |
-| Built-ins | `print`, `input`, `len`, `range`, `abs`, `min`, `max`, `sum`, `sorted`, `reversed`, `enumerate`, `zip`, `map`, `filter`, `any`, `all`, `divmod`, `pow`, `round`, `str`, `int` (with base), `float`, `bool`, `list`, `tuple`, `dict`, `set`, `repr`, `format`, `hex`/`bin`/`oct`, `chr`, `ord`, `iter`, `next`, `isinstance`, `issubclass`, `type`, `callable`, `id`, `hash`, `hasattr`, `getattr`, `setattr`, `exit`, and the main methods of list, str, dict, and set |
+| Built-ins | `print`, `input`, `len`, `range`, `abs`, `min`, `max`, `sum`, `sorted`, `reversed`, `enumerate`, `zip`, `map`, `filter`, `any`, `all`, `divmod`, `pow`, `round`, `str`, `int` (with base), `float`, `bool`, `list`, `tuple`, `dict`, `set`, `repr`, `format`, `hex`/`bin`/`oct`, `chr`, `ord`, `iter`, `next`, `isinstance`, `issubclass`, `type`, `callable`, `id`, `hash`, `hasattr`, `getattr`, `setattr`, `delattr`, `exit`, and the main methods of list, str, dict, and set |
 | Modules | `math`, `random` (`seed(integer)` gives the same sequence as CPython), `time`, `datetime` (`date`, `datetime`, `timedelta`), `collections` (`Counter`, `defaultdict`, `deque`), `copy`, `statistics`, `string` |
 | Not yet supported | generators (`yield`), file I/O (`open()`), `async`, modules not listed above |
 

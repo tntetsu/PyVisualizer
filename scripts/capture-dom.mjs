@@ -1,0 +1,119 @@
+/**
+ * capture-dom.mjs — Python 版の画面の表示を、変更の前と後で比べる（画面の回帰テスト）
+ *
+ * 比べる相手（既定は最後のコミット HEAD）を一時的な作業ツリー（git worktree）にビルドし、今の作業中のソースのビルドと並べて、
+ * 全サンプル × ステップの位置（最初・「人」で 5 回・式で 3 回・「人」でさらに 15 回・最後）× 全タブの、
+ * ビューの HTML・コード表示・ステップの表示・エラー表示・コンソールを比べる。
+ *
+ *   node scripts/capture-dom.mjs                         HEAD と、今の作業中のソースを比べる（npm run test:dom）
+ *   node scripts/capture-dom.mjs --base <コミット・タグ>   比べる相手を変える（例：--base HEAD~3）
+ *   node scripts/capture-dom.mjs --only 05_bubble_sort,14_binary_tree   一部のサンプルだけ
+ *   node scripts/capture-dom.mjs --base-visualizer multilang-2026.11.26.2   比べる相手だけ、画面（../JSVisualizer-multilang）の
+ *                                                       そのタグでビルドする（画面のタグを上げても Python の表示が変わらないことの確認）
+ *   node scripts/capture-dom.mjs --perturb              今の側だけ文字の幅をわざと変える（正規化がレイアウトの違いを吸収できるかの確認用）
+ *
+ * 表示を意図して変えたときは、出てきた違いが意図どおりかを読んで確かめる（違いがあれば終了コード 1）。
+ * 矢印・図の座標や幅（px）は、文字の幅で変わるので、比べる前に取り除く（normalize）。何が・どの順に・どんな文字・
+ * どの class で表示されるかを比べ、どこに描かれるかは比べない。
+ * 基準をファイルとして置かないのは、全サンプルで 35 MB ほどになり、表示を変えるたびに git の履歴が大きくなるため。
+ * タブを切り替えたら、表示が落ち着くまで待ってから取り込む（lib/dom-capture.mjs。CppVisualizer の写し、Cpp-HAR-013・015）。
+ * 全サンプルを HEAD と比べ終わったら、確かめたソースの印（.harness/test-dom.json、表示が変わったサンプルの数も）を書く。
+ * コミットの前に hook（.claude/hooks/commit-gate.py）が照らし合わせる。npm test には入れていない。
+ */
+import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { build } from './build.mjs';
+import { hashOf, writeStamp } from './harness-stamp.mjs';
+import { captureScenes, compareRecords, normalize } from './lib/dom-capture.mjs';
+import { serveFree } from './lib/serve-free.mjs';
+
+const ROOT = resolve(new URL('..', import.meta.url).pathname);
+const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
+const BASE = arg('--base') ?? 'HEAD';
+const ONLY = arg('--only') ? new Set(arg('--only').split(',')) : null;
+const PERTURB = process.argv.includes('--perturb');
+const BASE_VISUALIZER = arg('--base-visualizer');
+
+export { normalize };
+
+// ── 比べる相手のビルド（一時的な作業ツリー） ─────────────────────────────────────
+
+const baseDir = mkdtempSync(join(tmpdir(), 'pyvisualizer-dom-base-'));
+const git = (...a) => execFileSync('git', a, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+console.log(`比べる相手：${BASE}（${git('rev-parse', '--short', BASE)}）をビルドしています…`);
+git('worktree', 'add', '--detach', baseDir, BASE);
+const cleanup = () => { try { git('worktree', 'remove', '--force', baseDir); } catch { rmSync(baseDir, { recursive: true, force: true }); } };
+process.on('exit', cleanup);
+if (!BASE_VISUALIZER) {
+  symlinkSync(join(ROOT, 'node_modules'), join(baseDir, 'node_modules'));
+} else {
+  // 画面の古いタグを、画面のリポジトリから読むだけで取り出す（git archive。画面のリポジトリには何も書かない）。
+  // 依存（node_modules）と、git に入っていない JS のエンジンの bundle は、今の画面のものを使う
+  const jsv = join(ROOT, '../JSVisualizer-multilang');
+  const oldJsv = join(baseDir, '.base-visualizer');
+  mkdirSync(oldJsv);
+  execFileSync('sh', ['-c', 'git -C "$1" archive "$2" | tar -x -C "$3"', 'sh', jsv, BASE_VISUALIZER, oldJsv]);
+  symlinkSync(join(jsv, 'node_modules'), join(oldJsv, 'node_modules'));
+  copyFileSync(join(jsv, 'web/interpreter.bundle.js'), join(oldJsv, 'web/interpreter.bundle.js'));
+  mkdirSync(join(baseDir, 'node_modules'));
+  for (const f of readdirSync(join(ROOT, 'node_modules'))) {
+    symlinkSync(f === 'js-visualizer' ? oldJsv : join(ROOT, 'node_modules', f), join(baseDir, 'node_modules', f));
+  }
+  console.log(`比べる相手の画面：${BASE_VISUALIZER}`);
+}
+execFileSync('node', ['scripts/build.mjs'], { cwd: baseDir, stdio: ['ignore', 'ignore', 'inherit'] });
+const baseIds = JSON.parse(execFileSync('node', ['-e', 'import("./scripts/build.mjs").then(m => console.log(JSON.stringify(m.readSamples().samples.map(s => s.id))))'], { cwd: baseDir }).toString());
+
+console.log('今の作業中のソースをビルドしています…');
+const codes = await build();
+// 配信のサーバー（esbuild）は、抜ける前に必ず止める。止めずに process.exit すると esbuild のプロセスが残り、ポートと
+// 標準出力のパイプを握ったままになる（npm run test:dom | tail が終わらない・次の実行がポートを使えない。Cpp-HAR-017）
+const servers = [];
+// ポートがふさがっていたら次のポートを使う（ほかのリポジトリのセッションと同時に動かせるように。台帳 XR-010、Cpp-HAR-023）
+const serve = async (dir, port) => {
+  const srv = await serveFree({ servedir: join(dir, 'web'), host: '127.0.0.1', port });
+  servers.push(srv.ctx);
+  return srv;
+};
+const before = await serve(baseDir, Number(process.env.PORT ?? 8128));
+const after = await serve(ROOT, before.port + 1);
+const browser = await chromium.launch();
+
+/** 1 本のサンプルの、全位置 × 全タブの表示を記録する（lib/dom-capture.mjs。表示が落ち着くまで待つ） */
+let unsettled = 0;
+async function capture(port, id, perturb) {
+  const r = await captureScenes(browser, `http://127.0.0.1:${port}/?code=/samples/${id}.json`, { perturb });
+  unsettled += r.unsettled;
+  return r.record;
+}
+const compare = (id, a, b) => compareRecords(a, b);
+
+const ids = codes.map(c => c.id).filter(id => !ONLY || ONLY.has(id));
+const hashAtStart = hashOf('test-dom');   // 確かめるソース（途中で変わったら印を書かない。Cpp-HAR-004）
+let changed = 0, added = 0, total = 0;
+for (const id of ids) {
+  if (!baseIds.includes(id)) { added++; console.log(`+ ${id}：新しいサンプル（比べる相手がない）`); continue; }
+  const a = await capture(before.port, id, false);
+  const b = await capture(after.port, id, PERTURB);
+  total += Object.keys(b).length;
+  const d = compare(id, a, b);
+  if (d) changed++;
+  console.log(`${d ? '✗' : '✓'} ${id}${d ? `：${d} 件が違う` : ''}${b.pageerrors ? `（ブラウザのエラー：${b.pageerrors.split('\n')[0]}）` : ''}`);
+}
+await browser.close();
+// 全サンプルを HEAD と比べたら、確かめたソースの印を書く（違いの数も残す。コミットの前に hook が照らし合わせる）
+if (!ONLY && !PERTURB && !BASE_VISUALIZER && BASE === 'HEAD') {
+  if (hashOf('test-dom') === hashAtStart) {
+    writeStamp('test-dom', { changedSamples: changed, compared: ids.length - added, records: total }, hashAtStart);
+    console.log('印を書いた（.harness/test-dom.json）');
+  } else {
+    console.log('確かめている途中でソースが変わったので、印は書かない（もう一度流す）');
+  }
+}
+if (unsettled) console.log(`（表示が落ち着かないまま取り込んだ場面：${unsettled}）`);
+console.log(changed ? `${ids.length - added} 本のうち ${changed} 本で表示が変わった（意図した変更かを確かめる）` : `${ids.length - added} 本・${total} 件の表示がすべて変更前と同じ${added ? `（新しいサンプル ${added} 本は比べていない）` : ''}`);
+for (const ctx of servers) await ctx.dispose();
+process.exit(changed ? 1 : 0);

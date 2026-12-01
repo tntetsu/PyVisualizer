@@ -186,8 +186,8 @@ export function formatValue(v, spec, loc) {
     x = Math.abs(x);
     const t = type === '' || type === 'n' ? 'g' : type;
     if (!Number.isFinite(x)) body = Number.isNaN(x) ? 'nan' : 'inf';
-    else if ('fF%'.includes(t)) body = toFixedEven(x, p ?? 6);
-    else if ('eE'.includes(t)) body = toExpEven(x, p ?? 6);
+    else if ('fF%'.includes(t)) body = toFixedEven(x, p ?? 6) + (alt && p === 0 ? '.' : '');   // # は小数点を残す（3.）
+    else if ('eE'.includes(t)) body = alt && p === 0 ? toExpEven(x, 0).replace('e', '.e') : toExpEven(x, p ?? 6);
     else {   // g・G・型なし（型なしは、精度がなければ str と同じ）
       if (type === '' && p === undefined) body = str(makeFloat(x));
       else {
@@ -257,12 +257,8 @@ export function percentFormat(fmt, args, loc) {
       }
       case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': {
         if (!isNum(v)) throw new PyError('TypeError', `%${type} には数が必要です（${typeName(v)} が渡されました）`, loc);
-        const p = prec === undefined ? 6 : Number(prec);
-        const x = num(v);
-        if (type === 'f' || type === 'F') s = x.toFixed(p);
-        else if (type === 'e' || type === 'E') s = x.toExponential(p).replace(/e([+-])(\d)$/, 'e$10$2');
-        else s = String(Number(x.toPrecision(p || 1)));
-        if (type === 'E' || type === 'G') s = s.toUpperCase();
+        // format() の書式指定と同じ規則（%g の指数表記・%.0f の偶数への丸め。以前は JS の toPrecision などで、'%g' % 1234567.0 が 1234570 になった）
+        s = formatValue(v, `${flags.includes('#') ? '#' : ''}.${prec ?? 6}${type}`, loc);
         break;
       }
       case 'c': s = isStr(v) ? v : String.fromCodePoint(num(v)); break;
@@ -348,6 +344,12 @@ function pyHash(v, loc) {
   return h;
 }
 
+/** getattr などの属性の名前（文字列でなければ TypeError。CPython と同じ） */
+function attrName(name, loc) {
+  if (!isStr(name)) throw new PyError('TypeError', `属性の名前は文字列でなければなりません（${typeName(name)} が渡されました）`, loc);
+  return name;
+}
+
 /** exit()・quit()：SystemExit を送出する（捕まえられなければ、そこで実行を終える） */
 function exitProgram(args, ctx) {
   const exc = makeException(EXCEPTIONS.SystemExit, args.length ? [args[0]] : []);
@@ -428,10 +430,22 @@ export const BUILTINS = {
   sum: def('sum', (args, _k, ctx) => {
     argCount('sum', args, 1, 2, ctx.loc);
     let acc = args[1] ?? 0;
+    // 小数になってからは、CPython 3.12 と同じく誤差を補正して足す（Neumaier の方法。sum([0.1] * 10) は 1.0）。
+    // 補正するのは小数を足すときだけで、整数を足すときはそのまま（CPython と同じ）
+    let c = 0;
     for (const v of iterate(args[0], ctx.loc)) {
       if (!isNum(v)) throw new PyError('TypeError', `sum() は数値の並びにしか使えません（${typeName(v)} が含まれています）`, ctx.loc);
-      acc = isFloat(acc) || isFloat(v) ? makeFloat(num(acc) + num(v)) : intOp('+', acc, v);
+      if (!isFloat(acc)) { acc = isFloat(v) ? makeFloat(num(acc) + num(v)) : intOp('+', acc, v); continue; }
+      const f = acc.v, x = num(v);
+      if (isFloat(v)) {
+        const t = f + x;
+        c += Math.abs(f) >= Math.abs(x) ? (f - t) + x : (x - t) + f;
+        acc = makeFloat(t);
+      } else {
+        acc = makeFloat(f + x);
+      }
     }
+    if (isFloat(acc) && c && Number.isFinite(c)) acc = makeFloat(acc.v + c);
     return acc;
   }),
   sorted: def('sorted', (args, kwargs, ctx) => {
@@ -468,7 +482,13 @@ export const BUILTINS = {
     if (!args.length) return makeFloat(0);
     const v = args[0];
     if (isNum(v)) return makeFloat(num(v));
-    if (isStr(v) && v.trim() !== '' && !Number.isNaN(Number(v))) return makeFloat(Number(v));
+    if (isStr(v)) {
+      // CPython が受け付ける形だけ（inf・nan・数字の間の _）。JS の Number() は '0x10' を受け付け、'inf' を受け付けない
+      const t = v.trim();
+      const special = t.match(/^([+-]?)(inf|infinity|nan)$/i);
+      if (special) return makeFloat((special[1] === '-' ? -1 : 1) * (/^nan$/i.test(special[2]) ? NaN : Infinity));
+      if (/^[+-]?(\d(_?\d)*(\.(\d(_?\d)*)?)?|\.\d(_?\d)*)([eE][+-]?\d(_?\d)*)?$/.test(t)) return makeFloat(Number(t.replace(/_/g, '')));
+    }
     throw new PyError('ValueError', `${repr(v)} は小数に変換できません`, ctx.loc);
   }),
   list:  defType('list', (args, _k, ctx) => (args.length ? [...iterate(args[0], ctx.loc)] : [])),
@@ -530,15 +550,18 @@ export const BUILTINS = {
     return { __type__: 'PySuper', cls: fn.ownerClass, self: e.bindings.get(first.name) };
   }),
   hasattr: def('hasattr', (args, _k, ctx) => {
+    attrName(args[1], ctx.loc);
     try { getAttr(args[0], args[1], ctx.loc); return true; } catch (e) { if (e instanceof PyError && e.pyType === 'AttributeError') return false; throw e; }
   }),
   getattr: def('getattr', (args, _k, ctx) => {
+    attrName(args[1], ctx.loc);
     try { return getAttr(args[0], args[1], ctx.loc); } catch (e) {
       if (args.length > 2 && e instanceof PyError && e.pyType === 'AttributeError') return args[2];
       throw e;
     }
   }),
-  setattr: def('setattr', (args, _k, ctx) => { setAttr(args[0], args[1], args[2], ctx.loc); return null; }),
+  setattr: def('setattr', (args, _k, ctx) => { setAttr(args[0], attrName(args[1], ctx.loc), args[2], ctx.loc); return null; }),
+  delattr: def('delattr', (args, _k, ctx) => { delAttr(args[0], attrName(args[1], ctx.loc), ctx.loc); return null; }),
   // input()：画面の入力欄に書いた行を 1 行ずつ読む（ADR-007）。端末と同じく、プロンプトの後に読んだ行を表示する
   // ── 入門でよく使う組み込み関数（ADR-011） ──
   map: def('map', (args, _k, ctx) => {

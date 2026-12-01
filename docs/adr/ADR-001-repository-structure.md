@@ -30,6 +30,6 @@ PyVisualizer は JSVisualizer の Python 版で、将来は C++・Java も追加
 
 ## 影響
 
-- JSInterpreter・JSVisualizer に言語非依存化の変更が必要。授業中のため、ブランチ（`git worktree` で別ディレクトリ）で進め、main へのマージは学期後（2027年2月以降）とする（[development-plan.md](../development-plan.md) 6 節）
-- PyVisualizer は JSVisualizer を `file:` 依存で参照するため、ビルドには兄弟ディレクトリに JSInterpreter・JSVisualizer（の作業ブランチ）が必要
+- JSInterpreter・JSVisualizer に言語非依存化の変更が必要。授業中のため、ブランチ（`git worktree` で別ディレクトリ）で進め、main へのマージは学期後（2027年2月以降）とする（[development-plan.md](../development-plan.md) 6 節。台帳 XR-001）
+- PyVisualizer は JSVisualizer を `file:` 依存で参照するため、ビルドには兄弟ディレクトリに JSInterpreter・JSVisualizer（の作業ブランチ）が必要（済み：CI はタグで固定して取得する。docs/multilang-plan.md 3.1 節）
 - BhvVisualizer から使う場合は、`codes.language` に応じて iframe の URL と許可するオリジンを切り替える

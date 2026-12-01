@@ -8,7 +8,7 @@
 import {
   PyError, PyRange, makeFloat, makeTuple, makeDict, makeSet, dictSet, dictGet, dictHas, dictEntries, dictDelete,
   isInt, isBool, isFloat, isNum, isStr, isTuple, isList, isSet, isDict, num, normInt, intOp, typeName, repr, iterate,
-  pyEq, pyCmp, truthy,
+  pyEq, pyCmp, truthy, floatToRatio, ratioToFloat,
 } from '../values.js';
 import { PyClass, EXCEPTIONS, isInstance, makeInstance, invoke } from '../objects.js';
 
@@ -203,30 +203,14 @@ const fsub = ([a, b], [c, d]) => frac(a * d - c * b, b * d);
 const fmul = ([a, b], [c, d]) => frac(a * c, b * d);
 const fdiv = ([a, b], [c, d]) => frac(a * d, b * c);
 
-/** 小数の正確な値（2 進の仮数と指数） */
+/** 小数の正確な値 */
 function floatToFrac(x) {
   if (!Number.isFinite(x)) throw new PyError('ValueError', '有限でない数は statistics で使えません', null);
-  if (Number.isInteger(x)) return [BigInt(x), 1n];
-  const view = new DataView(new ArrayBuffer(8));
-  view.setFloat64(0, x);
-  const bits = view.getBigUint64(0);
-  const sign = bits >> 63n ? -1n : 1n;
-  const e = Number((bits >> 52n) & 0x7ffn);
-  const m = bits & ((1n << 52n) - 1n);
-  const mant = e === 0 ? m : m | (1n << 52n);
-  const exp = (e === 0 ? -1074 : e - 1075);
-  return exp >= 0 ? frac(sign * mant * (1n << BigInt(exp))) : frac(sign * mant, 1n << BigInt(-exp));
+  return frac(...floatToRatio(x));
 }
 const toFrac = (v) => (isFloat(v) ? floatToFrac(v.v) : [BigInt(num(v)), 1n]);
 /** 有理数を最も近い小数にする */
-function fracToFloat([n, d]) {
-  if (n === 0n) return 0;
-  const neg = n < 0n; if (neg) n = -n;
-  let shift = BigInt(n.toString(2).length - d.toString(2).length) - 60n;
-  const q = shift >= 0n ? n / (d << shift) : (n << -shift) / d;
-  const r = Number(q) * 2 ** Number(shift);
-  return neg ? -r : r;
-}
+const fracToFloat = ([n, d]) => ratioToFloat(n, d);
 
 function statData(v, fname, loc, min = 1) {
   const data = [...iterate(v, loc)];

@@ -1,0 +1,74 @@
+<!-- 反映済み: Cpp-HAR-025 -->
+# ハーネス（エージェントが動く環境）の記録
+
+PyVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。計画は [harness-plan.md](../harness-plan.md)。
+
+**ハーネスの正は CppVisualizer**（[sources-of-truth.md](../sources-of-truth.md) の 1 節）。ここにあるものの多くはその写しで、JavaVisualizer で Java 用に直したものを写した（HAR-001）。写したファイルの中の `Cpp-HAR-NNN` は CppVisualizer の `docs/harness/` の記録を、`Java-HAR-NNN` は JavaVisualizer の `docs/harness/` の記録を指す。先頭の `<!-- 反映済み: Cpp-HAR-NNN -->` は、CppVisualizer のどの HAR まで読んで、こちらに要るかを決めたか（`tests/docs.test.js` が、CppVisualizer が手元にあるときに向こうの最新と比べる）。
+
+## ルールと、それを強制している仕組み
+
+CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組みを足したら、ここと CLAUDE.md の該当の行を直す（CLAUDE.md の行は、仕組みを指す 1 行にする）。
+
+| ルール | 仕組み | 確かめているテスト |
+|---|---|---|
+| JSInterpreter・JSVisualizer・BhvVisualizer（運用中）の main を書き換えない | PreToolUse の hook [`.claude/hooks/protect-production.py`](../../.claude/hooks/protect-production.py)：そのファイルの Edit・Write と、書き換えるコマンドを止める（Cpp-HAR-007）。タグの一覧・heredoc の中身は止めない（HAR-005） | `tests/harness.test.js` |
+| push・タグの push・公開（ワークフローの手動の実行）につながる操作は、確認を取る | `.claude/settings.json` の `permissions.ask`（`git push`・`gh workflow run` など）と、hook [`.claude/hooks/command-guard.py`](../../.claude/hooks/command-guard.py)（`git -C x push` の形も拾う） | `tests/harness.test.js` |
+| `pkill -f`・`killall` を使わない（自分のシェルに当たる） | hook `command-guard.py` が止める（Cpp-HAR-005） | `tests/harness.test.js` |
+| リポジトリと一時ディレクトリの外を `rm -r` で消さない | hook `command-guard.py` が人に確かめる | `tests/harness.test.js` |
+| リポジトリの直下に、決まったもの以外を置かない | テスト（Cpp-HAR-006） | `tests/harness.test.js` |
+| テストが通り、通っていない行に理由がある状態で main に入れる。公開は手動の実行だけ | CI（[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml)。push・プルリクエストで `npm run coverage:check`、CPython との比較を含む。harness-plan.md 5 節の決定 1） | `tests/harness.test.js`（CI の参照するタグと CLAUDE.md の一致、公開のジョブが手動の実行だけ） |
+| `src/`・`tests/`・`samples/` を変えたら、コミットの前に `npm run coverage:check` を通す | `coverage:check` が通ると印（`.harness/coverage.json`、確かめたファイルの中身のハッシュ）を書き、hook [`.claude/hooks/commit-gate.py`](../../.claude/hooks/commit-gate.py) が `git commit` の前に照らし合わせる | `tests/harness.test.js` |
+| 画面に出るもの（エンジン・言語プロファイル・画面の入口・サンプル）を変えたら、コミットの前に `npm run test:dom` を流し、違いを読む | `test:dom` が全サンプルを比べ終わると印（`.harness/test-dom.json`、表示が変わったサンプルの数も）を書き、`commit-gate.py` が照らし合わせる。表示が変わったときは、コミットのメッセージに「test:dom」と意図した違いを書かないと通さない | `tests/harness.test.js` |
+| テスト・hook を変えたら、わざと壊したコードをテストが見つけることを確かめる（テストを弱めない） | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（`npm run mutation:check`）が、表の壊し方のすべてをテストが見つけたら印（`.harness/mutation.json`）を書き、`commit-gate.py` が `tests/`・`.claude/hooks/` を変えたコミットの前に照らし合わせる | `tests/harness.test.js` |
+| 画面（JSVisualizer の作業ブランチ）にタグを付ける前に、JS・Python・Java・C の画面が変わらないことを確かめる | `commit-gate.py` が `../JSVisualizer-multilang` での `git tag` の前に、CppVisualizer の印（`../CppVisualizer/.harness/siblings.json`。CppVisualizer の `node scripts/check-siblings.mjs --all` が書く）を照らし合わせる | `tests/harness.test.js` |
+| ほかのリポジトリのセッションと同時に道具を動かせる（ポートを決め打ちにしない） | 配信のサーバーは [`scripts/lib/serve-free.mjs`](../../scripts/lib/serve-free.mjs) で立て、ふさがっていたら次のポートを使う（Cpp-HAR-023。台帳 XR-010）。マニュアルの撮影は OS に空いているポートを選ばせる | `tests/harness.test.js`（`scripts/` が esbuild の `serve` を直接呼ばないことも） |
+| 画面の取り込みは、表示が落ち着いてから・`?code=` のサンプルを読み終えてから行う | [`scripts/lib/dom-capture.mjs`](../../scripts/lib/dom-capture.mjs)（Cpp-HAR-013・015・025、Java-HAR-002）。`test:dom` と JS 版の比較（`scripts/capture-js-dom.mjs`。HAR-004・台帳 XR-004）が使う | `tests/harness.test.js` |
+| 確認の途中でソースが変わったら、確かめたことにしない | `coverage:check`・`test:dom`・`mutation:check` は、始まりと終わりのハッシュが違えば印を書かない（Cpp-HAR-004） | — |
+| 利用者に見える例のある ADR には、例のテストを付ける。済みの Phase には報告書。文書が指すファイルは実在する | テスト | [`tests/docs.test.js`](../../tests/docs.test.js) |
+| エラーの日本語と英語（CPython の文面）を対にする | テスト（ADR-010） | `tests/messages-en.test.js` |
+| 文書（CLAUDE.md・`docs/`・README・`manual/`）を変えたら、コミットの前に文書のテストを通す | `commit-gate.py` が、その場で `tests/docs.test.js`・`tests/manual.test.js`（数秒）を流し、失敗したら止める（印は使わない。Cpp-HAR-022） | `tests/harness.test.js` |
+| 他のリポジトリに回した課題を、報告書に書くだけで終わらせない | 台帳 `../agentic-coding-notes/cross-repo/`（1 件 1 ファイル）。SessionStart の hook [`.claude/hooks/cross-repo-ledger.py`](../../.claude/hooks/cross-repo-ledger.py) が、関係する「まだ」の項目を見せる。報告書・ADR の「残ったこと」「影響」で他のリポジトリに触れる行は台帳の番号を書く（Cpp-HAR-016） | `tests/docs.test.js`・`tests/harness.test.js` |
+| 利用者が「次のセッションで続きができるようにして」と言わずにセッションを終えても、次のセッションで続きができる | Stop の hook [`.claude/hooks/handoff-gate.py`](../../.claude/hooks/handoff-gate.py)：応答を終える所で、引継ぎ（`docs/handoff.md`）が最後の変更より古ければ、終わらせずに引継ぎを書かせる（Cpp-HAR-020） | `tests/harness.test.js` |
+| 次のセッションが、頼まなくても引継ぎを読んで始める | SessionStart の hook [`.claude/hooks/handoff-show.py`](../../.claude/hooks/handoff-show.py)：セッションの始まりに引継ぎの「0. 最新」の節を表示する（Java-HAR-007） | `tests/harness.test.js` |
+| 同じことを書いた文書のうち、どれが正かを決め、写しを古くしない。引継ぎ・CLAUDE.md を、毎回読むべき今のことだけに保つ | [`docs/sources-of-truth.md`](../sources-of-truth.md)。ADR の写し（README・マニュアル・開発計画書・CLAUDE.md）に「反映済みの印」を書き、最新の ADR と違えば失敗する。引継ぎは「0.」の節 1 つ・80 行まで、CLAUDE.md のステータスは 600 字まで（Cpp-HAR-021） | `tests/docs.test.js` |
+| マニュアルの画像・ページの中のリンクが切れていない。日本語版と英語版の節・画像・使える範囲の表のコードがそろっている。サンプルの数が合っている | テスト（Cpp-HAR-019） | [`tests/manual.test.js`](../../tests/manual.test.js) |
+| CPython と同じに動く | テスト（`python3` と比べる。出力・例外・英語のメッセージ、変数の状態の変化、書式、演算子の優先順位。HAR-002） | `tests/oracle.test.js`・`tests/line-state.test.js`・`tests/format.test.js`・`tests/precedence.test.js` |
+
+**わざと壊す確認（mutation）について**：ミューテーションテスト（mutation testing）の考え方で、テストされる側のコードをわざと壊し、テストが失敗する（誤りを見つける）ことを確かめる。一般のミューテーションテストの道具（Stryker・PIT など）は、決まった規則でコード全体から壊し方を機械的に大量に作るが、このリポジトリのものは、過去の不具合・ADR の決定・写した hook と文書の約束から、見張り続けたい誤りを人が 1 つずつ選んで表（`scripts/mutation-check.mjs` の `MUTATIONS`）に書き、壊し方ごとに見つけるはずのテストを決めておき、1 つでも見逃したら失敗にする。網羅的なものではない（2026-12-01 時点で 41 通り。エンジンの過去の失敗 21・hook と道具 14・文書 6）。文書では「わざと壊す確認（mutation）」のように両方を書く。
+
+**まだ文章だけのルール**：ドキュメントを日本語の平易な文で書く、ADR の例のテストは「直す前のコードで失敗することを確かめてから足す」、テストケースの 1 行に複数の文を書かない（変数の状態の比較が合わなくなる）、`docs/multilang-plan.md` を変えるときはほかの言語への影響を確かめる（機械で確かめにくいもの）。
+
+**写していない CppVisualizer の HAR**（読んで、今は写さないと決めたもの）：
+
+| Cpp の HAR | 内容 | 写さない理由 |
+|---|---|---|
+| Cpp-HAR-024 | `test:dom` の比べる相手の記録を、リポジトリの外（`~/.cache/`）にキャッシュする | Python の `test:dom` は約 3 分半（Cpp は約 8 分）で効き目が小さい（JavaVisualizer と同じ判断） |
+| Cpp-HAR-025 の `page-ready.mjs` | `?code=` の読み込み待ちを部品にし、読めないときは 15 秒で止める | 待つこと自体は写した（`dom-capture.mjs`・`py-page.mjs`・`capture-spike.mjs`）。部品にはしていない |
+
+## ハーネスの変更の記録（HAR）
+
+失敗が起きたら、指示を足すだけで済ませず、ハーネス（テスト・スクリプト・hooks・CI）の側を直し、ここに記録する。形は ADR と同じ：起きた失敗、変えた仕組み、その仕組みが失敗を止めることの確かめ方。
+
+| HAR | 失敗・きっかけ | 仕組み | 状態 |
+|---|---|---|---|
+| [001](HAR-001-copied-from-javavisualizer.md) | 07 章の点検で、C3・C4 を満たさず、H1〜H4 が部分的だった | JavaVisualizer で Java 用に直したハーネス（元は CppVisualizer）を写し、Python の構成に合わせた | 済み |
+| [002](HAR-002-precedence-found-mismatches.md) | 演算子の優先順位の乱数比較を足すと、それまでのテストが見ていなかった CPython との食い違いが 4 種類見つかった（`not` の優先順位・小数の `//` と `%`・`-0.0`・小数の累乗） | `tests/precedence.test.js`、エンジンを直した（ADR-014） | 済み |
+| [003](HAR-003-coverage-found-untested.md) | カバレッジの抜けを調べると、201 行がどのテストも通っておらず、その中に CPython と違う動き（`'%g'` の書式・`float('inf')`・`sum` の足し方など）があった | `npm run coverage:check`、`tests/cases/semantics_coverage.py`・`tests/value-model.test.js` | 済み |
+| [004](HAR-004-js-dom-capture-wait.md) | JS 版の画面の比較（`capture-js-dom.mjs`）が、タブを切り替えて決まった時間だけ待って取り込み、あとから描かれる図で偽の違いを出しえた（台帳 XR-004） | 取り込みを `dom-capture.mjs`（表示が落ち着くまで待つ）に替えた | 済み |
+| [005](HAR-005-protect-hook-false-positives.md) | 写した hook が、読むだけの操作（兄弟のタグの一覧）と、heredoc の中の文字列を、運用中のリポジトリの書き換えと読んで止めた | `protect-production.py` がタグの一覧を通し、heredoc の中身を調べない | 済み |
+| [006](HAR-006-mutation-first-run.md) | わざと壊す確認の初回で、41 通りのうち 1 通りを見逃した（壊し方の誤り：外しても動きの変わらない守りを外していた） | 壊し方を替えた | 済み |
+
+## エージェントが使う道具
+
+| 道具 | 使い方 |
+|---|---|
+| 全テスト | `npm test`（CPython との比較を含む。約 10 秒） |
+| カバレッジの抜け | `npm run coverage:check`（通ると印を書く） |
+| 画面の回帰 | `npm run test:dom`（HEAD と作業中のソース。全サンプルを比べると印を書く）、`--base-visualizer <画面のタグ>`（比べる相手だけ古い画面で。画面のタグを上げるとき） |
+| JS 版の画面の比較 | `node scripts/capture-js-dom.mjs <JSVisualizer> <出力.json>` を 2 つのビルドで流し、`--compare A.json B.json` |
+| わざと壊す確認（mutation） | `npm run mutation:check [名前の一部]`（全部を流して見逃しがなければ印を書く） |
+| 印の確認 | `node scripts/harness-stamp.mjs check coverage｜test-dom｜mutation` |
+| 環境の点検 | `npm run doctor`（python3・兄弟の worktree のタグ・CI と同じ作ったファイル・Chromium・hooks） |
+| 全サンプル × 全タブの撮影 | `node scripts/capture-spike.mjs <出力先>` |
+| 1 つの場面の撮影 | `node scripts/shot.mjs <サンプル｜ファイル.py> --human 6 --tab memory -o 出力.png`（同じ名前の `.stdin` を入力欄に入れる） |
+| エンジンだけで実行 | `node scripts/run.mjs program.py [--en]` |

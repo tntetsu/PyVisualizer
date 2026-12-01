@@ -17,6 +17,13 @@ const ERRORS = [
   ['if のない else', 'else:\n    pass\n', 1, '対応する if がない else'],
   ['タブと空白の混在', 'if x:\n\ty = 1\n        z = 2\n', 3, 'タブと空白が混ざっています'],
   ['未対応の構文', 'async def f():\n    pass\n', 1, 'async def はまだ対応していません'],
+  ['1 行の中のタブと空白', 'if x:\n \ty = 1\n', 2, 'タブと空白が混ざっています'],
+  ['def のコロン忘れ', 'def f()\n    return 1\n', 1, '行末に「:」がありません'],
+  ['for のコロン忘れ', 'for i in range(3)\n    print(i)\n', 1, '行末に「:」がありません'],
+  ['本体を同じ行に書いたコロン忘れ', 'while True pass\n', 1, '行末に「:」がありません'],
+  ['最後の行のコロン忘れ', 'x = 1\nif x > 1\n', 2, '行末に「:」がありません'],
+  ['ほかの誤り', 'x = = 1\n', 1, '書き方に誤りがあります'],
+  ['0 で始まる整数', 'x = 012\n', 1, '0 で始まる整数は書けません'],
 ];
 
 for (const [name, src, line, msg] of ERRORS) {
@@ -57,4 +64,10 @@ test('AST: 位置情報は JSInterpreter と同じ形（loc は 1 始まり、en
   const call = ast.body[1].expression;
   assert.deepEqual(call.loc, { line: 2, column: 1 });
   assert.deepEqual(call.end, { line: 2, column: 6 });
+});
+
+test('AST: ; で区切った文は、別々の文になる', () => {
+  const ast = parse('a = 1; b = 2\n');
+  assert.equal(ast.body.length, 2);
+  assert.deepEqual(ast.body.map(st => st.expression.left.name), ['a', 'b']);
 });

@@ -10,7 +10,7 @@ import { makeRandomModule } from './lib/random.js';
 import { makeDatetimeModule, makeTimeModule } from './lib/datetime.js';
 import { makeCollectionsModule, makeCopyModule, makeStatisticsModule, makeStringModule } from './lib/collections.js';
 import {
-  PyError, makeFloat, isInt, isBool, isNum, num, normInt, intOp, typeName, iterate,
+  PyError, makeFloat, floatPow, floatToRatio, ratioToFloat, isInt, isBool, isNum, num, normInt, intOp, typeName, iterate,
 } from './values.js';
 
 export class PyModule {
@@ -26,6 +26,11 @@ function x(v, fname, loc) {
   return num(v);
 }
 const domain = (loc) => new PyError('ValueError', '数学の関数の定義域の外の値です（math domain error）', loc);
+/** 有限の引数から、結果があふれて inf になったとき（CPython の math range error） */
+const rangeCheck = (r, args, loc) => {
+  if (!Number.isFinite(r) && !Number.isNaN(r) && args.every(Number.isFinite)) throw new PyError('OverflowError', '数学の関数の結果が大きすぎます（math range error）', loc);
+  return r;
+};
 /** 小数を、Python と同じく int にする（大きければ BigInt） */
 const toInt = (f, loc) => {
   if (!Number.isFinite(f)) throw new PyError(Number.isNaN(f) ? 'ValueError' : 'OverflowError', '整数にできない値です', loc);
@@ -47,7 +52,7 @@ function factorial(n, loc) {
 const f1 = (name, f, ok = () => true) => def(name, (args, _k, ctx) => {
   const v = x(args[0], name, ctx.loc);
   if (!ok(v)) throw domain(ctx.loc);
-  return makeFloat(f(v));
+  return makeFloat(rangeCheck(f(v), [v], ctx.loc));
 });
 
 const MATH = {
@@ -74,7 +79,10 @@ const MATH = {
     if (b <= 0 || b === 1) throw domain(ctx.loc);
     return makeFloat(Math.log(v) / Math.log(b));
   }),
-  pow: def('pow', (args, _k, ctx) => makeFloat(x(args[0], 'pow', ctx.loc) ** x(args[1], 'pow', ctx.loc))),
+  pow: def('pow', (args, _k, ctx) => {
+    const [b, e] = [x(args[0], 'pow', ctx.loc), x(args[1], 'pow', ctx.loc)];
+    return makeFloat(rangeCheck(floatPow(b, e), [b, e], ctx.loc));
+  }),
   atan2: def('atan2', (args, _k, ctx) => makeFloat(Math.atan2(x(args[0], 'atan2', ctx.loc), x(args[1], 'atan2', ctx.loc)))),
   hypot: def('hypot', (args, _k, ctx) => makeFloat(Math.hypot(...args.map(a => x(a, 'hypot', ctx.loc))))),
   floor: def('floor', (args, _k, ctx) => (isInt(args[0]) ? args[0] : toInt(Math.floor(x(args[0], 'floor', ctx.loc)), ctx.loc))),
@@ -124,9 +132,16 @@ const MATH = {
   isinf: def('isinf', (args, _k, ctx) => { const v = x(args[0], 'isinf', ctx.loc); return v === Infinity || v === -Infinity; }),
   isnan: def('isnan', (args, _k, ctx) => Number.isNaN(x(args[0], 'isnan', ctx.loc))),
   fsum: def('fsum', (args, _k, ctx) => {
-    let s = 0;
-    for (const v of iterate(args[0], ctx.loc)) s += x(v, 'fsum', ctx.loc);
-    return makeFloat(s);
+    // 正確な和を 1 回だけ丸める（CPython と同じ。fsum([0.1] * 10) は 1.0）。inf・nan が混ざれば普通に足す
+    const xs = [...iterate(args[0], ctx.loc)].map(v => x(v, 'fsum', ctx.loc));
+    if (!xs.every(Number.isFinite)) return makeFloat(xs.reduce((a, b) => a + b, 0));
+    let [n, d] = [0n, 1n];
+    for (const v of xs) {
+      const [vn, vd] = floatToRatio(v);   // 分母はどちらも 2 の累乗なので、大きいほうにそろえて足す
+      if (vd > d) { n *= vd / d; d = vd; }
+      n += vn * (d / vd);
+    }
+    return makeFloat(ratioToFloat(n, d));
   }),
 };
 

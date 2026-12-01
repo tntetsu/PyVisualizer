@@ -1,4 +1,4 @@
-# ハーネス・コンテキストの計画（2026-11-30 初版。まだ始めていない）
+# ハーネス・コンテキストの計画（2026-11-30 初版。2026-11-30〜12-01 に段階 0〜D と 3.5・3.6 節を行った。結果は 6 節）
 
 [agentic-coding-notes の 07 章](../../agentic-coding-notes/docs/agentic-coding/07-engineering-layers.md) の要件のうち、プロンプト（P1〜P3）・コンテキスト（C1〜C4）・ハーネス（H1〜H4）を、PyVisualizer で満たすための計画。手本は **CppVisualizer**（2026-11-27 にハーネスを作り、2026-11-30 にコンテキストの層を仕組みにした。07 章 2.1 節・4.2 節）と、H2 の道具は **JavaVisualizer**。この計画は、CppVisualizer のセッションから書いた（2026-11-30。利用者の依頼）。
 
@@ -77,6 +77,45 @@ CI の `VISUALIZER_REF` を `multilang-2026.11.25` から最新（2026-11-30 時
 | 1 | 公開を手動の実行だけにするか（3.5） | **そろえる**（push・PR ではテストだけ、公開は手動の実行だけ。push で公開されると、確かめる前の変更が利用者の画面に出る） |
 | 2 | ハーネスのファイルを写しにするか、共有の置き場を作るか | **学期中は写し**。共有の置き場は学期後に **agentic-coding-notes** に作る（台帳 XR-009） |
 
-## 6. 結果
+## 6. 結果（2026-12-01）
 
-（まだ）
+段階 0〜D と 3.5・3.6 節を 1 つのセッションで行った（計画では 2 つに分ける見込みだった）。記録は [harness/README.md](harness/README.md)（HAR-001〜006）。
+
+### 6.1 やったこと
+
+| 段階 | 結果 |
+|---|---|
+| 0：H2 の道具 | `coverage:check`（201 行の抜け → テストを足して 13 行の守りの行だけ理由を登録。行 99.7%）、`test:dom`（27 本・1917 件）、演算子の優先順位の乱数比較（1150 個）、`scripts/run.mjs`。`capture-js-dom.mjs` を同じ取り込みにして台帳 XR-004 を済みに |
+| A：hooks・権限・記録 | `.claude/settings.json`、hooks 6 つ（運用中の main を守る・危ないコマンド・台帳・引継ぎを書かせる・引継ぎを見せる・コミットの前の印）、`tests/harness.test.js`、`docs/harness/` |
+| B：重い確認の印 | `scripts/harness-stamp.mjs`。`coverage:check`・`test:dom`・`mutation:check` が通ると印を書き、`commit-gate.py` が照らし合わせる |
+| C：機械で判定する範囲 | わざと壊す確認（mutation）41 通り（エンジンの過去の失敗 21・hook と道具 14・文書 6）、`tests/docs.test.js`・`tests/manual.test.js`・`tests/value-model.test.js`、`npm run doctor`、`scripts/shot.mjs` |
+| D：コンテキストの層 | `docs/handoff.md`・`docs/sources-of-truth.md`（多言語化の計画の正も）・写し 6 つに「反映済み: ADR-014」・CLAUDE.md のステータスを表を指すだけに（495 字） |
+| 3.5 節：公開の仕方 | push・PR ではテスト（`coverage:check`）とビルドだけ、公開は手動の実行だけ。ubuntu-24.04・Chromium |
+| 3.6 節：画面のタグ | `multilang-2026.11.25` → `multilang-2026.11.30.2`。`capture-dom.mjs --base-visualizer multilang-2026.11.25` で 27 本・1917 件がすべて同じ |
+
+### 6.2 写したことで見つかったこと・直したこと
+
+- **エンジンの食い違い**（HAR-002・003、ADR-014）：優先順位の比較が `not` の優先順位（`@lezer/python` の誤り）・小数の `//` と `%`・`-0.0`・小数の累乗を、カバレッジの抜けが `'%g'` の書式・`float('inf')`・`sum` の足し方・`delattr`・ドット付きのクラスのパターンを見つけた。どれも CPython との比較のテストを足して直した
+- **写した hook の誤り**（HAR-005）：タグの一覧と heredoc の中身を、運用中のリポジトリの書き換えと読んで止めた。直し、JavaVisualizer・CppVisualizer の側は台帳 XR-012 に回した
+- **ポートの決め打ち**：写したテストが `build.mjs --serve`・`capture-spike.mjs` を見つけた（台帳 XR-010 の PyVisualizer の側を済みに）
+- **わざと壊す確認の初回の見逃し 1 通り**（HAR-006）：壊し方の誤り
+- 写したマニュアルのテストが、日英の使える範囲の表の書き方の違いを見つけた（訳し方の違い。同じコードを書く形にそろえた）
+
+### 6.3 07 章の要件での点検し直し
+
+| 要件 | 前（1 節） | 後 | 根拠 |
+|---|---|---|---|
+| C2 | 部分的 | 満たす | CLAUDE.md のステータスは表を指すだけ（600 字まで）、引継ぎは今の状態だけ（80 行まで）。どちらもテストが強制する |
+| C3 | 満たさない | 満たす | `docs/handoff.md` と Stop の hook（書かせる）・SessionStart の hook（見せる） |
+| C4 | 満たさない | 満たす | `docs/sources-of-truth.md`、写しの「反映済みの印」、ハーネスの写しの印（`Cpp-HAR-NNN`） |
+| H1 | 部分的 | 満たす | `npm run doctor`・`scripts/shot.mjs`・`scripts/run.mjs`、失敗したテストを CI のログに出す `coverage:check` |
+| H2 | 部分的 | 満たす | `coverage:check`・`test:dom`・優先順位の乱数比較・わざと壊す確認（41 通り）・文書のテスト。初回でエンジンの食い違い 9 種類を見つけて直した |
+| H3 | 部分的 | 満たす | hooks・権限・印。公開は手動の実行だけ。CI のタグと CLAUDE.md の一致のテスト |
+| H4 | 部分的 | 満たす | `docs/harness/` の HAR-001〜006（このセッションの失敗も、ハーネスの側を直して記録した） |
+
+### 6.4 残ったこと
+
+- push・CI の確認・公開（手動の実行）は、利用者の確認を取ってから
+- agentic-coding-notes の 07 章 2 節の表に PyVisualizer の再点検を書く（向こうのリポジトリ。利用者の確認を取ってから）
+- 台帳 XR-012（JavaVisualizer・CppVisualizer の hook の誤り）は向こうのセッションで直す
+- 内包表記の `for x, *rest in …` は `@lezer/python` が読めない（HAR-003。使われてから決める）

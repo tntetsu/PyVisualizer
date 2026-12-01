@@ -1,9 +1,12 @@
-name: Deploy to GitHub Pages
+name: Test, build, and deploy
 
-# main への push と手動実行で公開する（docs/development-plan.md 6 節の決定 5・6.2 節）。
+# push・プルリクエストでは、テストとビルドだけを行う（公開はしない）。
+# GitHub Pages への公開は、手動で実行したとき（workflow_dispatch）だけ（docs/harness-plan.md 5 節の決定 1。
+# 以前は main への push で公開していたので、確かめる前の変更が利用者の画面に出た。CppVisualizer・JavaVisualizer と同じ形）。
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 # 共通の土台（兄弟リポジトリ）は、ブランチの最新ではなくタグで固定して参照する（docs/multilang-plan.md 3.1 節）。
@@ -11,7 +14,7 @@ on:
 env:
   INTERP_CORE_REF: multilang-core-2026.11.25.2     # JSInterpreter の feature/interp-core（共通コア）
   INTERP_MASTER_REF: multilang-master-2026.11.25.2 # JSInterpreter の master（JS のエンジンの bundle を作る）
-  VISUALIZER_REF: multilang-2026.11.25           # JSVisualizer の feature/multilang（言語プロファイルの画面）
+  VISUALIZER_REF: multilang-2026.11.30.2         # JSVisualizer の feature/multilang（言語プロファイルの画面。CppVisualizer の C のメモリの見せ方を含む）
 
 permissions:
   contents: read
@@ -19,7 +22,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # ビルドとデプロイを別のジョブにする（GitHub の Pages 用の標準のワークフローと同じ形）。
@@ -27,7 +30,7 @@ concurrency:
 # 「No artifacts named "github-pages"」で失敗することがあった（2026-11-25 に 2 回）。
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # Playwright 1.60 は ubuntu-26.04（latest）に対応していない（Java-HAR-006。CppVisualizer と同じ）
 
     steps:
       - name: Checkout PyVisualizer
@@ -62,20 +65,28 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run tests
-        run: npm test
+      # ハーネスのテスト（画面の取り込みの部品）がブラウザを使う（CppVisualizer・JavaVisualizer の CI と同じ）
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      # npm test と同じテストを、カバレッジを測りながら流す。テストが通っていない行のうち、理由
+      # （tests/coverage-allowlist.json）のないものがあれば失敗する（docs/harness/README.md）
+      - name: Run tests (with coverage check)
+        run: npm run coverage:check
 
       - name: Build
         run: node scripts/build.mjs
 
       - name: Upload Pages artifact
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-pages-artifact@v4
         with:
           path: web/
 
   deploy:
+    if: github.event_name == 'workflow_dispatch'
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

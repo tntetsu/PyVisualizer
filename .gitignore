@@ -9,3 +9,4 @@ web/
 
 # 作業用の一時ファイル
 *.tmp.mjs
+.harness/

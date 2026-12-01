@@ -5,11 +5,11 @@
  *
  * 比較用に、JSVisualizer（JS 版、../JSVisualizer/web の公開版ビルド）の同じアルゴリズムのサンプルも撮る。
  */
-import * as esbuild from 'esbuild';
 import { chromium } from 'playwright';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { build } from './build.mjs';
+import { serveFree } from './lib/serve-free.mjs';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname);
 const OUT = resolve(process.argv[2] ?? 'spike-shots');
@@ -17,10 +17,9 @@ const only = process.argv.slice(3);
 mkdirSync(OUT, { recursive: true });
 
 const codes = await build();
-const pyCtx = await esbuild.context({});
-const py = await pyCtx.serve({ servedir: join(ROOT, 'web'), host: '127.0.0.1', port: 8124 });
-const jsCtx = await esbuild.context({});
-const js = await jsCtx.serve({ servedir: join(realpathSync(join(ROOT, 'node_modules/js-visualizer')), 'web'), host: '127.0.0.1', port: 8125 });
+// ふさがっていたら次のポート（台帳 XR-010、Cpp-HAR-023）
+const py = await serveFree({ servedir: join(ROOT, 'web'), host: '127.0.0.1', port: 8124 });
+const js = await serveFree({ servedir: join(realpathSync(join(ROOT, 'node_modules/js-visualizer')), 'web'), host: '127.0.0.1', port: py.port + 1 });
 
 const browser = await chromium.launch();
 const report = [];
@@ -31,6 +30,8 @@ async function capture(label, url, prepare) {
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
   await page.goto(url, { waitUntil: 'networkidle' });
+  // ?code= のサンプルは、読み終えるとサンプルの選択欄が無効になる。それより前に実行すると既定のサンプルを実行する（Cpp-HAR-025・Java-HAR-002）
+  if (new URL(url).searchParams.has('code')) await page.waitForFunction(() => document.querySelector('#sample-select')?.disabled === true, null, { timeout: 15000 });
   if (prepare) await prepare(page);
   await page.click('#btn-run');
   await page.waitForTimeout(400);
@@ -69,4 +70,4 @@ for (const key of ['fibonacci', 'bubbleSort', 'binarySearch', 'closure']) {
 writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 2));
 for (const r of report) console.log(r.label.padEnd(26), r.runError ? `RUN-ERROR: ${r.runError}` : 'ok', r.errors.length ? `\n    ${r.errors.join('\n    ')}` : '');
 await browser.close();
-await pyCtx.dispose(); await jsCtx.dispose();
+await py.ctx.dispose(); await js.ctx.dispose();

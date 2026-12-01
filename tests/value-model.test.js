@@ -1,0 +1,104 @@
+/**
+ * value-model.test.js — CPython と比べられない所のテスト（カバレッジの確認で、テストが通っていないと分かった所。2026-11-30）
+ *
+ * 1. 画面への値の見せ方（言語プロファイルの pythonValueModel）：値の種類ごとに、ビューが使う kind・label・shortLabel・
+ *    brackets・entries・length を決めた形で確かめる（ADR-004・009・013）。画面の HTML そのものは
+ *    scripts/capture-dom.mjs（npm run test:dom）で変更の前後を比べる
+ * 2. CPython と値が違うことにしているもの：id() の数、今の日付・時刻、種を指定しない random。
+ *    値は比べられないので、形と、成り立つべき関係を確かめる
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { joinConsoleLines } from 'js-interpreter/core';
+import { PyDebugger } from '../src/engine/py-debugger.js';
+import { pythonValueModel as m } from '../src/lang/python.js';
+
+const output = (src) => joinConsoleLines(new PyDebugger(src).consoleLogs).map(l => l.text);
+
+/** プログラムを最後まで実行し、最後の時点のグローバル変数を返す */
+const lastVars = (src) => {
+  const dbg = new PyDebugger(src);
+  return dbg.trace[dbg.trace.length - 1].env[0];
+};
+
+/** ビューが使う書き方をまとめる */
+const view = (v) => ({
+  kind: m.kind(v), label: m.label(v), shortLabel: m.shortLabel(v), brackets: m.brackets(v).join(''), length: m.length(v),
+  entries: m.entries(v).map(([k, x]) => `${k}: ${m.literal(x)}`),
+});
+
+test('値の見せ方：list・tuple・set・dict・Counter・defaultdict・deque', () => {
+  const v = lastVars(`from collections import Counter, defaultdict, deque
+xs = [1, 'a']
+t = (1, 2)
+s = {3}
+d = {'k': 1}
+c = Counter('aab')
+dd = defaultdict(int, {'x': 2})
+q = deque([7, 8])
+`);
+  assert.deepEqual(view(v.xs), { kind: 'sequence', label: 'list[2]', shortLabel: 'list', brackets: '[]', length: 2, entries: ['0: 1', "1: 'a'"] });
+  assert.deepEqual(view(v.t), { kind: 'sequence', label: 'tuple[2]', shortLabel: 'tuple', brackets: '()', length: 2, entries: ['0: 1', '1: 2'] });
+  assert.deepEqual(view(v.s), { kind: 'sequence', label: 'set[1]', shortLabel: 'set', brackets: '{}', length: 1, entries: ['0: 3'] });
+  assert.deepEqual(view(v.d), { kind: 'mapping', label: 'dict[1]', shortLabel: 'dict', brackets: '{}', length: 1, entries: ["'k': 1"] });
+  assert.deepEqual(view(v.c), { kind: 'mapping', label: 'Counter[2]', shortLabel: 'Counter', brackets: 'Counter({})', length: 2, entries: ["'a': 2", "'b': 1"] });
+  assert.deepEqual(view(v.dd), { kind: 'mapping', label: 'defaultdict[1]', shortLabel: 'defaultdict', brackets: '{}', length: 1, entries: ["'x': 2"] });
+  assert.deepEqual(view(v.q), { kind: 'sequence', label: 'deque[2]', shortLabel: 'deque', brackets: 'deque([])', length: 2, entries: ['0: 7', '1: 8'] });
+});
+
+test('値の見せ方：インスタンスと例外（例外は args も見せる）', () => {
+  const v = lastVars(`class Dog:
+    def __init__(self, name):
+        self.name = name
+d = Dog('Rex')
+e = ValueError('bad')
+`);
+  assert.deepEqual(view(v.d), { kind: 'object', label: 'Dog', shortLabel: 'Dog', brackets: 'Dog{}', length: 1, entries: ["name: 'Rex'"] });
+  assert.equal(m.label(v.e), 'ValueError');
+  assert.equal(m.length(v.e), 1);
+  assert.deepEqual(m.entries(v.e).map(([k]) => k), ['args']);
+});
+
+test('値の見せ方：どの種類でもない値は object として、__ で始まる印を除いて見せる（守り）', () => {
+  const v = { a: 1, __pymark__: true };
+  assert.deepEqual(view(v), { kind: 'object', label: 'object', shortLabel: 'object', brackets: '{}', length: 1, entries: ['a: 1'] });
+});
+
+test('staticmethod・classmethod の表示は、中の関数の表示（CPython と違いアドレスを付けない。ADR-006）を包む', () => {
+  assert.deepEqual(output('def f():\n    pass\nprint(staticmethod(f))\nprint(classmethod(f))\n'),
+    ['<staticmethod(<function f>)>', '<classmethod(<function f>)>']);
+});
+
+test('id()：CPython と同じくらいの大きさの数で、同じものは同じ数・違うものは違う数', () => {
+  const [a, b, c] = output('xs = [1]\nys = xs\nprint(id(xs))\nprint(id(ys))\nprint(id([1]))\n').map(Number);
+  assert.ok(a > 4_000_000_000);
+  assert.equal(a, b);
+  assert.notEqual(a, c);
+});
+
+test('date.today()・datetime.now() は今の日付・時刻で、time.sleep() の分だけ進む（ADR-013）', () => {
+  const now = new Date();
+  const [today, nowText, diff] = output(`import time
+from datetime import date, datetime
+print(date.today())
+a = datetime.now()
+time.sleep(90)
+b = datetime.now()
+print(a)
+print((b - a).seconds)
+`);
+  const pad = (n) => String(n).padStart(2, '0');
+  assert.equal(today, `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
+  assert.match(nowText, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d{6})?$/);
+  assert.equal(diff, '90');
+});
+
+test('datetime.timestamp() はローカル時刻の 1970-01-01 からの秒数', () => {
+  const [t] = output('from datetime import datetime\nprint(datetime(2026, 11, 30, 9, 15, 30).timestamp())\n');
+  assert.equal(Number(t), new Date(2026, 10, 30, 9, 15, 30).getTime() / 1000);
+});
+
+test('random は、種を指定しなければ実行ごとに違う列になる（ADR-013）', () => {
+  const run = () => output('import random\nrandom.seed()\nprint(random.random(), random.random())\n')[0];
+  assert.notEqual(run(), run());
+});

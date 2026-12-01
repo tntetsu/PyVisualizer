@@ -1,5 +1,7 @@
 # PyVisualizer
 
+<!-- 反映済み: ADR-014 -->
+
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — GitHub Pages でホスト中
 
 > [English README](README.en.md)
@@ -111,7 +113,7 @@ PyVisualizer は、プログラムを最後まで一気に実行してから、�
 | 式 | 算術（`//`・`%`・`**` も Python の意味で）、比較の連鎖、`and`/`or`/`not`、`in`、`is`、負の添字、スライス、条件式、`lambda`、`:=`、`[*a, *b]`、f 文字列（`{x=}`・`!r`・書式指定）、`"{}".format()`、`%` 書式、内包表記（リスト・辞書・集合）、ジェネレーター式 |
 | 関数の引数 | デフォルト引数、キーワード引数、`*args`/`**kwargs`、キーワード専用引数、`f(*xs, **d)` |
 | クラス | `__init__`、メソッド、属性、継承（C3 の MRO）、`super()`、特殊メソッド（`__str__`・`__eq__`・`__lt__`・`__add__` など）、ユーザー定義の例外 |
-| 組み込み関数 | `print`、`input`、`len`、`range`、`abs`、`min`、`max`、`sum`、`sorted`、`reversed`、`enumerate`、`zip`、`map`、`filter`、`any`、`all`、`divmod`、`pow`、`round`、`str`、`int`（基数も）、`float`、`bool`、`list`、`tuple`、`dict`、`set`、`repr`、`format`、`hex`/`bin`/`oct`、`chr`、`ord`、`iter`、`next`、`isinstance`、`issubclass`、`type`、`callable`、`id`、`hash`、`hasattr`、`getattr`、`setattr`、`exit`、リスト・文字列・辞書・集合の主なメソッド |
+| 組み込み関数 | `print`、`input`、`len`、`range`、`abs`、`min`、`max`、`sum`、`sorted`、`reversed`、`enumerate`、`zip`、`map`、`filter`、`any`、`all`、`divmod`、`pow`、`round`、`str`、`int`（基数も）、`float`、`bool`、`list`、`tuple`、`dict`、`set`、`repr`、`format`、`hex`/`bin`/`oct`、`chr`、`ord`、`iter`、`next`、`isinstance`、`issubclass`、`type`、`callable`、`id`、`hash`、`hasattr`、`getattr`、`setattr`、`delattr`、`exit`、リスト・文字列・辞書・集合の主なメソッド |
 | モジュール | `math`、`random`（`seed(整数)` で CPython と同じ乱数の列）、`time`、`datetime`（`date`・`datetime`・`timedelta`）、`collections`（`Counter`・`defaultdict`・`deque`）、`copy`、`statistics`、`string` |
 | まだ使えないもの | ジェネレーター（`yield`）、ファイルの読み書き（`open()`）、`async`、上の表にないモジュール |
 

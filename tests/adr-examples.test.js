@@ -423,3 +423,20 @@ test('ADR-013 例6：statistics・string が使え、import できないモジ�
     return true;
   });
 });
+
+test('ADR-014 例1：not は and・or より強い（not a and b は (not a) and b）', () => {
+  assert.deepEqual(output('a = 0\nb = 5\nprint(not a and b)\nprint(not 1 < 0 and 0)\n'), ['5', '0']);
+});
+
+test('ADR-014 例2：小数の // と % は、CPython と同じく商が丸めでずれない', () => {
+  assert.deepEqual(output('print(5 // 0.04, 5 % 0.04)\n'), ['124.0 0.0399999999999999']);
+});
+
+test('ADR-014 例3：-0.0 の符号を表示する', () => {
+  assert.deepEqual(output('print(-(7 / 6 // 5), 0.0 % -5)\n'), ['-0.0 -0.0']);
+});
+
+test('ADR-014 例4：小数の整数乗は正確な値に最も近い小数になり、あふれたら OverflowError', () => {
+  assert.deepEqual(output('print(144 ** -3)\n'), ['3.3489797668038406e-07']);
+  assert.throws(() => new PyDebugger('print(10.0 ** 400)\n'), (e) => e.cause?.pyType === 'OverflowError');
+});

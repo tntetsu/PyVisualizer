@@ -18,7 +18,6 @@ import { build } from './build.mjs';
 const ROOT    = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const WEB_DIR = path.join(ROOT, 'web');
 const OUT_DIR = path.join(ROOT, 'manual');
-const PORT    = 8021;
 const MIME    = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
 
 function serveDir(dir, port) {
@@ -31,6 +30,7 @@ function serveDir(dir, port) {
       res.end(data);
     });
   });
+  // ポート 0：空いているポートを OS に選ばせる（ほかのセッションの道具とぶつからない。台帳 XR-010）
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
 }
 
@@ -130,7 +130,8 @@ async function captureLang(browser, lang) {
 }
 
 await build();
-const server = await serveDir(WEB_DIR, PORT);
+const server = await serveDir(WEB_DIR, 0);
+const PORT = server.address().port;
 const browser = await chromium.launch({ headless: true });
 try {
   await captureLang(browser, 'ja');

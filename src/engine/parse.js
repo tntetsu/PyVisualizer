@@ -252,6 +252,28 @@ export function parse(src) {
   const unsupported = (what, n) => { const p = pm.loc(n.from); throw new PyUnsupportedError(what, p.line, p.column); };
   const isTok = (n, ...names) => names.includes(n.name);
 
+  /**
+   * not（from の位置から）を arg に付ける。@lezer/python は not を and・or より弱く読む（not a and b を not (a and b) にする）が、
+   * Python では not のほうが強い（(not a) and b）。かっこのない and・or なら、not をその左端の項へ押し下げる
+   * （not a and b or c → ((not a) and b) or c。tests/precedence.test.js が見つけた）
+   */
+  function notOf(from, arg) {
+    if (arg.type === 'LogicalExpression' && !arg.parenthesized) {
+      return mk('LogicalExpression', from, arg.range[1], { operator: arg.operator, left: notOf(from, arg.left), right: arg.right });
+    }
+    return mk('UnaryExpression', from, arg.range[1], { operator: 'not', prefix: true, argument: arg });
+  }
+
+  /** パターンの中のドット付きの名前（AttributePattern：Color.RED）→ MemberExpression の連なり */
+  function dottedName(n) {
+    const ks = kids(n).filter(k => !isTok(k, '.'));
+    let e = mk('Identifier', ks[0].from, ks[0].to, { name: text(ks[0]) });
+    for (const k of ks.slice(1)) {
+      e = mk('MemberExpression', n.from, k.to, { object: e, computed: false, optional: false, property: mk('Identifier', k.from, k.to, { name: text(k) }) });
+    }
+    return e;
+  }
+
   /** トークン（, や =）で子ノードを区切る */
   function splitBy(nodes, sepNames) {
     const groups = [[]];
@@ -541,14 +563,8 @@ export function parse(src) {
         const name = text(pk[0]);
         return name === '_' ? { type: 'WildcardPattern', ...at } : { type: 'CapturePattern', name, ...at };
       }
-      case 'AttributePattern': {
-        let e = mk('Identifier', pk[0].from, pk[0].to, { name: text(pk[0]) });
-        for (let i = 1; i < pk.length; i++) {
-          if (isTok(pk[i], '.')) continue;
-          e = mk('MemberExpression', p.from, pk[i].to, { object: e, computed: false, optional: false, property: mk('Identifier', pk[i].from, pk[i].to, { name: text(pk[i]) }) });
-        }
-        return { type: 'ValuePattern', value: e, ...at };
-      }
+      case 'AttributePattern':
+        return { type: 'ValuePattern', value: dottedName(p), ...at };
       case 'OrPattern':
         return { type: 'OrPattern', patterns: pk.filter(k => k.name !== 'LogicOp').map(pattern), ...at };
       case 'AsPattern':
@@ -574,12 +590,9 @@ export function parse(src) {
       }
       case 'ClassPattern': {
         const argList = pk.find(k => k.name === 'PatternArgList');
-        let cls = null;
-        for (const k of pk) {
-          if (k === argList) break;
-          if (k.name === 'VariableName' && !cls) cls = mk('Identifier', k.from, k.to, { name: text(k) });
-          else if (k.name === 'PropertyName') cls = mk('MemberExpression', p.from, k.to, { object: cls, computed: false, optional: false, property: mk('Identifier', k.from, k.to, { name: text(k) }) });
-        }
+        // クラスの名前：Point か、ドット付きの Shapes.Point（AttributePattern の中に入る）
+        const head = pk.find(k => k.name === 'VariableName' || k.name === 'AttributePattern');
+        const cls = head.name === 'AttributePattern' ? dottedName(head) : mk('Identifier', head.from, head.to, { name: text(head) });
         const args = [], keywords = [];
         for (const a of nonEmpty(kids(argList).filter(k => !isTok(k, '(', ')', ',') && !k.type.isError))) {
           if (a.name === 'KeywordPattern') {
@@ -775,6 +788,7 @@ export function parse(src) {
       }
       case 'UnaryExpression': {
         const op = text(c[0]);
+        if (op === 'not') return notOf(n.from, expr(c[1]));
         return mk('UnaryExpression', n.from, n.to, { operator: op, prefix: true, argument: expr(c[1]) });
       }
       case 'BinaryExpression': {

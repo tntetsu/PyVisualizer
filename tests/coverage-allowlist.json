@@ -1,0 +1,66 @@
+{
+  "src/engine/interpreter.js": [
+    {
+      "code": "throw new PyError('SyntaxError', `未知の比較演算子 ${op}`, loc);",
+      "why": "parse.js が比較演算子を COMPARE_OPS のものだけにするので届かない（守り）"
+    },
+    {
+      "code": "throw new PyError('RecursionError', `関数の呼び出しが ${MAX_RECURSION} 段を超えました（再帰が止まっていない可能性があります）`, loc);",
+      "why": "Node の既定のスタック（約 290 段）では、1000 段に届く前に JS のスタックがあふれ、RangeError を RecursionError にする runPython の側を通る（tests/cases/error_recursion.py）。スタックの大きいブラウザでだけ届く"
+    },
+    {
+      "code": "throw new PyError('NotImplemented', `${p.type} はまだ評価できません`, p.loc);",
+      "why": "パターンの種類は parse.js が作るものだけで、どれも評価できる（未対応のパターンは parse.js が先に止める。守り）"
+    },
+    {
+      "code": "throw new PyError('SyntaxError', 'ここには代入できません', target.loc);",
+      "why": "代入できない左辺は Lezer と parse.js が構文エラーにするので届かない（守り）"
+    },
+    {
+      "code": "return _eval(node, env, rt, depth, callDepth);",
+      "why": "評価は必ず Recorder 付きで行う（runPython・PyDebugger）。Recorder なしで評価する呼び出しはない（守り）"
+    },
+    {
+      "code": "throw new PyError('NotImplemented', `${node.type} はまだ評価できません`, node.loc);",
+      "why": "ノードの種類は parse.js が作るものだけで、どれも評価できる（未対応の構文は parse.js が先に止める。守り）"
+    }
+  ],
+  "src/engine/lib/collections.js": [
+    {
+      "code": "return undefined;",
+      "why": "missingItem は Counter・defaultdict のときだけ呼ばれる（呼ぶ側が subtype を調べてから呼ぶ。守り）"
+    }
+  ],
+  "src/engine/lib/random.js": [
+    {
+      "code": "else for (let i = 0; i < words.length; i++) words[i] = Math.floor(Math.random() * 2 ** 32);",
+      "why": "crypto.getRandomValues のない環境のため。Node 22 とブラウザにはあるので届かない"
+    }
+  ],
+  "src/engine/objects.js": [
+    {
+      "code": "return null;",
+      "why": "例外に変換できないエラー（エンジンの内部の誤り）のため。PyError の種類はすべて EXCEPTIONS にある（守り）"
+    }
+  ],
+  "src/engine/parse.js": [
+    {
+      "code": "else unsupported(`デコレーター「${text(d).trim()}」`, d);",
+      "why": "@a[0] のような形は Lezer がエラーのノードにするので、ここより先に構文エラーになる（守り）"
+    },
+    {
+      "code": "return unsupported(`パターン「${text(p)}」`, p);",
+      "why": "Lezer のパターンの種類はすべて上の case で扱う（守り）"
+    }
+  ],
+  "src/engine/values.js": [
+    {
+      "code": "return 'object';",
+      "why": "typeName に来る値は上のどれかの種類（守り）"
+    },
+    {
+      "code": "return String(v);",
+      "why": "repr に来る値は上のどれかの種類（守り）"
+    }
+  ]
+}

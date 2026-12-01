@@ -9,7 +9,7 @@ import {
   Recorder, Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal, ThrowSignal,
 } from 'js-interpreter/core';
 import {
-  PyError, PyRange, makeFloat, makeTuple, makeDict, dictSet, dictGet, dictDelete, dictEntries, dictHas, intOp, normInt, big,
+  PyError, PyRange, makeFloat, floatDivmod, floatPow, makeTuple, makeDict, dictSet, dictGet, dictDelete, dictEntries, dictHas, intOp, normInt, big,
   makeSet, setAdd, setHas, isSet, isSeq, NOT_IMPLEMENTED,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, contains, pyCloneHook, PyTraceback,
@@ -195,21 +195,26 @@ export function binop(op, a, b, loc) {
     case '//':
       if (nums) {
         if (isZero(b)) throw zeroDiv(loc);
-        return ints ? intOp('//', a, b) : fl(a, b, (x, y) => Math.floor(x / y));
+        return ints ? intOp('//', a, b) : fl(a, b, (x, y) => floatDivmod(x, y)[0]);
       }
       break;
     case '%':
       if (isStr(a)) return percentFormat(a, b, loc);
       if (nums) {
         if (isZero(b)) throw zeroDiv(loc);
-        return ints ? intOp('%', a, b) : fl(a, b, (x, y) => x - y * Math.floor(x / y));
+        return ints ? intOp('%', a, b) : fl(a, b, (x, y) => floatDivmod(x, y)[1]);
       }
       break;
     case '**':
       if (nums) {
         if (isZero(a) && num(b) < 0) throw zeroDiv(loc);
-        if (ints) return num(b) < 0 ? makeFloat(num(a) ** num(b)) : intOp('**', a, b);
-        return fl(a, b, (x, y) => x ** y);
+        if (ints && num(b) >= 0) return intOp('**', a, b);
+        const [x, y] = [num(a), num(b)], r = floatPow(x, y);
+        // 有限の数どうしの累乗があふれたら OverflowError（CPython と同じ。10.0 ** 400）
+        if (!Number.isFinite(r) && !Number.isNaN(r) && Number.isFinite(x) && Number.isFinite(y)) {
+          throw new PyError('OverflowError', '小数の累乗の結果が大きすぎます（Numerical result out of range）', loc);
+        }
+        return makeFloat(r);
       }
       break;
     case '&': case '|': case '^': case '<<': case '>>':

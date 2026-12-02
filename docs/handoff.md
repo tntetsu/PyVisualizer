@@ -2,19 +2,17 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-01。台帳 XR-018：評価器をジェネレーター＋トランポリンにした（ADR-015）。XR-016・XR-017 も済み）
+## 0. 最新（2026-12-02。ADR-015（深い再帰）の push の CI が落ちたので直している。Cpp-HAR-031・032 を写した）
 
 ### 今の状態
 
-- **台帳 XR-018（ADR-015。コミット済み・push 前）**：利用者「GoVisualizer と同じやり方で進めてください」。評価器（`src/engine/interpreter.js`）をジェネレーター関数にし、駆動役 `src/engine/trampoline.js`（GoVisualizer の `drive()` の写し）で動かす。組み込み関数・特殊メソッドから利用者の関数を呼ぶ所は、同期の `callFunction()` が入れ子の駆動役を回す。深さの上限は CPython 3.12 と同じ数え方（`total(998)` は動き、`total(999)` は RecursionError。前は 122 段で止まっていた）
-  - 書き換えの前と後で、全サンプル・`tests/cases/` の 70 本のトレースを同一性の形まで比べ、69 本が同じ（違うのは無限の再帰の 1 本で、止まる所が JS のスタックから 1000 段の上限に変わった）。比べた道具は scratchpad に置いただけ（リポジトリには入れていない）
-  - 速さは変わらない（fib(16) 417→428 ms）。ブラウザでも `total(998)` が約 5 秒で動く。深い再帰の時間は深さの 2 乗（共通コアの記録）で、台帳 XR-019 に新しく載せた
-  - 組み込み関数（map・sorted の key）・特殊メソッドを通した再帰は約 550 段で止まり、説明の文を「このツールの限界」に直した（日英。messages-en.js）。マニュアル・README（日英）の「およそ 290 段」を直した。写し 6 つの印を ADR-015 に上げた
-  - テスト：ADR-015 例1・例2（直す前に失敗を確認）、`tests/cases/recursion_deep.py`。わざと壊す確認（mutation）に 2 通り（モジュールのフレームを数えない・駆動役が例外を投げ直さない）。`coverage-allowlist.json` から古い登録 2 件を外した
-  - 確認：`npm test`（468 件、約 15 秒）・`coverage:check`・`test:dom`（27 本・1917 件すべて変わらない）は通った。わざと壊す確認（mutation）も 50 通りすべて通った（1 回目は「連続代入」の壊す場所の文字列が書き換えで見つからず、`scripts/mutation-check.mjs` を直して流し直した）。残っていた `/tmp/pyv-mutation-*` の作業ツリー 2 つは片付けた
-  - 台帳：XR-018 に「PyVisualizer の側は済み」を書き、XR-019（記録の時間が深さの 2 乗。直す先は共通コア）を足した（agentic-coding-notes にコミット済み・push 前）
-- XR-017（`id()` の番号を実行ごとに数え直す）・XR-016（CI の共通コアのタグを `multilang-core-2026.12.01` に。`capture-dom.mjs --base-core`）は済み・push・公開済み
-- push：PyVisualizer は `536f917` まで push・公開済み。その後の引継ぎのコミット（文書だけ）と ADR-015 の変更は push していない（利用者の確認待ち）
+- **ADR-015（台帳 XR-018）は `788d597` で push 済み・公開はまだ**。評価器をジェネレーター＋トランポリンにし、`total(998)` が動き `total(999)` で RecursionError（CPython 3.12 と同じ）。詳しくは [adr/ADR-015-evaluator-trampoline.md](adr/ADR-015-evaluator-trampoline.md)。台帳 XR-018 に PyVisualizer の側は済みと書き、XR-019（深い再帰の記録の時間。共通コア）を載せた（agentic-coding-notes `10f12bb`、push 済み）
+- **その CI（46773028090）が coverage:check で落ちた**：`builtins.js` の、クラスにない属性を読む所（`throw noAttr`）を通るテストがなかった（手元では V8 のカバレッジが通ったと数えていた）。直したこと（コミット済み・push 前）：
+  - `tests/cases/error_class_attribute.py` を足したら、CPython と英語のメッセージが違うと分かった（`type object 'Point' has no attribute 'z'`）。クラスの側のメッセージを「クラス Point に z という属性はありません」にし、英語の訳を足した
+- **Cpp-HAR-031・032 を写した（コミット済み・push 前）**：[HAR-010](harness/HAR-010-stale-mutation-targets.md)（わざと壊す確認の壊す場所が古いのを `npm test` で見つける。`mutation-check.mjs` が表を export）・[HAR-011](harness/HAR-011-shared-repo-push-others-commits.md)（共有のリポジトリの push を、ほかのコマンドとつなぐと hook が止め、push だけなら出ていくコミットを見せる）。HAR-032 は CppVisualizer ではまだコミットされていない（作業ツリーの差分から写した）。印を Cpp-HAR-032 に上げた
+- CppVisualizer の ADR-016 から、`tests/trampoline.test.js`（`yield` の付け忘れをソースから見つける・駆動役の確かめ）と、駆動役の付け忘れ・付け過ぎの検出を写した。わざと壊す確認（mutation）に 3 通り足した（53 通り）
+- 確認：`npm test`（477 件）・`coverage:check`・`test:dom`（変わらない）は通った。わざと壊す確認（mutation）も 53 通りすべて通った。コミットした。push は利用者の確認待ち（push すると CI が走る。通ったら公開の確認を取る）
+- push：PyVisualizer は `788d597` まで push 済み（CI は失敗）。公開は `536f917` のまま
 
 ### 次のセッションの最初にやること
 

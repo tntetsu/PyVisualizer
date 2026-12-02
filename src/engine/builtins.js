@@ -852,7 +852,7 @@ export function getAttr(obj, name, loc) {
     if (name === '__name__') return obj.name;
     const v = classLookup(obj, name);
     if (v !== undefined) return fromClass(v, obj, null);
-    throw noAttr(obj, name, loc);
+    throw new PyError('AttributeError', `クラス ${obj.name} に ${name} という属性はありません`, loc);   // CPython：type object 'A' has no attribute 'x'
   }
   if (isProperty(obj)) {   // @x.setter
     if (name === 'setter') return def('property.setter', (args) => makeProperty(obj.fget, args[0]));

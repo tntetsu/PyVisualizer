@@ -56,6 +56,14 @@ const MUTATIONS = [
     from: 'if (callDepth + 2 > MAX_RECURSION) {', to: 'if (callDepth + 1 > MAX_RECURSION) {', test: 'tests/adr-examples.test.js' },
   { name: '駆動役：子のジェネレーターの例外を親へ投げ直さない（try・except・finally が働かない）', file: 'src/engine/trampoline.js',
     from: 'hasErr = true; err = e; val = undefined;', to: 'throw e;', test: 'tests/oracle.test.js' },
+  { name: '評価器：del の対象を消す呼び出しの yield を付け忘れる（黙って何もしない）', file: 'src/engine/interpreter.js',
+    from: '      for (const t of node.targets) yield deleteTarget(t, env, rt, d, callDepth);', to: '      for (const t of node.targets) deleteTarget(t, env, rt, d, callDepth);', test: 'tests/trampoline.test.js' },
+  { name: '駆動役：ジェネレーターを値として返したのを見逃す（return f(…) の yield の付け忘れ）', file: 'src/engine/trampoline.js',
+    from: '      if (isGenerator(r.value)) { hasErr = true;', to: '      if (false) { hasErr = true;', test: 'tests/trampoline.test.js' },
+
+  // 共有のリポジトリの push（HAR-011、Cpp-HAR-032）
+  { name: 'hook：共有のリポジトリの push を、ほかのコマンドとつないでも止めない', file: '.claude/hooks/command-guard.py',
+    from: '    if other_push and other_push[1]:', to: '    if False:', test: 'tests/harness.test.js' },
 
   // 小数（ADR-014）
   { name: '小数：// を Math.floor(x / y) で計算する（5 // 0.04 が 125.0 になる）', file: 'src/engine/interpreter.js',
@@ -134,6 +142,11 @@ const MUTATIONS = [
   { name: '文書：引継ぎに古い「0.」の節を残す（Cpp-HAR-021）', file: 'docs/handoff.md', from: '\n## 0. 最新', to: "\n## 0'. 前のセッション\n\n## 0. 最新", test: 'tests/docs.test.js' },
 ];
 
+// 表はテストからも読む（壊す場所がソースにあるかを、全体を流す前に確かめる。tests/harness.test.js。HAR-010、Cpp-HAR-031）
+export { MUTATIONS };
+if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) main();
+
+function main() {
 const only = process.argv.slice(2);
 const hashAtStart = hashOf('mutation');   // 確かめるソース（途中で変わったら印を書かない。Cpp-HAR-004）
 const targets = MUTATIONS.filter(m => !only.length || only.some(o => m.name.includes(o)));
@@ -185,3 +198,4 @@ if (!missed && !only.length) {
   }
 }
 process.exit(missed ? 1 : 0);
+}

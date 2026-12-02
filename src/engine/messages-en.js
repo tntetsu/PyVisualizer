@@ -166,6 +166,7 @@ const PATTERNS = [
   [null, /^open\(\) によるファイルの読み書きはまだ対応していません（データはプログラムの中に書いてください）$/,
     () => 'reading and writing files with open() is not supported yet (write the data in the program)'],
   [null, /^super\(\) の先に (.*) という属性はありません$/s,   (n) => `'super' object has no attribute '${n}'`],
+  [null, /^クラス (\S+) に (.*) という属性はありません$/s,     (c, n) => `type object '${c}' has no attribute '${n}'`],
   [null, /^(\S+) に (.*) という属性はありません$/s,           (t, n) => `'${t}' object has no attribute '${n}'`],
   [null, /^(\S+) には属性を追加できません$/,                  (t) => `cannot set attributes on '${t}' objects`],
   ['ImportError', /^モジュール '(.*)' に (.*) はありません$/s, (m, n) => `cannot import name '${n}' from '${m}'`],

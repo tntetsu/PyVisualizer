@@ -146,6 +146,22 @@ test('共有のリポジトリで、ファイルを名指ししない git add・
   ]) assert.equal(bash(h, c), null, c);
 });
 
+// HAR-011（Cpp-HAR-032 の写し）：2026-12-01 にこのリポジトリでも、agentic-coding-notes の push で CppVisualizer のセッションのコミットを一緒に出した
+test('HAR-011：共有のリポジトリの push は、ほかのコマンドとつなげない。push だけなら、出ていくコミットを見せて確かめる', () => {
+  const h = 'command-guard.py';
+  for (const c of [
+    'cd ../agentic-coding-notes && git status -sb | head -1 && git log --oneline -4 && git push 2>&1 | tail -1',
+    'cd ../agentic-coding-notes && git pull -q --rebase && git push',
+    'git -C ../agentic-coding-notes commit -m x && git -C ../agentic-coding-notes push',
+    'git -C ../JSVisualizer-multilang push origin multilang-x && echo done',
+  ]) assert.equal(bash(h, c), 'deny', c);
+  for (const c of ['git -C ../agentic-coding-notes push', 'cd ../agentic-coding-notes && git push']) {
+    assert.equal(bash(h, c), 'ask', c);
+  }
+  // このリポジトリの push は、これまでどおり確かめるだけ（つないでもよい）
+  assert.equal(bash(h, 'git push 2>&1 | tail -1'), 'ask');
+});
+
 test('リポジトリと一時ディレクトリの外の rm -r は、利用者に確かめる', () => {
   const h = 'command-guard.py';
   assert.equal(bash(h, 'rm -rf ~/projects/CppVisualizer/web'), 'ask');
@@ -535,4 +551,20 @@ test('セッションの始まりに、引継ぎの「0. 最新」の節だけ�
   assert.doesNotMatch(r.stdout, /前書き|古い節|出さない/);
   // 設定に登録している
   assert.ok(settings().hooks.SessionStart.flatMap(e => e.hooks.map(h => h.command)).some(c => c.includes('handoff-show.py')));
+});
+
+// ── わざと壊す確認の表（HAR-010、Cpp-HAR-031） ──
+
+import { MUTATIONS } from '../scripts/mutation-check.mjs';
+
+test('HAR-010：わざと壊す確認の、どの壊し方も、壊す場所がファイルにちょうど 1 か所ある（ソースを変えて古くなったら、全体を流す前にここで分かる）', () => {
+  const stale = [];
+  for (const m of MUTATIONS) {
+    if (m.from === null) continue;   // ファイルを新しく作る壊し方
+    let text;
+    try { text = readFileSync(join(ROOT, m.file), 'utf8'); } catch { stale.push(`${m.name}：${m.file} がない`); continue; }
+    const n = text.split(m.from).length - 1;
+    if (n !== 1) stale.push(`${m.name}：${m.file} に ${n} か所`);
+  }
+  assert.deepEqual(stale, []);
 });

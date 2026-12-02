@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-030 -->
+<!-- 反映済み: Cpp-HAR-032 -->
 # ハーネス（エージェントが動く環境）の記録
 
 PyVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。計画は [harness-plan.md](../harness-plan.md)。
@@ -15,13 +15,14 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | push・タグの push・公開（ワークフローの手動の実行）につながる操作は、確認を取る | `.claude/settings.json` の `permissions.ask`（`git push`・`gh workflow run` など）と、hook [`.claude/hooks/command-guard.py`](../../.claude/hooks/command-guard.py)（`git -C x push` の形も拾う） | `tests/harness.test.js` |
 | `pkill -f`・`killall` を使わない（自分のシェルに当たる） | hook `command-guard.py` が止める（Cpp-HAR-005） | `tests/harness.test.js` |
 | 共有の作業ツリー（agentic-coding-notes・作業ブランチの worktree）で、自分が変えたファイルだけをコミットする | hook `command-guard.py` が、このリポジトリの外での `git add -A`・`.`・ディレクトリ・`git commit -a` を止める（HAR-007、Cpp-HAR-029。台帳 XR-013） | `tests/harness.test.js` |
+| 共有のリポジトリの push は、出ていくコミットが自分のものだけかを確かめてから | hook `command-guard.py` が、このリポジトリの外での `git push` をほかのコマンドとつなぐと止め、push だけなら出ていくコミットの一覧を見せて確かめる（HAR-011、Cpp-HAR-032） | `tests/harness.test.js` |
 | リポジトリと一時ディレクトリの外を `rm -r` で消さない | hook `command-guard.py` が人に確かめる | `tests/harness.test.js` |
 | リポジトリの直下に、決まったもの以外を置かない | テスト（Cpp-HAR-006） | `tests/harness.test.js` |
 | テストが通り、通っていない行に理由がある状態で main に入れる。公開は手動の実行だけ | CI（[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml)。push・プルリクエストで `npm run coverage:check`、CPython との比較を含む。harness-plan.md 5 節の決定 1） | `tests/harness.test.js`（CI の参照するタグと CLAUDE.md の一致、公開のジョブが手動の実行だけ） |
 | CI を無駄に走らせない。push の実行で公開の実行を取り消さない | `deploy.yml` の push の `paths-ignore`（`docs/**`・`*.md`。文書のテストはコミットの前に hook が流す）と、`concurrency` の `group` に `github.event_name`（HAR-008、Cpp-HAR-028） | `tests/harness.test.js` |
 | `src/`・`tests/`・`samples/` を変えたら、コミットの前に `npm run coverage:check` を通す | `coverage:check` が通ると印（`.harness/coverage.json`、確かめたファイルの中身のハッシュ）を書き、hook [`.claude/hooks/commit-gate.py`](../../.claude/hooks/commit-gate.py) が `git commit` の前に照らし合わせる | `tests/harness.test.js` |
 | 画面に出るもの（エンジン・言語プロファイル・画面の入口・サンプル）を変えたら、コミットの前に `npm run test:dom` を流し、違いを読む | `test:dom` が全サンプルを比べ終わると印（`.harness/test-dom.json`、表示が変わったサンプルの数も）を書き、`commit-gate.py` が照らし合わせる。表示が変わったときは、コミットのメッセージに「test:dom」と意図した違いを書かないと通さない | `tests/harness.test.js` |
-| テスト・hook を変えたら、わざと壊したコードをテストが見つけることを確かめる（テストを弱めない） | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（`npm run mutation:check`）が、表の壊し方のすべてをテストが見つけたら印（`.harness/mutation.json`）を書き、`commit-gate.py` が `tests/`・`.claude/hooks/` を変えたコミットの前に照らし合わせる | `tests/harness.test.js` |
+| テスト・hook を変えたら、わざと壊したコードをテストが見つけることを確かめる（テストを弱めない） | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（`npm run mutation:check`）が、表の壊し方のすべてをテストが見つけたら印（`.harness/mutation.json`）を書き、`commit-gate.py` が `tests/`・`.claude/hooks/` を変えたコミットの前に照らし合わせる。壊す場所がソースにあるかは `npm test` が先に確かめる（HAR-010、Cpp-HAR-031） | `tests/harness.test.js` |
 | 画面（JSVisualizer の作業ブランチ）にタグを付ける前に、JS・Python・Java・C の画面が変わらないことを確かめる | `commit-gate.py` が `../JSVisualizer-multilang` での `git tag` の前に、CppVisualizer の印（`../CppVisualizer/.harness/siblings.json`。CppVisualizer の `node scripts/check-siblings.mjs --all` が書く）を照らし合わせる | `tests/harness.test.js` |
 | ほかのリポジトリのセッションと同時に道具を動かせる（ポートを決め打ちにしない） | 配信のサーバーは [`scripts/lib/serve-free.mjs`](../../scripts/lib/serve-free.mjs) で立て、ふさがっていたら次のポートを使う（Cpp-HAR-023。台帳 XR-010）。マニュアルの撮影は OS に空いているポートを選ばせる | `tests/harness.test.js`（`scripts/` が esbuild の `serve` を直接呼ばないことも） |
 | 画面の取り込みは、表示が落ち着いてから・`?code=` のサンプルを読み終えてから行う | [`scripts/lib/dom-capture.mjs`](../../scripts/lib/dom-capture.mjs)（Cpp-HAR-013・015・025、Java-HAR-002）。`test:dom` と JS 版の比較（`scripts/capture-js-dom.mjs`。HAR-004・台帳 XR-004）が使う | `tests/harness.test.js` |
@@ -62,6 +63,8 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [007](HAR-007-shared-repo-add-all.md) | CppVisualizer のセッションが共有の agentic-coding-notes で `git add -A` をし、別のセッションの未コミットの変更まで自分のコミットに入れた（台帳 XR-013） | `command-guard.py` が、このリポジトリの外での名指ししない `git add`・`git commit -a` を止める（Cpp-HAR-029 の写し） | 済み |
 | [008](HAR-008-ci-runs-on-docs.md) | 文書だけの push のたびに CI が走り、公開の手動の実行の直後の push が公開の実行を取り消しうる（Cpp-HAR-028。利用者の依頼で写した） | `deploy.yml` の push に `paths-ignore`（`docs/**`・`*.md`）、`concurrency` をイベントの種類で分ける | 済み |
 | [009](HAR-009-sibling-tests-skipped-in-mutation.md) | わざと壊す確認（mutation）の一時的な作業ツリーから台帳と CppVisualizer が見えず、それを使う文書のテストが毎回飛ばされていた（Cpp-HAR-030、台帳 XR-014） | `tests/docs.test.js` が兄弟を git の本体の作業ツリーの隣で探す。見張る壊し方を 2 通り足した | 済み |
+| [010](HAR-010-stale-mutation-targets.md) | 評価器の書き換え（ADR-015）で、わざと壊す確認の壊す場所の文字列が古くなったのが、全体を流すまで分からなかった（Cpp-HAR-031） | `mutation-check.mjs` が表を export し、`tests/harness.test.js` が壊す場所がちょうど 1 か所あるかを確かめる | 済み |
+| [011](HAR-011-shared-repo-push-others-commits.md) | agentic-coding-notes の push で、ほかのセッションのまだ push していないコミットも出した（Cpp-HAR-032） | hook `command-guard.py` が、共有のリポジトリの push をほかのコマンドとつなぐと止め、push だけなら出ていくコミットを見せる | 済み |
 
 ## エージェントが使う道具
 

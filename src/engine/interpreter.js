@@ -27,7 +27,7 @@ import { importModule } from './modules.js';
 import { missingItem, isCounter, counterBinop } from './lib/collections.js';
 import { drive } from './trampoline.js';
 
-const MAX_RECURSION = 1000;
+export const MAX_RECURSION = 1000;
 
 /** スナップショット用のクローン（tuple の印を保つ） */
 export const cloneValue = createCloner(pyCloneHook);

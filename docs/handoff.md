@@ -2,15 +2,18 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-02。ADR-015（深い再帰）と CI の直しを push・公開した。Cpp-HAR-031・032 を写した）
+## 0. 最新（2026-12-02。台帳 XR-019：書き込みを数えて深い再帰の記録を速くした（ADR-016、手順 A）。コミット済み・push 前）
 
 ### 今の状態
 
-- **ADR-015（台帳 XR-018）**：評価器をジェネレーター＋トランポリンにし、`total(998)` が動き `total(999)` で RecursionError（CPython 3.12 と同じ）。詳しくは [adr/ADR-015-evaluator-trampoline.md](adr/ADR-015-evaluator-trampoline.md)。台帳 XR-018 に PyVisualizer の側は済みと書き、XR-019（深い再帰の記録の時間が 2 乗。直す先は共通コア）を載せた（agentic-coding-notes `10f12bb`、push 済み）
-- 最初の push（`788d597`）の CI が coverage:check で落ちた（クラスにない属性を読む所を通るテストがなく、手元では V8 が通ったと数えていた）。`tests/cases/error_class_attribute.py` を足し、英語のメッセージを CPython と同じ `type object 'Point' has no attribute 'z'` にした（`ce24889`）
-- Cpp-HAR-031・032 を写した：[HAR-010](harness/HAR-010-stale-mutation-targets.md)（壊す場所が古いのを `npm test` で見つける）・[HAR-011](harness/HAR-011-shared-repo-push-others-commits.md)（共有のリポジトリの push を、ほかのコマンドとつなぐと hook が止める）。HAR-032 は CppVisualizer ではまだコミットされていなかった（作業ツリーの差分から写した。向こうが変えたら合わせる）。`tests/trampoline.test.js`（`yield` の付け忘れ）も CppVisualizer の ADR-016 から写した
-- 確認：`npm test`（477 件）・`coverage:check`・`test:dom`（変わらない）・わざと壊す確認（mutation、53 通り）は通った
-- push・公開：`ce24889` まで push（CI 46777728721 成功）。利用者の確認を取り、手動の実行 46792515259 で `ce24889` を公開した（build・deploy とも成功。公開版の bundle に新しいコードがあることを確かめた）。この引継ぎの更新のコミット（文書だけ）は push していない（HAR-008）
+- **ADR-016（台帳 XR-019。利用者「XR-019 に今の状況を追記してから手順 A で進めて」）**：GoVisualizer の `write-tracking.js` を `src/engine/` に写し、`PyScope` の変数の表を `TrackedMap` にした。中身の書き換えは `noteHeapWrite()` を**書き換えの後**に呼ぶ（組み込みの呼び出しの後はいつも・添字・スライス・`del`・list の `+=`・属性・defaultdict の読み出し）。詳しくは [adr/ADR-016-write-tracking.md](adr/ADR-016-write-tracking.md)
+  - `total(998)` 4.1 秒 → 0.1 秒、無限の再帰 1.6 秒 → 0.06 秒。関数の外で大きな物を作り続けるもの（連結リスト）は速くならない
+  - 追跡あり・なしのトレースが 73 本で同一性の形まで同じ（`node scripts/compare-tracking.mjs`）。書き換えの形を集めた `tests/cases/write_tracking_inner.py`、`tests/write-tracking.test.js`、ADR-016 の例のテスト（追跡なしで失敗を確認）。`noteHeapWrite()` を 1 つずつ消して見つけるかを確かめた（守りの 2 か所のほか全部）。わざと壊す確認（mutation）に 6 通り
+  - 途中で見つけた別の限界：インスタンスを dict のキーにすると、利用者の `__hash__`・`__eq__` を使わず同じ物かだけで比べる（CPython と違う。直していない。利用者に報告する）
+  - 写し 6 つの印を ADR-016 に上げた。マニュアルの「深い再帰は数秒かかる」を消した
+  - 確認：`npm test`（484 件）・`coverage:check`・`test:dom`（変わらない）は通った。わざと壊す確認（mutation）も 59 通りすべて通った。コミットした。push・公開は利用者の確認待ち
+- 台帳 XR-019：各言語の状況の表（Go 済み・C/C++ 作業中・Python・Java まだ）と、Python の側で直したことを書いた（agentic-coding-notes `0075f66`・`131d590`、push 前）
+- 前の分（ADR-015・CI の直し・Cpp-HAR-031・032 の写し）は `ce24889` で push・公開済み。その後の引継ぎのコミット `4bc50fa`（文書だけ）は push していない
 
 ### 次のセッションの最初にやること
 

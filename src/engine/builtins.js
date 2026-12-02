@@ -16,6 +16,7 @@ import {
   invoke, isStaticMethod, isClassMethod, isProperty, makeProperty,
 } from './objects.js';
 import { isModule } from './modules.js';
+import { noteHeapWrite } from './write-tracking.js';
 import { COUNTER_METHODS, DEQUE_METHODS, isDeque } from './lib/collections.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
@@ -819,13 +820,13 @@ export function setAttr(obj, name, value, loc) {
       return;
     }
   }
-  if (isInstance(obj) || isClass(obj)) { obj.attrs[name] = value; return; }
+  if (isInstance(obj) || isClass(obj)) { obj.attrs[name] = value; noteHeapWrite(); return; }   // 書き換えの後に知らせる（ADR-016）
   throw new PyError('AttributeError', `${typeName(obj)} には属性を追加できません`, loc);
 }
 
 /** del obj.name */
 export function delAttr(obj, name, loc) {
-  if ((isInstance(obj) || isClass(obj)) && Object.prototype.hasOwnProperty.call(obj.attrs, name)) { delete obj.attrs[name]; return; }
+  if ((isInstance(obj) || isClass(obj)) && Object.prototype.hasOwnProperty.call(obj.attrs, name)) { delete obj.attrs[name]; noteHeapWrite(); return; }
   throw noAttr(obj, name, loc);
 }
 

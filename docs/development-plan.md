@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-015 -->
+<!-- 反映済み: ADR-016 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -126,7 +126,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **3. フロントエンドの言語非依存化**（JSVisualizer）✅ 2026-11-25 完了 | 言語プロファイル（エンジン・エディタ・サンプル・色分け・実行トレースの行・値の見せ方 `valueModel`）を入れ、コンソールが出力の断片を行にまとめるようにした。PyVisualizer は Python のプロファイルを登録して動く（停止点の統一はしなかった。理由は [phase3-report.md](phase3-report.md) 2.3 節） | JSVisualizer の作業ブランチ `feature/multilang`（worktree `../JSVisualizer-multilang`、JSVisualizer の ADR-055）、PyVisualizer の ADR-004、[phase3-report.md](phase3-report.md) | JS 版の画面の HTML が main と一致（`scripts/capture-js-dom.mjs`）、JSVisualizer のテスト 213 件・PyVisualizer のテスト 104 件が通る |
 | **4. PyVisualizer アプリ** ✅ 2026-11-25 完了（公開は Phase 5 の後、2026-11-25） | サンプル 23 本（`samples/samples.json` で表示名・分類）、全サンプル × 全タブの確認、Python 版のマニュアル（日本語・英語）、GitHub Pages のワークフロー（手動実行のみ。公開は判断待ち） | [phase4-report.md](phase4-report.md) | 全サンプル × 全タブでブラウザのエラー 0 件、テスト 122 件が通る。公開は未実施 |
 | **5. Python の対象拡大** ✅ 2026-11-25 完了 | 基本の拡張（内包表記・set・del・スライスへの代入・ループの else・% 書式・*args/**kwargs）、例外（try/except/else/finally・raise・assert）、class（継承・super()・特殊メソッド）、import math と input()（画面の入力欄）。ジェネレーターは対象外 | [phase5-report.md](phase5-report.md)、ADR-005〜007 | CPython との比較（出力 58 件・変数の状態 37 件）を含む 166 件がすべて通る |
-| **公開後の修正・拡張**（2026-11-25〜） | 公開（2026-11-25、https://tntetsu.github.io/PyVisualizer/）の後の修正：コード表示のオレンジを式にだけ（ADR-008）、値の表記の細部・制御フローのループの else（ADR-009）、エラーメッセージを表示言語に（英語は CPython と同じ文面。ADR-010）、入門でよく使う書き方（ADR-011）、デコレーター・with・match（ADR-012）、random などのモジュール（ADR-013）、小数の計算と not の優先順位（ADR-014）、評価器をジェネレーター＋トランポリンにして再帰を CPython と同じ 1000 段まで動かす（ADR-015。台帳 XR-018、GoVisualizer の ADR-005 の写し）。ジェネレーター（yield）とファイル（open()）は見送った（2026-11-25） | `docs/adr/` | ADR ごとの例のテスト（`tests/adr-examples.test.js`）と CPython との比較が通る |
+| **公開後の修正・拡張**（2026-11-25〜） | 公開（2026-11-25、https://tntetsu.github.io/PyVisualizer/）の後の修正：コード表示のオレンジを式にだけ（ADR-008）、値の表記の細部・制御フローのループの else（ADR-009）、エラーメッセージを表示言語に（英語は CPython と同じ文面。ADR-010）、入門でよく使う書き方（ADR-011）、デコレーター・with・match（ADR-012）、random などのモジュール（ADR-013）、小数の計算と not の優先順位（ADR-014）、評価器をジェネレーター＋トランポリンにして再帰を CPython と同じ 1000 段まで動かす（ADR-015。台帳 XR-018、GoVisualizer の ADR-005 の写し）、書き込みを数えて深い再帰の記録を速くする（ADR-016。台帳 XR-019、GoVisualizer の写し）。ジェネレーター（yield）とファイル（open()）は見送った（2026-11-25） | `docs/adr/` | ADR ごとの例のテスト（`tests/adr-examples.test.js`）と CPython との比較が通る |
 | **ハーネス・コンテキストの層**（2026-11-30〜） | CppVisualizer・JavaVisualizer と同じ成熟度にする（hooks・権限・印・わざと壊す確認・文書のテスト・引継ぎ・正の文書）。公開をワークフローの手動の実行だけにした | [harness-plan.md](harness-plan.md)、[harness/README.md](harness/README.md) | 計画書の 6 節 |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |

@@ -43,11 +43,12 @@ export const PY_NODE_CATEGORIES = Object.freeze({
  * @param {string} source
  * @param {{ maxSteps?: number, stdin?: string, lang?: 'ja'|'en' }} [options] stdin：input() で読む内容（改行区切り）。
  *   lang：except で捕まえた例外の str(e) の言語（画面の表示言語。ADR-010）
+ *   shareSnapshots・trackWrites：写しの共有・書き込みの追跡（ADR-016）。どちらも既定。false は、あり・なしを比べるテストに使う
  */
-export function runPython(source, { maxSteps = 100_000, stdin = '', lang = 'ja' } = {}) {
+export function runPython(source, { maxSteps = 100_000, stdin = '', lang = 'ja', shareSnapshots = true, trackWrites = true } = {}) {
   setRuntimeLang(lang);
   const ast = parse(source);
-  const recorder = createRecorder(maxSteps);
+  const recorder = createRecorder(maxSteps, { share: shareSnapshots, trackWrites });
   const env = new PyScope(null, 'global');
   // 末尾の改行は空の行として数えない（入力欄の最後で改行しても、余分な行にしない）
   const rt = { recorder, stdin: stdin === '' ? [] : stdin.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n') };
@@ -78,7 +79,7 @@ export class PyDebugger extends TraceDebugger {
    */
   constructor(source, options = {}) {
     const maxSteps = options.maxSteps ?? 100_000;
-    const { ast, trace, consoleLogs } = runPython(source, { maxSteps, stdin: options.stdin ?? '', lang: options.lang });
+    const { ast, trace, consoleLogs } = runPython(source, { maxSteps, stdin: options.stdin ?? '', lang: options.lang, trackWrites: options.trackWrites ?? true });
     super({ source, trace, ast, consoleLogs, maxSteps });
   }
 }

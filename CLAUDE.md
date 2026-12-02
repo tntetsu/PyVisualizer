@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- 反映済み: ADR-015 -->
+<!-- 反映済み: ADR-016 -->
 
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
@@ -46,6 +46,7 @@ PyVisualizer/
 │   ├── parse.js              # Lezer の木 → AST、インデントの検査、構文エラーの日本語説明
 │   ├── interpreter.js        # 評価器（LEGB スコープ・Python の演算）。ジェネレーター関数で、js-interpreter/core の Recorder・Scope 等を使う（ADR-015）
 │   ├── trampoline.js         # 評価器の駆動役 drive()（ジェネレーターのスタックを配列で持ち、再帰で JS のスタックを使わない。GoVisualizer の写し。ADR-015）
+│   ├── write-tracking.js     # 書き込みを数え、外側のフレームの写しを作らずに済ませる Recorder（GoVisualizer の写し。ADR-016）。中身を書き換えたら noteHeapWrite()
 │   ├── builtins.js           # 組み込み関数・list/str/dict のメソッド・f 文字列の書式指定
 │   ├── values.js             # 値の表現（int の number/BigInt・PyFloat・tuple・set・PyDict・PyRange。ADR-002・005）、repr/str、比較、反復
 │   ├── objects.js            # クラス（PyClass・C3 の MRO）・インスタンス・例外のクラスの階層・特殊メソッドの呼び出し（ADR-006）
@@ -61,6 +62,8 @@ PyVisualizer/
 │   ├── oracle.test.js        # CPython（python3）を正解とした比較（samples/ と tests/cases/）
 │   ├── parse.test.js         # 構文エラーの検出と説明、AST の形
 │   ├── trace-builder.test.js # トレースを JSVisualizer の TraceBuilder に通す
+│   ├── trampoline.test.js    # 駆動役と、評価器の yield の付け忘れ（ソースを読む。ADR-015）
+│   ├── write-tracking.test.js # 書き込みの追跡のあり・なしでトレースが同じか（ADR-016。全部は scripts/compare-tracking.mjs）
 │   ├── debugger.test.js      # PyDebugger と共通コアの組み合わせ（LoopBinding・tuple のクローン・出力の断片）
 │   ├── line-state.test.js    # 変数の状態の変化の列を CPython と比べる（tools/trace_states.py が CPython 側）
 │   ├── adr-examples.test.js  # 利用者に見える ADR の例をそのままテストにしたもの（テスト名に ADR 番号）
@@ -123,6 +126,7 @@ node scripts/build.mjs --serve         # http://127.0.0.1:8123/ で確認（ふ�
 node scripts/capture-manual-screenshots.mjs   # 画面を変えたらマニュアルのスクリーンショットを撮り直す
 node scripts/capture-spike.mjs <出力先> [サンプルid...]   # スクリーンショットの収集
 node scripts/compare-js-core.mjs       # JSInterpreter の master と作業ブランチで JS のトレースが一致するか
+node scripts/compare-tracking.mjs      # 書き込みの追跡（ADR-016）のあり・なしで、全サンプル・テストケースのトレースが同じか（約 30 秒。評価器に書き換えの所を足したら）
 ```
 
 > **依存先**：`js-interpreter` は JSInterpreter の作業ブランチ `feature/interp-core` を指す（`file:../JSInterpreter-core`。`git -C ../JSInterpreter worktree add ../JSInterpreter-core feature/interp-core` で作る）。共通コア（`js-interpreter/core`）は main（master）にはまだない（学期後にマージ）。`js-visualizer` は JSVisualizer の作業ブランチ `feature/multilang` を指す（`file:../JSVisualizer-multilang`。`git -C ../JSVisualizer worktree add ../JSVisualizer-multilang feature/multilang` で作る。言語プロファイルは main にはまだない）。CI（`.github/workflows/deploy.yml`）は、兄弟リポジトリをブランチの最新ではなくタグ（ワークフローの `env`）で固定して取得する。いまの最新は JSInterpreter の `multilang-core-2026.12.01`・`multilang-master-2026.11.25.2`、JSVisualizer の `multilang-2026.11.30.2`（2026-12-01 に上げた。画面は `node scripts/capture-dom.mjs --base-visualizer multilang-2026.11.25` で Python の表示が変わらないこと、共通コア（変わっていない写しの共有。台帳 XR-016）は `--base-core multilang-core-2026.11.25.2` で、誤った「変わった」の強調が消えるだけ（24_class_inheritance の 6 件）であることを確かめた。CI のタグと同じことを `tests/harness.test.js` が確かめる）。土台を変えたら兄弟リポジトリに新しいタグを付け、`env` を書き換える（[docs/multilang-plan.md](docs/multilang-plan.md) 3.1 節）。

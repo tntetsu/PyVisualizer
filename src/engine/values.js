@@ -566,6 +566,7 @@ export function* iterate(v, loc) {
   if (isStr(v)) { yield* v; return; }
   if (v instanceof PyRange) { for (let i = 0; i < v.length; i++) yield v.at(i); return; }
   if (isDict(v)) { for (const k of [...v.keys]) yield k; return; }
+  // イテレーターは写さずに参照のまま記録されるので（共通コアの clone）、進めても書き込みの追跡には知らせなくてよい（ADR-016）
   if (v instanceof PyIterator) { while (v.pos < v.items.length) yield v.items[v.pos++]; return; }
   throw new PyError('TypeError', `${typeName(v)} は繰り返し（for など）に使えません`, loc);
 }

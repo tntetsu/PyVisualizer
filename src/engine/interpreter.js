@@ -26,21 +26,27 @@ import {
 import { importModule } from './modules.js';
 import { missingItem, isCounter, counterBinop } from './lib/collections.js';
 import { drive } from './trampoline.js';
+import { TrackingRecorder, TrackedMap, noteHeapWrite } from './write-tracking.js';
 
 export const MAX_RECURSION = 1000;
 
 /** スナップショット用のクローン（tuple の印を保つ） */
 export const cloneValue = createCloner(pyCloneHook);
 
-/** Python 用の Recorder：値のクローンに cloneValue を使う。print は recorder.write() で出力の断片として記録する */
-export function createRecorder(maxSteps = 0) {
-  return new Recorder(maxSteps, { clone: cloneValue });
+/**
+ * Python 用の Recorder：値のクローンに cloneValue を使う。print は recorder.write() で出力の断片として記録する。
+ * share：変わっていない写しを前のイベントと共有する（JSInterpreter の ADR-018）。trackWrites：書き込みを数えて、外側のフレームを
+ * 写さずに済ませる（ADR-016、write-tracking.js）。どちらも既定。false は、あり・なしのトレースを比べるテストに使う
+ */
+export function createRecorder(maxSteps = 0, { share = true, trackWrites = true } = {}) {
+  return new TrackingRecorder(maxSteps, { clone: cloneValue, share, trackWrites });
 }
 
 /** Python のスコープ（関数の呼び出しごと・モジュール）。pyScope に静的に集めたローカル・global・nonlocal を持つ */
 export class PyScope extends Scope {
   constructor(parent = null, kind = 'function', pyScope = null) {
     super(parent, kind);
+    this.bindings = new TrackedMap(this);   // 書き込みを数える（write-tracking.js。ADR-016）
     this.pyScope = pyScope;
   }
 }
@@ -278,7 +284,11 @@ function normIndex(seq, key, loc, assign = false) {
 export function getItem(obj, key, loc) {
   if (isDict(obj)) {
     // Counter はない要素を 0、defaultdict は factory() の値を入れて返す（ADR-013）
-    if (obj.subtype && !dictHas(obj, key, loc)) { const v = missingItem(obj, key, loc); if (v !== undefined) return v; }
+    if (obj.subtype && !dictHas(obj, key, loc)) {
+      const v = missingItem(obj, key, loc);
+      noteHeapWrite();   // defaultdict は読み出しで入れる（書き込みの後に知らせる。ADR-016）
+      if (v !== undefined) return v;
+    }
     return dictGet(obj, key, loc);
   }
   if (obj instanceof PyRange) return obj.at(normIndex(obj, key, loc));
@@ -287,8 +297,9 @@ export function getItem(obj, key, loc) {
 }
 
 function setItem(obj, key, value, loc) {
-  if (isDict(obj)) { dictSet(obj, key, value, loc); return; }
-  if (isList(obj)) { obj[normIndex(obj, key, loc, true)] = value; return; }
+  // 書き換えの後に知らせる（dictSet は __eq__ を呼びうるので、前に知らせると、その記録で使われてしまう。ADR-016）
+  if (isDict(obj)) { dictSet(obj, key, value, loc); noteHeapWrite(); return; }
+  if (isList(obj)) { obj[normIndex(obj, key, loc, true)] = value; noteHeapWrite(); return; }
   throw new PyError('TypeError', `${typeName(obj)} の要素は変更できません`, loc);
 }
 
@@ -411,11 +422,19 @@ export function callFunction(callee, args, kwargs, rt, depth, callDepth, loc, en
 /** 関数を呼ぶ（評価器の中から。`yield callFunctionG(…)`） */
 function* callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env = null) {
   if (typeof callee === 'function') {
-    return callee(args, kwargs, {
-      rt, loc, env,
-      call: (fn, a, kw = {}) => callFunction(fn, a, kw, rt, depth, callDepth, loc, env),
-      binop: (op, a, b) => binop(op, a, b, loc),   // divmod・pow が演算子と同じ規則で計算するため
-    });
+    // 組み込みの関数・メソッドは、引数や self の中身を書き換えうる（list.append・random.shuffle・next など）。控えめに、いつも
+    // 終わった後に知らせる（例外で終わっても）。中から利用者の関数を呼び戻すときは、その前にも知らせる（書き換えの後に呼び戻すと、
+    // 呼び戻した先の記録が古い外側のフレームを使わないように）。ADR-016
+    try {
+      return callee(args, kwargs, {
+        rt, loc, env,
+        // 守り：今の組み込みは、書き換えてから ctx.call で呼び戻すことはない（sort の key も先に全部呼ぶ）。足したときのために知らせる
+        call: (fn, a, kw = {}) => { noteHeapWrite(); return callFunction(fn, a, kw, rt, depth, callDepth, loc, env); },
+        binop: (op, a, b) => binop(op, a, b, loc),   // divmod・pow が演算子と同じ規則で計算するため
+      });
+    } finally {
+      noteHeapWrite();
+    }
   }
   if (isClass(callee)) return yield instantiate(callee, args, kwargs, rt, depth, callDepth, loc, env);
   if (!callee || callee.__type__ !== 'JSFunction') {
@@ -454,6 +473,7 @@ function* callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env = n
  */
 export function installInvoker(rt) {
   setInvoker((fn, args) => {
+    noteHeapWrite();   // 守り：組み込みの側が書き換えた後に特殊メソッドを呼び戻す形は、今はない（ADR-016。ctx.call と同じ）
     const rec = rt.recorder;
     const callDepth = rec ? rec.callStack.length : 0;
     const last = rec?.trace[rec.trace.length - 1];
@@ -730,12 +750,14 @@ function setSlice(obj, [lo, hi, st], value, loc) {
   if ((st ?? 1) === 1) {
     const start = idx.length ? idx[0] : Math.max(0, Math.min(obj.length, lo == null ? 0 : (lo < 0 ? lo + obj.length : lo)));
     obj.splice(start, idx.length, ...items);
+    noteHeapWrite();
     return;
   }
   if (idx.length !== items.length) {
     throw new PyError('ValueError', `長さ ${idx.length} の拡張スライスに、長さ ${items.length} の並びは代入できません`, loc);
   }
   idx.forEach((i, k) => { obj[i] = items[k]; });
+  noteHeapWrite();
 }
 
 /** del の対象を消す */
@@ -749,18 +771,19 @@ function* deleteTarget(t, env, rt, d, callDepth) {
   }
   const ev = (n) => evaluate(n, env, rt, d, callDepth);
   const obj = yield ev(t.object);
-  if (!t.computed) { delAttr(obj, t.property.name, t.loc); return; }
+  if (!t.computed) { delAttr(obj, t.property.name, t.loc); return; }   // delAttr が知らせる
   if (t.property.type === 'SliceExpression') {
     if (!isList(obj)) throw new PyError('TypeError', `${typeName(obj)} の要素は消せません`, t.loc);
     const bounds = yield* sliceBounds(t.property, ev);
     const idx = new Set(sliceIndices(obj.length, ...bounds, t.loc));
     const keep = obj.filter((_, i) => !idx.has(i));
     obj.splice(0, obj.length, ...keep);
+    noteHeapWrite();   // 書き換えの後に知らせる（ADR-016）
     return;
   }
   const key = yield ev(t.property);
-  if (isDict(obj)) { dictDelete(obj, key, t.loc); return; }
-  if (isList(obj)) { obj.splice(normIndex(obj, key, t.loc, true), 1); return; }
+  if (isDict(obj)) { dictDelete(obj, key, t.loc); noteHeapWrite(); return; }
+  if (isList(obj)) { obj.splice(normIndex(obj, key, t.loc, true), 1); noteHeapWrite(); return; }
   throw new PyError('TypeError', `${typeName(obj)} の要素は消せません`, t.loc);
 }
 
@@ -1036,7 +1059,7 @@ function* _eval(node, env, rt, depth, callDepth) {
         const cur = lookup(t.name, env, t.loc);
         const rhs = yield ev(node.right);
         // list の += はその場で延長する（別名の変数からも変化が見える）
-        const value = op === '+' && isList(cur) ? (cur.push(...iterate(rhs, node.loc)), cur) : binop(op, cur, rhs, node.loc);
+        const value = op === '+' && isList(cur) ? (cur.push(...iterate(rhs, node.loc)), noteHeapWrite(), cur) : binop(op, cur, rhs, node.loc);
         assignName(t.name, value, env, t.loc);
         return value;
       }
@@ -1053,7 +1076,7 @@ function* _eval(node, env, rt, depth, callDepth) {
         const cur = getAttr(obj, t.property.name, t.loc);
         const rhs = yield ev(node.right);
         const value = op === '+' && isList(cur) ? (cur.push(...iterate(rhs, node.loc)), cur) : binop(op, cur, rhs, node.loc);
-        setAttr(obj, t.property.name, value, t.loc);
+        setAttr(obj, t.property.name, value, t.loc);   // 書き込みの追跡には setAttr が知らせる（ADR-016）
         return value;
       }
       throw new PyError('NotImplemented', 'この形の複合代入はまだ対応していません', node.loc);

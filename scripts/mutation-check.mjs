@@ -61,6 +61,21 @@ const MUTATIONS = [
   { name: '駆動役：ジェネレーターを値として返したのを見逃す（return f(…) の yield の付け忘れ）', file: 'src/engine/trampoline.js',
     from: '      if (isGenerator(r.value)) { hasErr = true;', to: '      if (false) { hasErr = true;', test: 'tests/trampoline.test.js' },
 
+  // 書き込みの追跡（ADR-016）：知らせ忘れると、外側のフレームが古い値のまま表示される
+  { name: '書き込みの追跡：組み込みの関数・メソッドを呼んだ後に知らせない（xs.append で外側の xs が古いまま）', file: 'src/engine/interpreter.js',
+    from: '    } finally {\n      noteHeapWrite();\n    }', to: '    } finally {\n    }', test: 'tests/write-tracking.test.js' },
+  { name: '書き込みの追跡：list の要素への代入を知らせない', file: 'src/engine/interpreter.js',
+    from: 'if (isList(obj)) { obj[normIndex(obj, key, loc, true)] = value; noteHeapWrite(); return; }', to: 'if (isList(obj)) { obj[normIndex(obj, key, loc, true)] = value; return; }', test: 'tests/write-tracking.test.js' },
+  { name: '書き込みの追跡：属性への代入を知らせない（self.n = …）', file: 'src/engine/builtins.js',
+    from: '{ obj.attrs[name] = value; noteHeapWrite(); return; }', to: '{ obj.attrs[name] = value; return; }', test: 'tests/write-tracking.test.js' },
+  { name: '書き込みの追跡：defaultdict の読み出しで入れたのを知らせない', file: 'src/engine/interpreter.js',
+    from: '      noteHeapWrite();   // defaultdict は読み出しで入れる', to: '      // defaultdict は読み出しで入れる', test: 'tests/write-tracking.test.js' },
+  { name: '書き込みの追跡：del xs[0] で、添字を評価する前に知らせる（添字の記録で使われてしまい、消したことが知らされない）', file: 'src/engine/interpreter.js',
+    from: '  const key = yield ev(t.property);\n  if (isDict(obj)) { dictDelete(obj, key, t.loc); noteHeapWrite(); return; }\n  if (isList(obj)) { obj.splice(normIndex(obj, key, t.loc, true), 1); noteHeapWrite(); return; }',
+    to: '  noteHeapWrite();\n  const key = yield ev(t.property);\n  if (isDict(obj)) { dictDelete(obj, key, t.loc); return; }\n  if (isList(obj)) { obj.splice(normIndex(obj, key, t.loc, true), 1); return; }', test: 'tests/write-tracking.test.js' },
+  { name: '書き込みの追跡：スコープの変数への書き込みを数えない（nonlocal で外側のフレームが古いまま）', file: 'src/engine/write-tracking.js',
+    from: '  set(k, v) { if (this.owner) markDirty(this.owner); return super.set(k, v); }', to: '  set(k, v) { return super.set(k, v); }', test: 'tests/write-tracking.test.js' },
+
   // 共有のリポジトリの push（HAR-011、Cpp-HAR-032）
   { name: 'hook：共有のリポジトリの push を、ほかのコマンドとつないでも止めない', file: '.claude/hooks/command-guard.py',
     from: '    if other_push and other_push[1]:', to: '    if False:', test: 'tests/harness.test.js' },

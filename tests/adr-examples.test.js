@@ -456,3 +456,16 @@ test('ADR-015 例2：組み込み関数に渡した関数の中から呼び出�
     return true;
   });
 });
+
+// ADR-016：書き込みを数えて、外側のフレームの写しを作らずに済ませる（台帳 XR-019。見える表示は変わらず、速さだけが変わる）
+test('ADR-016 例：total(998) と無限の再帰が、すぐに終わる（前は約 5 秒・約 2.5 秒）', () => {
+  const total = 'def total(n):\n    if n == 0:\n        return 0\n    return n + total(n - 1)\n\n\nprint(total(998))\n';
+  let t = performance.now();
+  assert.deepEqual(output(total), ['498501']);
+  const ms1 = performance.now() - t;
+  t = performance.now();
+  assert.throws(() => new PyDebugger('def f(n):\n    return f(n + 1)\n\n\nf(0)\n'), /RecursionError/);
+  const ms2 = performance.now() - t;
+  // 手元の Node で 0.1 秒・0.06 秒（追跡なしでは 4.1 秒・1.6 秒）。CI やテストを並べて流すときの遅れを見込んで、ゆるく比べる
+  assert.ok(ms1 < 2000 && ms2 < 1000, `total(998) ${ms1.toFixed(0)} ms・無限の再帰 ${ms2.toFixed(0)} ms`);
+});

@@ -120,6 +120,7 @@ const PATTERNS = [
 
   // ── 辞書・集合・反復 ──
   [null, /^(\S+) は辞書のキーに使えません（unhashable type: '(.*)'）$/s, (t) => `unhashable type: '${t}'`],
+  [null, /^__hash__\(\) は整数を返さなければなりません$/,           () => '__hash__ method should return an integer'],
   [null, /^辞書にキー (.*) がありません$/s,                 (k) => k],   // CPython の KeyError の str はキーの repr
   [null, /^集合に (.*) がありません$/s,                     (k) => k],
   [null, /^(\S+) は繰り返し（for など）に使えません$/,       (t) => `'${t}' object is not iterable`],

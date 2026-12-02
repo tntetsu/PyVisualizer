@@ -1203,17 +1203,29 @@ function* _eval(node, env, rt, depth, callDepth) {
       });
       return out;
     }
+    // 表示（{…}）は、CPython と同じく、要素が少なければ全部を評価してから入れ、多ければ 1 つずつ入れる（ADR-017）。
+    // 違いが見えるのは、利用者の __hash__・__eq__ を呼ぶ順（CPython 3.12 の compiler：集合は 30 個、辞書は 15 組を超えると 1 つずつ）
     case 'SetExpression': {
       const out = makeSet();
+      if (node.elements.length > 30 && !node.elements.some(e => e.type === 'SpreadElement')) {
+        for (const e of node.elements) setAdd(out, yield ev(e), node.loc);
+        return out;
+      }
       for (const v of yield spreadElements(node.elements, env, rt, d, callDepth)) setAdd(out, v, node.loc);
       return out;
     }
     case 'DictExpression': {
       const d2 = makeDict();
-      for (const { key, value } of node.entries) {
-        const k = yield ev(key);
-        dictSet(d2, k, yield ev(value), key.loc);
+      if (node.entries.length * 2 > 30) {
+        for (const { key, value } of node.entries) {
+          const k = yield ev(key);
+          dictSet(d2, k, yield ev(value), key.loc);
+        }
+        return d2;
       }
+      const pairs = [];
+      for (const { key, value } of node.entries) pairs.push([yield ev(key), yield ev(value), key.loc]);
+      for (const [k, v, loc] of pairs) dictSet(d2, k, v, loc);
       return d2;
     }
   }

@@ -274,35 +274,108 @@ function intCmp(a, b) {
 const funcIds = new WeakMap();
 let nextFuncId = 1;
 
+/** 実行の始めに、同じ物ごとの番号（キー・hash() に使う）を数え直す（同じプログラムは何度実行しても同じ hash()。台帳 XR-017 と同じ） */
+export function resetObjectKeys() { nextFuncId = 1; }
+
+const unhashable = (k, loc) => new PyError('TypeError', `${typeName(k)} は辞書のキーに使えません（unhashable type: '${typeName(k)}'）`, loc);
+
 /**
- * dict のキーの同一性を表す文字列（Python の hash と == に相当）。
- * 1 と 1.0 と True は同じキー。list・dict は使えない（unhashable）。
+ * インスタンスの __hash__（ADR-017）。クラス（の MRO）が __hash__ を書いていれば、それを呼んだ値（整数）を返す。
+ * __eq__ だけを書いたクラス（と、その派生）は unhashable（CPython は __hash__ を None にする）。__hash__ = None と書いたクラスも。
+ * どちらも書いていなければ null（object の既定：同じ物かで比べる）。
  */
-export function hashKey(k, loc) {
-  if (k === null || k === undefined) return 'N';
-  if (isNum(k)) {
-    const v = isFloat(k) ? k.v : isBool(k) ? (k ? 1 : 0) : k;
-    return `n:${String(v)}`;
+export function userHash(k, loc) {
+  for (const c of k.cls.mro) {
+    if (Object.prototype.hasOwnProperty.call(c.attrs, '__hash__')) {
+      if (c.attrs.__hash__ === null) throw unhashable(k, loc);
+      const h = callSpecial(k, '__hash__', []);
+      if (!(isInt(h) || isBool(h))) throw new PyError('TypeError', '__hash__() は整数を返さなければなりません', loc);
+      const b = BigInt(isBool(h) ? num(h) : h);
+      return normInt(b === -1n ? -2n : b);   // CPython は -1 を -2 にする
+    }
+    if (Object.prototype.hasOwnProperty.call(c.attrs, '__eq__')) throw unhashable(k, loc);
   }
-  if (isStr(k)) return `s:${k}`;
-  if (isTuple(k)) return `t:(${k.map(x => hashKey(x, loc)).join(',')})`;
-  if (k instanceof PyRange) return `r:${k.start},${k.stop},${k.step}`;
-  // 組み込みのクラスで値として比べるもの（date・timedelta など）は、値からキーを作る（ADR-013）
-  if (isInstance(k) && k.cls.valueKey) return `v:${k.cls.name}:${k.cls.valueKey(k)}`;
-  if (isFunc(k) || isInstance(k) || isClass(k)) {
-    if (!funcIds.has(k)) funcIds.set(k, nextFuncId++);
-    return `f:${funcIds.get(k)}`;
-  }
-  throw new PyError('TypeError', `${typeName(k)} は辞書のキーに使えません（unhashable type: '${typeName(k)}'）`, loc);
+  return null;
 }
 
-function dictIndex(d) {
-  if (!d._index) {
+/**
+ * dict・set のキーの同一性を表す文字列（Python の hash と == に相当）と、同じ文字列のキーを __eq__ で比べる必要があるか（eq）。
+ * 1 と 1.0 と True は同じキー。list・dict は使えない（unhashable）。
+ * 利用者の __hash__ を持つインスタンス（と、それを含むタプル）は、同じ hash の値のキーを __eq__ で比べる（ADR-017。CPython と同じ）
+ */
+function keyInfo(k, loc) {
+  let eq = false;
+  const h = (x) => {
+    if (x === null || x === undefined) return 'N';
+    if (isNum(x)) {
+      const v = isFloat(x) ? x.v : isBool(x) ? (x ? 1 : 0) : x;
+      return `n:${String(v)}`;
+    }
+    if (isStr(x)) return `s:${x}`;
+    if (isTuple(x)) return `t:(${x.map(h).join(',')})`;
+    if (x instanceof PyRange) return `r:${x.start},${x.stop},${x.step}`;
+    // 組み込みのクラスで値として比べるもの（date・timedelta など）は、値からキーを作る（ADR-013）
+    if (isInstance(x) && x.cls.valueKey) return `v:${x.cls.name}:${x.cls.valueKey(x)}`;
+    if (isInstance(x)) {
+      const uh = userHash(x, loc);
+      if (uh !== null) { eq = true; return `u:${String(uh)}`; }
+    }
+    if (isFunc(x) || isInstance(x) || isClass(x)) {
+      if (!funcIds.has(x)) funcIds.set(x, nextFuncId++);
+      return `f:${funcIds.get(x)}`;
+    }
+    throw unhashable(x, loc);
+  };
+  return { h: h(k), eq };
+}
+
+/** dict のキーの同一性を表す文字列（keyInfo の h） */
+export const hashKey = (k, loc) => keyInfo(k, loc).h;
+
+/**
+ * 索引（hash の文字列 → 位置。eq のキーは位置の配列）。各位置のキーの keyInfo を _hashes に覚えておき、削除の後に作り直すときに
+ * 利用者の __hash__ を呼び直さない（CPython も hash を覚えている。呼び直すと、トレースに余分な呼び出しが出る）
+ */
+function buildIndex(c, items) {
+  if (!c._index) {
+    if (!c._hashes || c._hashes.length !== items.length) hidden(c, '_hashes', items.map(k => keyInfo(k)));
     const idx = new Map();
-    d.keys.forEach((k, i) => idx.set(hashKey(k), i));
-    Object.defineProperty(d, '_index', { value: idx, enumerable: false, writable: true, configurable: true });
+    c._hashes.forEach(({ h, eq }, i) => {
+      if (!eq) idx.set(h, i);
+      else if (idx.has(h)) idx.get(h).push(i);
+      else idx.set(h, [i]);
+    });
+    hidden(c, '_index', idx);
   }
-  return d._index;
+  return c._index;
+}
+function hidden(obj, name, value) {
+  Object.defineProperty(obj, name, { value, enumerable: false, writable: true, configurable: true });
+}
+
+/** キー k の位置（なければ undefined）と、keyInfo。eq のキーは、先に入れたキーを左にして == で比べる（CPython と同じ） */
+function findKey(c, items, k, loc) {
+  const info = keyInfo(k, loc);
+  const e = buildIndex(c, items).get(info.h);
+  if (e === undefined || !info.eq) return { info, pos: e };
+  for (const p of e) if (items[p] === k || pyEq(items[p], k)) return { info, pos: p };
+  return { info, pos: undefined };
+}
+
+/** 新しいキーを末尾に入れたことを、索引と _hashes に書く */
+function addKey(c, items, info) {
+  const idx = buildIndex(c, items);
+  const pos = items.length - 1;
+  if (!info.eq) idx.set(info.h, pos);
+  else if (idx.has(info.h)) idx.get(info.h).push(pos);
+  else idx.set(info.h, [pos]);
+  c._hashes.push(info);
+}
+
+/** 位置 i のキーを消したことを、索引と _hashes に書く（索引は次に使うときに作り直す） */
+function removeKey(c, i) {
+  c._hashes?.splice(i, 1);
+  c._index = null;
 }
 
 export function makeDict(entries = []) {
@@ -314,12 +387,12 @@ export function makeDict(entries = []) {
 export const dictSize = (d) => d.keys.length;
 
 export function dictHas(d, k, loc) {
-  return dictIndex(d).has(hashKey(k, loc));
+  return findKey(d, d.keys, k, loc).pos !== undefined;
 }
 
 /** 値を返す。キーがなければ dflt（省略時は KeyError） */
 export function dictGet(d, k, loc, ...dflt) {
-  const i = dictIndex(d).get(hashKey(k, loc));
+  const i = findKey(d, d.keys, k, loc).pos;
   if (i !== undefined) return d.values[i];
   if (dflt.length) return dflt[0];
   throw new PyError('KeyError', `辞書にキー ${repr(k)} がありません`, loc);
@@ -327,38 +400,33 @@ export function dictGet(d, k, loc, ...dflt) {
 
 /** 既にあるキーは値だけを更新する（キーそのものは最初に入れたものを保つ。Python と同じ） */
 export function dictSet(d, k, v, loc) {
-  const h = hashKey(k, loc);
-  const idx = dictIndex(d);
-  const i = idx.get(h);
-  if (i !== undefined) { d.values[i] = v; return; }
-  idx.set(h, d.keys.length);
+  const { info, pos } = findKey(d, d.keys, k, loc);
+  if (pos !== undefined) { d.values[pos] = v; return; }
   d.keys.push(k);
   d.values.push(v);
+  addKey(d, d.keys, info);
 }
 
 /** キーを削除して値を返す。キーがなければ KeyError */
 export function dictDelete(d, k, loc) {
-  const i = dictIndex(d).get(hashKey(k, loc));
+  const i = findKey(d, d.keys, k, loc).pos;
   if (i === undefined) throw new PyError('KeyError', `辞書にキー ${repr(k)} がありません`, loc);
   const v = d.values[i];
   d.keys.splice(i, 1);
   d.values.splice(i, 1);
-  d._index = null;   // 次に使うときに作り直す
+  removeKey(d, i);
   return v;
+}
+
+/** 中身を空にする（dict.clear・set.clear） */
+export function clearKeys(c) {
+  c._index = null;
+  c._hashes = null;
 }
 
 export const dictEntries = (d) => d.keys.map((k, i) => [k, d.values[i]]);
 
 // ── set ───────────────────────────────────────────────────────────────────────
-
-function setIndex(st) {
-  if (!st._index) {
-    const idx = new Map();
-    st.forEach((x, i) => idx.set(hashKey(x), i));
-    Object.defineProperty(st, '_index', { value: idx, enumerable: false, writable: true, configurable: true });
-  }
-  return st._index;
-}
 
 export function makeSet(items = [], loc) {
   const st = [];
@@ -366,20 +434,19 @@ export function makeSet(items = [], loc) {
   for (const x of items) setAdd(st, x, loc);
   return st;
 }
-export const setHas = (st, x, loc) => setIndex(st).has(hashKey(x, loc));
+export const setHas = (st, x, loc) => findKey(st, st, x, loc).pos !== undefined;
 export function setAdd(st, x, loc) {
-  const h = hashKey(x, loc);
-  const idx = setIndex(st);
-  if (idx.has(h)) return;
-  idx.set(h, st.length);
+  const { info, pos } = findKey(st, st, x, loc);
+  if (pos !== undefined) return;
   st.push(x);
+  addKey(st, st, info);
 }
 /** 要素を取り除く。なければ false */
 export function setDiscard(st, x, loc) {
-  const i = setIndex(st).get(hashKey(x, loc));
+  const i = findKey(st, st, x, loc).pos;
   if (i === undefined) return false;
   st.splice(i, 1);
-  st._index = null;   // 次に使うときに作り直す
+  removeKey(st, i);
   return true;
 }
 

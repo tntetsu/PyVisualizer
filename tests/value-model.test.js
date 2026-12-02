@@ -109,3 +109,8 @@ test('random は、種を指定しなければ実行ごとに違う列になる�
   const run = () => output('import random\nrandom.seed()\nprint(random.random(), random.random())\n')[0];
   assert.notEqual(run(), run());
 });
+
+test('hash()：ふつうのインスタンスの hash は、同じプログラムを何度実行しても同じ数（実行ごとに数え直す。ADR-017・台帳 XR-017 と同じ）', () => {
+  const src = 'class A:\n    pass\n\n\nprint(hash(A()))\n';
+  assert.deepEqual(output(src), output(src));
+});

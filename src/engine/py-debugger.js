@@ -11,7 +11,7 @@
 import { TraceDebugger, ExecutionError, finalizePartialTrace } from 'js-interpreter/core';
 import { parse } from './parse.js';
 import { evaluate, createRecorder, PyScope, installInvoker } from './interpreter.js';
-import { PyError } from './values.js';
+import { PyError, resetObjectKeys } from './values.js';
 import { drive } from './trampoline.js';
 import { setRuntimeLang } from './messages-en.js';
 
@@ -47,6 +47,7 @@ export const PY_NODE_CATEGORIES = Object.freeze({
  */
 export function runPython(source, { maxSteps = 100_000, stdin = '', lang = 'ja', shareSnapshots = true, trackWrites = true } = {}) {
   setRuntimeLang(lang);
+  resetObjectKeys();
   const ast = parse(source);
   const recorder = createRecorder(maxSteps, { share: shareSnapshots, trackWrites });
   const env = new PyScope(null, 'global');

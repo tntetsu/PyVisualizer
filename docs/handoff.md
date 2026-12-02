@@ -2,18 +2,19 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-02。台帳 XR-019：書き込みを数えて深い再帰の記録を速くした（ADR-016、手順 A）。コミット済み・push 前）
+## 0. 最新（2026-12-02。ADR-016（書き込みの追跡）を push・公開した。ADR-017（利用者の __hash__・__eq__ を dict・set のキーに）と HAR-012 をコミットし、push・公開する（利用者の確認を取った））
 
 ### 今の状態
 
-- **ADR-016（台帳 XR-019。利用者「XR-019 に今の状況を追記してから手順 A で進めて」）**：GoVisualizer の `write-tracking.js` を `src/engine/` に写し、`PyScope` の変数の表を `TrackedMap` にした。中身の書き換えは `noteHeapWrite()` を**書き換えの後**に呼ぶ（組み込みの呼び出しの後はいつも・添字・スライス・`del`・list の `+=`・属性・defaultdict の読み出し）。詳しくは [adr/ADR-016-write-tracking.md](adr/ADR-016-write-tracking.md)
-  - `total(998)` 4.1 秒 → 0.1 秒、無限の再帰 1.6 秒 → 0.06 秒。関数の外で大きな物を作り続けるもの（連結リスト）は速くならない
-  - 追跡あり・なしのトレースが 73 本で同一性の形まで同じ（`node scripts/compare-tracking.mjs`）。書き換えの形を集めた `tests/cases/write_tracking_inner.py`、`tests/write-tracking.test.js`、ADR-016 の例のテスト（追跡なしで失敗を確認）。`noteHeapWrite()` を 1 つずつ消して見つけるかを確かめた（守りの 2 か所のほか全部）。わざと壊す確認（mutation）に 6 通り
-  - 途中で見つけた別の限界：インスタンスを dict のキーにすると、利用者の `__hash__`・`__eq__` を使わず同じ物かだけで比べる（CPython と違う。直していない。利用者に報告する）
-  - 写し 6 つの印を ADR-016 に上げた。マニュアルの「深い再帰は数秒かかる」を消した
-  - 確認：`npm test`（484 件）・`coverage:check`・`test:dom`（変わらない）は通った。わざと壊す確認（mutation）も 59 通りすべて通った。コミットした。push・公開は利用者の確認待ち
-- 台帳 XR-019：各言語の状況の表（Go 済み・C/C++ 作業中・Python・Java まだ）と、Python の側で直したことを書いた（agentic-coding-notes `0075f66`・`131d590`、push 前）
-- 前の分（ADR-015・CI の直し・Cpp-HAR-031・032 の写し）は `ce24889` で push・公開済み。その後の引継ぎのコミット `4bc50fa`（文書だけ）は push していない
+- **ADR-016（台帳 XR-019）は `0b4665c` で push・公開済み**（CI 46799932996 成功、手動の実行 46800373368 で公開。公開版の bundle に入っていることを確かめた）。`total(998)` 4.1 秒 → 0.1 秒。台帳 XR-019 に Python の側で直したことを書き、agentic-coding-notes を push した（`77d8f24` まで。CppVisualizer のセッションのコミット `77d8f24` も一緒に出た：利用者の確認を取った。HAR-011 の hook が、push を tail につないだのを止めた）
+- **ADR-017（利用者「インスタンスを辞書のキーにしたとき、自分で書いた __hash__・__eq__ が使われない問題をなおして」）**：[adr/ADR-017-user-hash-keys.md](adr/ADR-017-user-hash-keys.md)
+  - `values.js`：`userHash`（MRO で `__hash__`・`__eq__` を探す。`__eq__` だけなら unhashable）、索引は利用者の hash ごとに位置の配列を持ち `__eq__` で比べる、各キーの hash を `_hashes` に覚えて呼び直さない。`dict.clear`・`set.clear` は `clearKeys`
+  - 辞書の表示（15 組まで）・集合の表示（30 個まで）は全部を評価してから入れる（CPython 3.12 と同じ。`__hash__` を呼ぶ順を line-state が見つけた）
+  - `hash()` も利用者の `__hash__`。ふつうのインスタンスの hash の番号を実行ごとに数え直す（`resetObjectKeys`。XR-017 と同じ誤りを、書き込みの追跡の比較が見つけた）
+  - テスト：ADR-017 例1〜3（直す前に失敗を確認）、`tests/cases/hash_eq_keys.py`・`error_unhashable_eq.py`、`value-model.test.js` に 1 件。わざと壊す確認（mutation）に 3 通り。マニュアル（日英）の特殊メソッドに `__hash__`、写し 6 つの印を ADR-017 に
+  - 確認：`npm test`（492 件）・`coverage:check`・`test:dom`（変わらない）・`compare-tracking`（75 本同じ）は通った。わざと壊す確認（mutation）も 62 通りすべて通った
+- **HAR-012（Cpp-HAR-033 の写し）**：コミットしようとしたら、CppVisualizer に HAR-033 が増えていて文書のテストが止めた。[HAR-012](harness/HAR-012-ui-deep-recursion.md)：上限（1,000 段）の深さの止まらない再帰をブラウザで最後まで進め、全タブを開いてエラーがないかを見る `tests/ui-deep-recursion.test.js`（上限を 3,000 段にすると Python でも画面が止まる。台帳 XR-021）。印を Cpp-HAR-033 に上げた。`npm test`（493 件）は通った。`coverage:check`・わざと壊す確認（mutation、63 通り）も通った。ADR-017 と一緒にコミットした
+- 引継ぎの文書だけのコミット `4bc50fa` は `0b4665c` と一緒に push 済み
 
 ### 次のセッションの最初にやること
 

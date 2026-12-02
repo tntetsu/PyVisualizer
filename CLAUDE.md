@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- 反映済み: ADR-016 -->
+<!-- 反映済み: ADR-017 -->
 
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
@@ -63,6 +63,7 @@ PyVisualizer/
 │   ├── parse.test.js         # 構文エラーの検出と説明、AST の形
 │   ├── trace-builder.test.js # トレースを JSVisualizer の TraceBuilder に通す
 │   ├── trampoline.test.js    # 駆動役と、評価器の yield の付け忘れ（ソースを読む。ADR-015）
+│   ├── ui-deep-recursion.test.js # 呼び出しの深さの上限の再帰でも、画面が最後まで進み全タブでエラーが出ない（ブラウザ。HAR-012）
 │   ├── write-tracking.test.js # 書き込みの追跡のあり・なしでトレースが同じか（ADR-016。全部は scripts/compare-tracking.mjs）
 │   ├── debugger.test.js      # PyDebugger と共通コアの組み合わせ（LoopBinding・tuple のクローン・出力の断片）
 │   ├── line-state.test.js    # 変数の状態の変化の列を CPython と比べる（tools/trace_states.py が CPython 側）

@@ -8,7 +8,7 @@ import {
   PyError, PyRange, makeFloat, makeTuple, makeDict, dictSet, dictGet, dictHas, dictDelete, dictEntries,
   intOp, normInt, makeSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
-  truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator,
+  truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator, clearKeys, userHash, hashKey,
 } from './values.js';
 
 import {
@@ -338,6 +338,12 @@ function pyHash(v, loc) {
     return normInt(h === -1n ? -2n : h);
   }
   if (isFloat(v) && Number.isInteger(v.v)) return pyHash(normInt(BigInt(v.v)), loc);
+  // インスタンス：利用者の __hash__ の値。__eq__ だけを書いたクラスは TypeError（ADR-017）。既定は同じ物ごとの番号（CPython はアドレスから）
+  if (isInstance(v) && !v.cls.valueKey) {
+    const h = userHash(v, loc);
+    if (h !== null) return h;
+    return Number(String(hashKey(v, loc)).slice(2));
+  }
   const s = repr(v);
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0;
@@ -755,7 +761,7 @@ const DICT_METHODS = {
     return null;
   },
   copy: (d) => makeDict(dictEntries(d)),
-  clear: (d) => { d.keys.length = 0; d.values.length = 0; d._index = null; return null; },
+  clear: (d) => { d.keys.length = 0; d.values.length = 0; clearKeys(d); return null; },
 };
 
 const SET_METHODS = {
@@ -771,7 +777,7 @@ const SET_METHODS = {
     setDiscard(st, x, ctx.loc);
     return x;
   },
-  clear: (st) => { st.length = 0; st._index = null; return null; },
+  clear: (st) => { st.length = 0; clearKeys(st); return null; },
   copy: (st, _a, _k, ctx) => makeSet([...st], ctx.loc),
   update: (st, args, _k, ctx) => { for (const a of args) for (const x of iterate(a, ctx.loc)) setAdd(st, x, ctx.loc); return null; },
   union: (st, args, _k, ctx) => makeSet([...st, ...args.flatMap(a => [...iterate(a, ctx.loc)])], ctx.loc),

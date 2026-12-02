@@ -469,3 +469,22 @@ test('ADR-016 例：total(998) と無限の再帰が、すぐに終わる（前�
   // 手元の Node で 0.1 秒・0.06 秒（追跡なしでは 4.1 秒・1.6 秒）。CI やテストを並べて流すときの遅れを見込んで、ゆるく比べる
   assert.ok(ms1 < 2000 && ms2 < 1000, `total(998) ${ms1.toFixed(0)} ms・無限の再帰 ${ms2.toFixed(0)} ms`);
 });
+
+// ADR-017：利用者の __hash__・__eq__ を持つインスタンスを dict・set のキーにする（CPython と同じ）
+const POINT = 'class Point:\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\n\n'
+  + '    def __eq__(self, other):\n        return self.x == other.x and self.y == other.y\n\n'
+  + '    def __hash__(self):\n        return hash((self.x, self.y))\n\n\n';
+
+test('ADR-017 例1：__hash__ と __eq__ を書いたクラスのインスタンスは、別に作った等しいインスタンスでも同じキー', () => {
+  assert.deepEqual(output(POINT + 'd = {Point(1, 2): "a"}\nprint(d[Point(1, 2)], Point(1, 2) in {Point(1, 2)}, len({Point(0, 0), Point(0, 0)}))\n'),
+    ['a True 1']);
+});
+
+test('ADR-017 例2：__eq__ だけを書いたクラスは、辞書のキーにできない（unhashable）', () => {
+  const src = 'class Card:\n    def __eq__(self, other):\n        return True\n\n\nd = {Card(): 1}\n';
+  assert.throws(() => new PyDebugger(src), /TypeError: Card は辞書のキーに使えません（unhashable type: 'Card'）/);
+});
+
+test('ADR-017 例3：hash() は、書いた __hash__ の値を返す', () => {
+  assert.deepEqual(output(POINT + 'print(hash(Point(1, 2)) == hash((1, 2)))\n'), ['True']);
+});

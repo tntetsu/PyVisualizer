@@ -28,7 +28,7 @@ const MUTATIONS = [
   { name: '整数：ビット演算を JS の 32 ビットで計算する（1 << 40 が 256 になった。Phase 2 で直した）', file: 'src/engine/values.js',
     from: "      default: r = NaN;   // ビット演算は BigInt で", to: "      default: r = op === '<<' ? a << b : NaN;   // ビット演算は BigInt で", test: 'tests/adr-examples.test.js' },
   { name: '辞書：1 と 1.0 と True を同じキーにしない（ADR-002 例 3）', file: 'src/engine/values.js',
-    from: 'const v = isFloat(k) ? k.v : isBool(k) ? (k ? 1 : 0) : k;', to: 'const v = isFloat(k) ? k.v : k;', test: 'tests/adr-examples.test.js' },
+    from: 'const v = isFloat(x) ? x.v : isBool(x) ? (x ? 1 : 0) : x;', to: 'const v = isFloat(x) ? x.v : x;', test: 'tests/adr-examples.test.js' },
   { name: '連続代入：2 つ目からの代入先に入れない（Phase 2 の報告書 2.3 節）', file: 'src/engine/interpreter.js',
     from: '        for (const t of node.extraTargets ?? []) yield assignTarget(t, value, env, rt, d, callDepth);\n', to: '', test: 'tests/oracle.test.js' },
 
@@ -75,6 +75,18 @@ const MUTATIONS = [
     to: '  noteHeapWrite();\n  const key = yield ev(t.property);\n  if (isDict(obj)) { dictDelete(obj, key, t.loc); return; }\n  if (isList(obj)) { obj.splice(normIndex(obj, key, t.loc, true), 1); return; }', test: 'tests/write-tracking.test.js' },
   { name: '書き込みの追跡：スコープの変数への書き込みを数えない（nonlocal で外側のフレームが古いまま）', file: 'src/engine/write-tracking.js',
     from: '  set(k, v) { if (this.owner) markDirty(this.owner); return super.set(k, v); }', to: '  set(k, v) { return super.set(k, v); }', test: 'tests/write-tracking.test.js' },
+
+  // 利用者の __hash__・__eq__（ADR-017）
+  { name: '辞書のキー：利用者の __hash__ を使わず、同じ物かだけで比べる（前の誤り）', file: 'src/engine/values.js',
+    from: '      if (uh !== null) { eq = true; return `u:${String(uh)}`; }', to: '', test: 'tests/adr-examples.test.js' },
+  { name: '辞書のキー：hash が同じキーを __eq__ で比べない', file: 'src/engine/values.js',
+    from: '  for (const p of e) if (items[p] === k || pyEq(items[p], k)) return { info, pos: p };', to: '  for (const p of e) if (items[p] === k) return { info, pos: p };', test: 'tests/oracle.test.js' },
+  { name: '辞書の表示：16 組以上でも、全部を評価してから入れる（__hash__ を呼ぶ順が CPython と変わる）', file: 'src/engine/interpreter.js',
+    from: '      if (node.entries.length * 2 > 30) {', to: '      if (false) {', test: 'tests/line-state.test.js' },
+
+  // 呼び出しの深さの上限で、画面が動く（HAR-012、Cpp-HAR-033。台帳 XR-021）
+  { name: '評価器：呼び出しの深さの上限を 3000 段にする（画面の呼び出しツリーが JS のスタックを使い切る）', file: 'src/engine/interpreter.js',
+    from: 'export const MAX_RECURSION = 1000;', to: 'export const MAX_RECURSION = 3000;', test: 'tests/ui-deep-recursion.test.js' },
 
   // 共有のリポジトリの push（HAR-011、Cpp-HAR-032）
   { name: 'hook：共有のリポジトリの push を、ほかのコマンドとつないでも止めない', file: '.claude/hooks/command-guard.py',

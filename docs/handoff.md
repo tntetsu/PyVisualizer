@@ -2,7 +2,7 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-02。ADR-016（書き込みの追跡）を push・公開した。ADR-017（利用者の __hash__・__eq__ を dict・set のキーに）と HAR-012 をコミットし、push・公開する（利用者の確認を取った））
+## 0. 最新（2026-12-02。ADR-016（書き込みの追跡）・ADR-017（__hash__・__eq__ のキー）・HAR-012 を push・公開した）
 
 ### 今の状態
 
@@ -15,6 +15,8 @@
   - 確認：`npm test`（492 件）・`coverage:check`・`test:dom`（変わらない）・`compare-tracking`（75 本同じ）は通った。わざと壊す確認（mutation）も 62 通りすべて通った
 - **HAR-012（Cpp-HAR-033 の写し）**：コミットしようとしたら、CppVisualizer に HAR-033 が増えていて文書のテストが止めた。[HAR-012](harness/HAR-012-ui-deep-recursion.md)：上限（1,000 段）の深さの止まらない再帰をブラウザで最後まで進め、全タブを開いてエラーがないかを見る `tests/ui-deep-recursion.test.js`（上限を 3,000 段にすると Python でも画面が止まる。台帳 XR-021）。印を Cpp-HAR-033 に上げた。`npm test`（493 件）は通った。`coverage:check`・わざと壊す確認（mutation、63 通り）も通った。ADR-017 と一緒にコミットした
 - 引継ぎの文書だけのコミット `4bc50fa` は `0b4665c` と一緒に push 済み
+- **push・公開**：`bae59e8`（ADR-017・HAR-012）まで push（CI 46807763515 成功）、手動の実行 46807958483 で公開（build・deploy 成功。公開版の bundle に入っていることを確かめた）。この引継ぎの更新（文書だけ）は push していない（HAR-008）
+- agentic-coding-notes：出ていくコミットが 3 つあるが、どれもほかのセッションのもの（XR-019 の Java の側 `96a229d`・XR-020 `f483546`・XR-021 `17b897a`）。HAR-011 に従い、こちらからは push していない（利用者には伝えた）
 
 ### 次のセッションの最初にやること
 

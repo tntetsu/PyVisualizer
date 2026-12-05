@@ -131,6 +131,9 @@ export const createPythonProfile = (samples, { groups, defaultSample } = {}) => 
   localizeError: localizePythonError,
   editorExtension: () => python(),
   supportsInput: true,   // 入力欄を出し、実行時に { stdin } を渡す（input()。ADR-007）
+  // ジェネレーター（種類 generator の流れ）は、メモリのビューの箱の見出しを「ジェネレーター」にし、途中まで使って
+  // 終わっても「リーク」と書かない（JSVisualizer の台帳 XR-031。ADR-018）
+  generatorFlows: { word: { ja: 'ジェネレーター', en: 'generator' }, leak: false },
   samples,
   sampleGroups: groups ?? [{ label: '─ Samples ─', keys: Object.keys(samples) }],
   defaultSample: defaultSample ?? Object.keys(samples)[0],

@@ -13,11 +13,12 @@
   - CI の参照を `multilang-core-2026.12.04`・`multilang-2026.12.05` に上げた（CLAUDE.md も）。`capture-dom --base-visualizer multilang-2026.11.30.2 --base-core multilang-core-2026.12.01` で 27 本・1,917 件の表示が同じ
 - **HAR-013（Cpp-HAR-034、台帳 XR-022）・HAR-014（Cpp-HAR-035、台帳 XR-023）を写した**（文書のテストが止めた）：`command-guard.py` が `while`・`until` の条件の `pgrep -f` と kill に渡す形を止める（Monitor にも）、`mutation-check.mjs` を作業ツリー 4 つで並べる（`PYV_MUTATION_JOBS`）、`protect-production.py` が引用符の中を伏せて区切る。テストに Cpp と同じ例、わざと壊す確認に 5 通り。印を Cpp-HAR-035 に。CLAUDE.md に「3 つの確認を同時に」を 1 行
 - 確認：`npm test`（491 件）・`coverage:check`・`test:dom`（変わらない）・わざと壊す確認（mutation、64 通りすべて。4 つ並べた）は通った。3 つ同時で約 5 分
-- コミット・push・公開・台帳の更新の状態は下の「次にやること」の 1 を見る
+- **コミット**：`a8bb4fd`（XR-030・HAR-013・014）。**push していない**（前のセッションの引継ぎのコミット 2 つ `0f0d9ea`・`513492f` と合わせて 3 つ）。公開もしていない（利用者の確認待ち。画面の表示は変わらないので公開は急がない）
+- **台帳**：XR-030・XR-022・XR-023 を済みにした（agentic-coding-notes `4deb88e`。**push していない**。利用者の確認待ち）
 
 ### 次のセッションの最初にやること
 
-1. `git status -sb` と `git -C ../agentic-coding-notes status -sb` で、push していないものを確かめる（このセッションの終わりの状態は応答に書いた）
+1. `git status -sb` と `git -C ../agentic-coding-notes status -sb` で、push していないものを確かめる（上の「コミット」「台帳」）
 2. 決まった次の作業はない。利用者に聞く。候補：台帳 XR-028（Python のジェネレーター。GoVisualizer の ADR-008 の流れとして）、内包表記の `for x, *rest in …`（HAR-003）、累乗の glibc との食い違いの残り（ADR-014。止める判断）。Phase 6 とマージ（XR-001）は学期後
 3. 公開（`gh workflow run`）は、そのたびに利用者の確認を取ってから。ADR-017 まで公開済み
 4. CppVisualizer に HAR が増えたら、読んで要るものを写し、[harness/README.md](harness/README.md) の印を上げる

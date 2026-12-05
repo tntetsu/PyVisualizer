@@ -37,7 +37,7 @@ GoVisualizer は、評価器をジェネレーター＋トランポリンにし�
 GoVisualizer の ADR-005 と同じ形にする。
 
 1. **評価器の関数をジェネレーター関数にする**。`evaluate`・`_eval`・`callFunctionG`・`instantiate`・`makeFunction`・`runWith`・`matchPattern`・`matchAttr`・`assignTarget`・`deleteTarget`・`comprehend`・`spreadElements` など。子の評価は `yield evaluate(…)` で駆動役に渡す。`evaluate` から `_eval` へは `yield*`（1 段だけの委譲なので、JS のスタックは深くならない）。`forEach`・`map`・`every` の中で評価していた所は、`yield` が書けるように普通のループにした（評価の順は変えない）
-2. **駆動役は [src/engine/trampoline.js](../../src/engine/trampoline.js) の `drive()`**（GoVisualizer の `drive()` の写し。ジェネレーターのスタックを JS の配列で持つ）。子が投げた例外は親のジェネレーターへ投げ直すので、`try`・`except`・`finally`・`with` はそのまま働く
+2. **駆動役は `src/engine/` の `trampoline.js` の `drive()`**（2026-12-05 に共通コアの `drive()` へ置き換えた。下の追記。GoVisualizer の `drive()` の写し。ジェネレーターのスタックを JS の配列で持つ）。子が投げた例外は親のジェネレーターへ投げ直すので、`try`・`except`・`finally`・`with` はそのまま働く
 3. **記録は共通コアの `Recorder` の `enter()`・`exit()`** で子の評価をはさむ（`LoopBinding`・`WithBinding`・`CaseTest` は `recorded()`）。中身が同期のもの（`CaseBinding`・`ExceptBinding`）は今までどおり `record()`。トレースの形（TraceEvent）は変えない
 4. **組み込みの側から利用者の関数を呼び戻す所**（`sorted`・`map` に渡した関数、`__eq__`・`__str__`・`__iter__` などの特殊メソッド）は、同期の `callFunction()` が入れ子の駆動役を回す（GoVisualizer の ADR-005 の決定 4）。そこを通って呼び出しを重ねる再帰だけは、今も JS のスタックを使う（Node で約 550 段。例 2）
 5. **呼び出しの深さの上限は CPython と同じ数え方にする**：モジュールのフレームも 1 段と数え、1000 段を超えたら `RecursionError`（`total(998)` は動き、`total(999)` は止まる）。JS のスタックがあふれたとき（決定 4 の所だけ）の説明は、止まらない再帰と決めつけず、このツールの限界だと書く
@@ -58,3 +58,10 @@ GoVisualizer の ADR-005 と同じ形にする。
 - 組み込み関数・特殊メソッドを通した再帰は約 550 段で止まる（決定 4。マニュアル・README に書いた）
 - 写しの文書：マニュアル（日英）の「Python 本体との違い」と README（日英）の深さの上限を直した（以前は「およそ 290 段」）
 - 他の言語（Java・C/C++）の評価器は、それぞれのリポジトリで写す（台帳 XR-018。PyVisualizer の側はこの ADR で済み）
+
+## 追記（2026-12-05）：駆動役を共通コアのものにした（台帳 XR-030）
+
+- `src/engine/` の `trampoline.js` を消し、共通コア（`js-interpreter/core`。JSInterpreter の ADR-019、タグ `multilang-core-2026.12.04`）の `drive()` を使う。合図は使わないので `onSignal` は渡さない。入れ子の駆動役（決定 4）もそのまま `drive()`
+- 駆動役そのもののテスト（深い入れ子・例外の投げ直し・yield の付け忘れと付け過ぎ）と、わざと壊す確認（mutation）の 2 通りは共通コアのテストへ移った。評価器の側の約束（`function*` の関数を呼ぶ所の `yield`）は `tests/trampoline.test.js` に残る
+- 移す前と後で、全サンプルと `tests/cases/` の 75 本 × 日英の 150 件のトレース（同一性の形まで）・出力・エラーが同じ（`scripts/compare-traces.mjs`）
+- **呼び出しの深さの上限は 1000 段のまま**（田中さんの判断 2026-12-05）。台帳 XR-030 は各言語の上限を 3,000 段にそろえる予定だったが、Python は CPython の上限（1000 段）と同じことを例 1 で約束している。また、画面の最大ステップ数（50,000）のため、止まらない再帰のよくある 8 つの形のうち `RecursionError` で止まるのは、1000 段で 7 つ、2000 段で 6 つ、3000 段で 1 つだった（ほかは「最大ステップ数を超えた」と表示される）

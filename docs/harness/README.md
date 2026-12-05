@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-033 -->
+<!-- 反映済み: Cpp-HAR-035 -->
 # ハーネス（エージェントが動く環境）の記録
 
 PyVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。計画は [harness-plan.md](../harness-plan.md)。
@@ -13,7 +13,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 |---|---|---|
 | JSInterpreter・JSVisualizer・BhvVisualizer（運用中）の main を書き換えない | PreToolUse の hook [`.claude/hooks/protect-production.py`](../../.claude/hooks/protect-production.py)：そのファイルの Edit・Write と、書き換えるコマンドを止める（Cpp-HAR-007）。タグの一覧・heredoc の中身は止めない（HAR-005） | `tests/harness.test.js` |
 | push・タグの push・公開（ワークフローの手動の実行）につながる操作は、確認を取る | `.claude/settings.json` の `permissions.ask`（`git push`・`gh workflow run` など）と、hook [`.claude/hooks/command-guard.py`](../../.claude/hooks/command-guard.py)（`git -C x push` の形も拾う） | `tests/harness.test.js` |
-| `pkill -f`・`killall` を使わない（自分のシェルに当たる） | hook `command-guard.py` が止める（Cpp-HAR-005） | `tests/harness.test.js` |
+| `pkill -f`・`killall` を使わない（自分のシェルに当たる） | hook `command-guard.py` が止める（Cpp-HAR-005）。`while`・`until` の条件の `pgrep -f` と、`pgrep -f` の結果をそのまま `kill` に渡す形も止める（HAR-013、Cpp-HAR-034。Monitor にも） | `tests/harness.test.js` |
 | 共有の作業ツリー（agentic-coding-notes・作業ブランチの worktree）で、自分が変えたファイルだけをコミットする | hook `command-guard.py` が、このリポジトリの外での `git add -A`・`.`・ディレクトリ・`git commit -a` を止める（HAR-007、Cpp-HAR-029。台帳 XR-013） | `tests/harness.test.js` |
 | 共有のリポジトリの push は、出ていくコミットが自分のものだけかを確かめてから | hook `command-guard.py` が、このリポジトリの外での `git push` をほかのコマンドとつなぐと止め、push だけなら出ていくコミットの一覧を見せて確かめる（HAR-011、Cpp-HAR-032） | `tests/harness.test.js` |
 | リポジトリと一時ディレクトリの外を `rm -r` で消さない | hook `command-guard.py` が人に確かめる | `tests/harness.test.js` |
@@ -66,6 +66,8 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [010](HAR-010-stale-mutation-targets.md) | 評価器の書き換え（ADR-015）で、わざと壊す確認の壊す場所の文字列が古くなったのが、全体を流すまで分からなかった（Cpp-HAR-031） | `mutation-check.mjs` が表を export し、`tests/harness.test.js` が壊す場所がちょうど 1 か所あるかを確かめる | 済み |
 | [011](HAR-011-shared-repo-push-others-commits.md) | agentic-coding-notes の push で、ほかのセッションのまだ push していないコミットも出した（Cpp-HAR-032） | hook `command-guard.py` が、共有のリポジトリの push をほかのコマンドとつなぐと止め、push だけなら出ていくコミットを見せる | 済み |
 | [012](HAR-012-ui-deep-recursion.md) | 呼び出しの深さの上限で画面が動くかを確かめるテストがなかった（Cpp-HAR-033。CppVisualizer で上限を 3,000 段にして画面が止まった。台帳 XR-021） | `tests/ui-deep-recursion.test.js`（上限の深さの止まらない再帰をブラウザで最後まで進め、全タブを開く）。わざと壊す確認に 1 通り | 済み |
+| [013](HAR-013-pgrep-wait-and-parallel-mutation.md) | 確認の終わりを `while pgrep -f …` で待つと自分に当たって抜けない。わざと壊す確認が順に流れて長い（Cpp-HAR-034。台帳 XR-022） | hook `command-guard.py` が待ちの `pgrep -f`・kill に渡す形を止める（Monitor にも）。`mutation-check.mjs` を作業ツリー 4 つで並べる。わざと壊す確認に 3 通り | 済み |
+| [014](HAR-014-quoted-redirect-misread.md) | 運用中のリポジトリを守る hook が、引用符の中の `>`・`;`・`|` をリダイレクト・区切りと読む（Cpp-HAR-035。台帳 XR-023） | `protect-production.py` が引用符の中を伏せてから区切りとリダイレクトを探す。わざと壊す確認に 2 通り | 済み |
 
 ## エージェントが使う道具
 

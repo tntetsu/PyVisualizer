@@ -5,7 +5,7 @@
  * Python の意味論（スコープ・演算・真偽・反復）だけをここで実装する。
  *
  * 評価器の形はジェネレーター＋トランポリン（ADR-015。GoVisualizer の ADR-005 の写し）：子を評価する関数は function* で、
- * 子の評価は `yield evaluate(…)` で駆動役（trampoline.js の drive）に渡す。Python の再帰が深くなっても JS のスタックは
+ * 子の評価は `yield evaluate(…)` で駆動役（共通コアの drive）に渡す。Python の再帰が深くなっても JS のスタックは
  * 深くならない。記録は共通コアの Recorder の enter()・exit() で、子の評価をはさむ。
  * 組み込みの側から利用者の関数を呼ぶ所（ctx.call・特殊メソッド）は、同期の callFunction（入れ子の駆動役）を使う。
  */
@@ -25,8 +25,8 @@ import {
 } from './objects.js';
 import { importModule } from './modules.js';
 import { missingItem, isCounter, counterBinop } from './lib/collections.js';
-import { drive } from './trampoline.js';
-import { TrackingRecorder, TrackedMap, noteHeapWrite } from './write-tracking.js';
+// 駆動役（ADR-015）と書き込みの追跡（ADR-016）は共通コアのもの（JSInterpreter の ADR-019。台帳 XR-030）
+import { drive, TrackingRecorder, TrackedMap, noteHeapWrite } from 'js-interpreter/core';
 
 export const MAX_RECURSION = 1000;
 
@@ -36,7 +36,7 @@ export const cloneValue = createCloner(pyCloneHook);
 /**
  * Python 用の Recorder：値のクローンに cloneValue を使う。print は recorder.write() で出力の断片として記録する。
  * share：変わっていない写しを前のイベントと共有する（JSInterpreter の ADR-018）。trackWrites：書き込みを数えて、外側のフレームを
- * 写さずに済ませる（ADR-016、write-tracking.js）。どちらも既定。false は、あり・なしのトレースを比べるテストに使う
+ * 写さずに済ませる（ADR-016、共通コアの write-tracking.js）。どちらも既定。false は、あり・なしのトレースを比べるテストに使う
  */
 export function createRecorder(maxSteps = 0, { share = true, trackWrites = true } = {}) {
   return new TrackingRecorder(maxSteps, { clone: cloneValue, share, trackWrites });
@@ -46,7 +46,7 @@ export function createRecorder(maxSteps = 0, { share = true, trackWrites = true 
 export class PyScope extends Scope {
   constructor(parent = null, kind = 'function', pyScope = null) {
     super(parent, kind);
-    this.bindings = new TrackedMap(this);   // 書き込みを数える（write-tracking.js。ADR-016）
+    this.bindings = new TrackedMap(this);   // 書き込みを数える（共通コアの TrackedMap。ADR-016）
     this.pyScope = pyScope;
   }
 }

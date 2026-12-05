@@ -8,11 +8,10 @@
  * JSVisualizer の debugger-adapter.js は `import { JSDebugger, ExecutionError } from '../../web/interpreter.bundle.js'`
  * しているので、その名前でも export する（scripts/build-spike.mjs が差し込む）。
  */
-import { TraceDebugger, ExecutionError, finalizePartialTrace } from 'js-interpreter/core';
+import { TraceDebugger, ExecutionError, finalizePartialTrace, drive } from 'js-interpreter/core';
 import { parse } from './parse.js';
 import { evaluate, createRecorder, PyScope, installInvoker } from './interpreter.js';
 import { PyError, resetObjectKeys } from './values.js';
-import { drive } from './trampoline.js';
 import { setRuntimeLang } from './messages-en.js';
 
 /**

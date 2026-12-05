@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { Scope } from 'js-interpreter/core';
 import { runPython } from '../src/engine/py-debugger.js';
 import { PyScope } from '../src/engine/interpreter.js';
-import { TrackingRecorder } from '../src/engine/write-tracking.js';
+import { TrackingRecorder } from 'js-interpreter/core';
 import { serializeEvent } from './tools/trace-serialize.js';
 
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');

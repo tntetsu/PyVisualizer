@@ -44,9 +44,7 @@ PyVisualizer/
 ├── src/lang/python.js        # Python の言語プロファイル（エンジン・エディタ・色分け・実行トレースの行・valueModel。ADR-004）
 ├── src/engine/               # Python エンジン（Phase 0 のスパイクで作成、Phase 2 の土台）
 │   ├── parse.js              # Lezer の木 → AST、インデントの検査、構文エラーの日本語説明
-│   ├── interpreter.js        # 評価器（LEGB スコープ・Python の演算）。ジェネレーター関数で、js-interpreter/core の Recorder・Scope 等を使う（ADR-015）
-│   ├── trampoline.js         # 評価器の駆動役 drive()（ジェネレーターのスタックを配列で持ち、再帰で JS のスタックを使わない。GoVisualizer の写し。ADR-015）
-│   ├── write-tracking.js     # 書き込みを数え、外側のフレームの写しを作らずに済ませる Recorder（GoVisualizer の写し。ADR-016）。中身を書き換えたら noteHeapWrite()
+│   ├── interpreter.js        # 評価器（LEGB スコープ・Python の演算）。ジェネレーター関数で、js-interpreter/core の Recorder・Scope、駆動役 drive()（ADR-015）・書き込みの追跡 TrackingRecorder（ADR-016）を使う。中身を書き換えたら noteHeapWrite()（台帳 XR-030）
 │   ├── builtins.js           # 組み込み関数・list/str/dict のメソッド・f 文字列の書式指定
 │   ├── values.js             # 値の表現（int の number/BigInt・PyFloat・tuple・set・PyDict・PyRange。ADR-002・005）、repr/str、比較、反復
 │   ├── objects.js            # クラス（PyClass・C3 の MRO）・インスタンス・例外のクラスの階層・特殊メソッドの呼び出し（ADR-006）
@@ -85,6 +83,7 @@ PyVisualizer/
 │   ├── compare-js-core.mjs   # JSInterpreter の master と作業ブランチで JS のトレースを 1 件ずつ比べる
 │   ├── capture-js-dom.mjs    # JSVisualizer（JS 版）の全サンプル・全タブの画面の状態を記録し、2 つのビルドを比べる（Phase 3）
 │   ├── capture-dom.mjs       # 画面の回帰テスト（npm run test:dom）。HEAD と作業中のソースで、全サンプル × 5 位置 × 全タブの表示を比べる
+│   ├── compare-traces.mjs    # 全サンプル・テストケースのトレースを控えて、前と後で比べる（土台を替えるとき。CppVisualizer の写し）
 │   ├── coverage-check.mjs・mutation-check.mjs・harness-stamp.mjs  # カバレッジの抜け・わざと壊す確認（mutation）・確認の印
 │   ├── doctor.mjs・shot.mjs・run.mjs  # 環境の点検・1 つの場面の撮影・エンジンだけで実行
 │   └── lib/                  # 画面の取り込み（dom-capture.mjs・page-snapshot.mjs）・配信（serve-free.mjs）・撮影（py-page.mjs）・作業ツリー（worktree-overlay.mjs）
@@ -127,10 +126,11 @@ node scripts/build.mjs --serve         # http://127.0.0.1:8123/ で確認（ふ�
 node scripts/capture-manual-screenshots.mjs   # 画面を変えたらマニュアルのスクリーンショットを撮り直す
 node scripts/capture-spike.mjs <出力先> [サンプルid...]   # スクリーンショットの収集
 node scripts/compare-js-core.mjs       # JSInterpreter の master と作業ブランチで JS のトレースが一致するか
+node scripts/compare-traces.mjs --save｜--check <記録.json>   # 全サンプル・テストケースのトレース（同一性の形まで）・出力・エラーを控えて、前と後で比べる（土台を替えるとき。台帳 XR-030）
 node scripts/compare-tracking.mjs      # 書き込みの追跡（ADR-016）のあり・なしで、全サンプル・テストケースのトレースが同じか（約 30 秒。評価器に書き換えの所を足したら）
 ```
 
-> **依存先**：`js-interpreter` は JSInterpreter の作業ブランチ `feature/interp-core` を指す（`file:../JSInterpreter-core`。`git -C ../JSInterpreter worktree add ../JSInterpreter-core feature/interp-core` で作る）。共通コア（`js-interpreter/core`）は main（master）にはまだない（学期後にマージ）。`js-visualizer` は JSVisualizer の作業ブランチ `feature/multilang` を指す（`file:../JSVisualizer-multilang`。`git -C ../JSVisualizer worktree add ../JSVisualizer-multilang feature/multilang` で作る。言語プロファイルは main にはまだない）。CI（`.github/workflows/deploy.yml`）は、兄弟リポジトリをブランチの最新ではなくタグ（ワークフローの `env`）で固定して取得する。いまの最新は JSInterpreter の `multilang-core-2026.12.01`・`multilang-master-2026.11.25.2`、JSVisualizer の `multilang-2026.11.30.2`（2026-12-01 に上げた。画面は `node scripts/capture-dom.mjs --base-visualizer multilang-2026.11.25` で Python の表示が変わらないこと、共通コア（変わっていない写しの共有。台帳 XR-016）は `--base-core multilang-core-2026.11.25.2` で、誤った「変わった」の強調が消えるだけ（24_class_inheritance の 6 件）であることを確かめた。CI のタグと同じことを `tests/harness.test.js` が確かめる）。土台を変えたら兄弟リポジトリに新しいタグを付け、`env` を書き換える（[docs/multilang-plan.md](docs/multilang-plan.md) 3.1 節）。
+> **依存先**：`js-interpreter` は JSInterpreter の作業ブランチ `feature/interp-core` を指す（`file:../JSInterpreter-core`。`git -C ../JSInterpreter worktree add ../JSInterpreter-core feature/interp-core` で作る）。共通コア（`js-interpreter/core`）は main（master）にはまだない（学期後にマージ）。`js-visualizer` は JSVisualizer の作業ブランチ `feature/multilang` を指す（`file:../JSVisualizer-multilang`。`git -C ../JSVisualizer worktree add ../JSVisualizer-multilang feature/multilang` で作る。言語プロファイルは main にはまだない）。CI（`.github/workflows/deploy.yml`）は、兄弟リポジトリをブランチの最新ではなくタグ（ワークフローの `env`）で固定して取得する。いまの最新は JSInterpreter の `multilang-core-2026.12.04`・`multilang-master-2026.11.25.2`、JSVisualizer の `multilang-2026.12.05`（2026-12-05 に上げた。共通コアの駆動役・書き込みの追跡へ移した（台帳 XR-030）。`node scripts/capture-dom.mjs --base-visualizer multilang-2026.11.30.2 --base-core multilang-core-2026.12.01` で Python の表示が変わらないことを確かめた。CI のタグと同じことを `tests/harness.test.js` が確かめる）。土台を変えたら兄弟リポジトリに新しいタグを付け、`env` を書き換える（[docs/multilang-plan.md](docs/multilang-plan.md) 3.1 節）。
 
 > テストは Jest ではなく Node 標準の `node:test` を使う（ES modules のまま追加の設定なしで動くため）。
 
@@ -170,3 +170,4 @@ Python の意味論の正しさは、同じプログラムを CPython（`python3
 - 画面に出るもの（エンジン・言語プロファイル・画面の入口・サンプル）を変えたら `npm run test:dom` を流し、出た違いが意図どおりかを読む。表示が変わったときは、コミットのメッセージに「test:dom」と意図を書く
 - テスト・hook を変えたら `npm run mutation:check`（わざと壊す確認（mutation）。壊し方の表は `scripts/mutation-check.mjs`。テストを弱めていないかの確認）
 - 文書（CLAUDE.md・`docs/`・README・`manual/`）を変えたら、hook がその場で `tests/docs.test.js`・`tests/manual.test.js` を流す
+- 3 つの確認が要るときは、1 つのコマンドで `&` と `wait` で同時に流し、`run_in_background` で終わりの知らせを待つ（わざと壊す確認は作業ツリー 4 つで並べる。2026-12-05 に 3 つ同時で約 5 分）。終わりを `while pgrep -f …` で待たない（自分に当たって抜けない。hook が止める。HAR-013）

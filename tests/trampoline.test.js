@@ -1,5 +1,5 @@
 /**
- * trampoline.test.js — 評価器の駆動役（トランポリン）と、評価器の書き換えの漏れ（ADR-015。CppVisualizer の同じ名前のテストの写し）
+ * trampoline.test.js — 評価器の書き換えの漏れ（ADR-015。CppVisualizer の同じ名前のテストの写し。駆動役は共通コアのもの）
  *
  * 評価器（interpreter.js）の関数はジェネレーターで、子の評価は `yield 子(…)` で駆動役に渡す。
  * yield を付け忘れると、その呼び出しは黙って何もしない（del が消さないなど）ので、ソースを読んで確かめる。
@@ -7,34 +7,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { drive } from '../src/engine/trampoline.js';
 import { MAX_RECURSION } from '../src/engine/interpreter.js';
 
-test('ADR-015：駆動役は、深い入れ子（10 万段）でも JS のスタックを使い切らない', () => {
-  function* down(n) { return n === 0 ? 0 : 1 + (yield down(n - 1)); }
-  assert.equal(drive(down(100000)), 100000);
-});
-
-test('ADR-015：子が投げた例外は、親の try・catch・finally に届く', () => {
-  const log = [];
-  function* child() { throw new Error('x'); }
-  function* parent() {
-    try { yield child(); } catch (e) { log.push(`catch ${e.message}`); } finally { log.push('finally'); }
-    return 'done';
-  }
-  assert.equal(drive(parent()), 'done');
-  assert.deepEqual(log, ['catch x', 'finally']);
-  function* uncaught() { yield child(); }
-  assert.throws(() => drive(uncaught()), /x/);
-});
-
-test('ADR-015：yield の付け忘れ（ジェネレーターを値として返す）・付け過ぎ（値を yield する）は止める', () => {
-  function* child() { return 1; }
-  function* forgot() { return child(); }
-  assert.throws(() => drive(forgot()), /yield の付け忘れ/);
-  function* extra() { yield 1; }
-  assert.throws(() => drive(extra()), /ジェネレーターでない物を yield した/);
-});
+// 駆動役そのもの（深い入れ子・例外の投げ直し・yield の付け忘れと付け過ぎ）のテストは共通コアにある（JSInterpreter の
+// src/core/core.test.js。ADR-019、台帳 XR-030）。ここでは Python の評価器の側の約束を確かめる
 
 test('ADR-015：評価器の function* の関数を呼ぶ所には、どこも yield が付いている（付け忘れると、その呼び出しは黙って何もしない）', () => {
   const src = readFileSync(new URL('../src/engine/interpreter.js', import.meta.url), 'utf8')

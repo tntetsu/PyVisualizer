@@ -16,7 +16,7 @@ import {
   invoke, isStaticMethod, isClassMethod, isProperty, makeProperty,
 } from './objects.js';
 import { isModule } from './modules.js';
-import { noteHeapWrite } from './write-tracking.js';
+import { noteHeapWrite } from 'js-interpreter/core';   // 書き込みの追跡（ADR-016。共通コア）
 import { COUNTER_METHODS, DEQUE_METHODS, isDeque } from './lib/collections.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };

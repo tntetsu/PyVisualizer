@@ -19,7 +19,7 @@ GoVisualizer が、書き込みを数えて外側のフレームを写さずに�
 
 ## 決定
 
-1. **GoVisualizer の `write-tracking.js` を写す**（[src/engine/write-tracking.js](../../src/engine/write-tracking.js)）。共通コアの `Recorder` の派生クラス `TrackingRecorder` が、前のイベントから外側のフレームに書き込みがなければ、外側のフレームの写しとコールスタックを前のイベントのものをそのまま使い、一番内側のフレームだけを写す
+1. **GoVisualizer の `write-tracking.js` を写す**（`src/engine/` の `write-tracking.js`。2026-12-05 に共通コアのものへ置き換えた。下の追記）。共通コアの `Recorder` の派生クラス `TrackingRecorder` が、前のイベントから外側のフレームに書き込みがなければ、外側のフレームの写しとコールスタックを前のイベントのものをそのまま使い、一番内側のフレームだけを写す
 2. **スコープの変数の表を `TrackedMap` にする**（`PyScope`）。`nonlocal`・`global`・`except … as` の後の削除も含め、スコープへの書き込みは表が数える（評価器の協力は要らない）
 3. **中身の書き換えは、評価器が `noteHeapWrite()` で知らせる**。知らせるのは**書き換えの後**（前に知らせると、その間の記録（たとえば `del xs[0]` の添字の `0` の評価）で使われてしまい、書き換えが知らされない。最初にこれで見逃した）
    - 組み込みの関数・メソッドを呼んだ後は、いつも知らせる（例外で終わっても）。`list.append`・`dict.setdefault`・`random.shuffle`・`next` などを 1 か所で拾う。`print` のように書き換えないものも数えるので控えめだが、遅くなるだけで誤りにはならない
@@ -51,4 +51,10 @@ GoVisualizer が、書き込みを数えて外側のフレームを写さずに�
 - **大きな物を作り続けるプログラムは速くならない**：連結リストを関数の外で作るような場合は、外側のフレームがないので、毎回の写しの時間（物の大きさに比例）が残る（900 個で約 35 秒）。直すには、物ごとに書き込みを数える必要がある（GoVisualizer の手順書（write-tracking-core-plan.md） の 6 節）。台帳 XR-019 に書いた
 - **メモリはまだ深さの 2 乗**：トレースがイベントごとにフレームの数の長さの配列を持つため（`total(998)` で約 120 MB）。呼び出しの深さの上限（1000 段）の範囲では問題にならない
 - 評価器に書き換えの所を足すときは、`noteHeapWrite()` を書き換えの後に呼び、`tests/cases/write_tracking_inner.py` にその形を足して、`node scripts/compare-tracking.mjs` で確かめる
-- 共通コアへ移すときは、GoVisualizer の手順書（4 節）に従う。Python の評価器の約束は上の決定 3（台帳 XR-019）
+- 共通コアへ移すときは、GoVisualizer の手順書（4 節）に従う。Python の評価器の約束は上の決定 3（台帳 XR-019）。2026-12-05 に移した（下の追記）
+
+## 追記（2026-12-05）：共通コアのものにした（台帳 XR-030・XR-019）
+
+- `src/engine/` の `write-tracking.js` を消し、`TrackingRecorder`・`TrackedMap`・`noteHeapWrite` を共通コア（`js-interpreter/core`。JSInterpreter の ADR-019、タグ `multilang-core-2026.12.04`）から取る。Python の足し分はない（GoVisualizer の手順書の 7 節）。評価器の約束（決定 3）は変わらない
+- 移す前と後で、全サンプルと `tests/cases/` の 75 本 × 日英の 150 件のトレース（同一性の形まで）・出力・エラーが同じ（`scripts/compare-traces.mjs`）。追跡のあり・なしの比較（`scripts/compare-tracking.mjs`）も同じ
+- `TrackedMap` の数え方のわざと壊す確認（mutation）は共通コアのテストへ移った。追跡あり・なしを比べるテストで既定を切り替えるときは、共通コアの `TrackingRecorder.trackWrites` を書き換える（このリポジトリは `runPython` の `trackWrites` で渡している）

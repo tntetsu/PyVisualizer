@@ -15,13 +15,12 @@
 - **台帳**：画面の 3 つ（メモリのビューで Python の止まっている流れの箱が出ない・見出しが「コルーチン」・途中まで使ったジェネレーターが「リーク」）を **XR-031** として足し、XR-028 を済みにした（agentic-coding-notes でコミット）
 - **push 済み**（利用者「pushしてください」）：PyVisualizer `1ad7df0`（CI 47510885793 成功）、agentic-coding-notes `1789f59`。**公開した**（利用者「公開してください」。run 47515924881 成功。公開された app.bundle.js に新しいコード（GeneratorExit）が入っていることを確かめた）。この引継ぎの更新（文書だけ）は push していない（HAR-008）
 
-- **サンプル `samples/28_generators.py`（利用者「ジェネレーターのサンプルを足してください」）**：`count_down`・`evens` と `next`・`for`・`sum(ジェネレーター式)`。`samples.json` の「Scope / Python」の内包表記の次に「Generators (yield)」。README・マニュアル（日英）の数（28）と一覧、CLAUDE.md の数を直した。`npm test`（518 件）・`coverage:check`・`test:dom`（既存の 27 本・1,917 件は同じ。新しいサンプルは比べる相手なし）は通った。利用者「pushして公開してください」で push・公開した
+- **サンプル `samples/28_generators.py`（利用者「ジェネレーターのサンプルを足してください」）**：`count_down`・`evens` と `next`・`for`・`sum(ジェネレーター式)`。`samples.json` の「Scope / Python」の内包表記の次に「Generators (yield)」。README・マニュアル（日英）の数（28）と一覧、CLAUDE.md の数を直した。`npm test`（518 件）・`coverage:check`・`test:dom`（既存の 27 本・1,917 件は同じ。新しいサンプルは比べる相手なし）は通った。利用者「pushして公開してください」で push（`55bd126`、CI 47516790449 成功）・公開（run 47516913888 成功。公開版の app.bundle.js に 28_generators があることを確かめた）した。この引継ぎの更新（文書だけ）は push していない（HAR-008）
 
 ### 次のセッションの最初にやること
 
-1. 決まった次の作業はない。利用者に聞く（候補：ジェネレーターのサンプル、XR-031 の画面）。push・公開はそのたびに確認を取る（ADR-018 まで公開済み）
-2. ジェネレーターのサンプル（samples の 28 本目）を足すかは利用者に聞く（JSVisualizer の組み込みサンプルとの対応・`samples.json`）
-3. 画面の XR-031 は JSVisualizer-multilang のセッションで直す。直ったら CI のタグを上げて test:dom
+1. 決まった次の作業はない。利用者に聞く（候補：XR-031 の画面は JSVisualizer-multilang のセッションで）。push・公開はそのたびに確認を取る（ADR-018 とサンプル 28 本目まで公開済み）
+2. 画面の XR-031 は JSVisualizer-multilang のセッションで直す。直ったら CI のタグを上げて test:dom
 
 ### 利用者とのやり取りで決まっていること
 

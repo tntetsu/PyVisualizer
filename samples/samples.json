@@ -118,6 +118,10 @@
           "Comprehensions"
         ],
         [
+          "28_generators",
+          "Generators (yield)"
+        ],
+        [
           "25_exceptions",
           "Exceptions (try / except)"
         ]

@@ -95,7 +95,7 @@ Syntax errors show the offending line and an explanation of common causes (a mis
 
 ### Other features
 
-- **27 built-in samples** ([below](#sample-programs-27))
+- **28 built-in samples** ([below](#sample-programs-28))
 - **Your own code** — paste and run any Python code within the [supported subset](#supported-python)
 - **Loading code by URL** — the `code`, `exercise`, and `view` query parameters open code hosted elsewhere (same format as JSVisualizer; see the [JSVisualizer README](https://github.com/tntetsu/JSVisualizer/blob/main/README.en.md))
 - **Themes** — light / dark (⚙ at the top right)
@@ -127,7 +127,7 @@ Differences from CPython:
 
 ---
 
-## Sample programs (27)
+## Sample programs (28)
 
 | Category | Samples |
 |---------|---------|
@@ -137,7 +137,7 @@ Differences from CPython:
 | **Sort (dicts)** | Sort dicts (numeric key), Sort dicts (string key) |
 | **Math / Algorithms** | Euclid GCD (loop / recursive), Factorial (recursive), Fibonacci (recursive / DP), Big integers (factorial), math module |
 | **Data Structures** | Binary Tree (dict), Linked List (dict), Word Count (dict) |
-| **Scope / Python** | Closure (`nonlocal`), Python features (f-string, slice, …), Comprehensions, Exceptions (`try` / `except`) |
+| **Scope / Python** | Closure (`nonlocal`), Python features (f-string, slice, …), Comprehensions, Generators (`yield`), Exceptions (`try` / `except`) |
 | **Classes** | Class & Inheritance |
 | **Study Tasks** | [Warm-up] Factorial (loop), [Task 1] Selection Sort — find the bug, [Task 2] Fibonacci — count function calls, [Task 3] Bubble Sort — trace intermediate state |
 

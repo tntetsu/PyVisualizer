@@ -2,7 +2,7 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-05。台帳 XR-028：ジェネレーター（ADR-018）を push・公開した）
+## 0. 最新（2026-12-05。台帳 XR-028：ジェネレーター（ADR-018）とサンプル 28 本目を push・公開した）
 
 ### 今の状態
 
@@ -14,6 +14,8 @@
   - 確認：`npm test`（513 件）・`compare-tracking`（82 本同じ）・`coverage:check`・わざと壊す確認（mutation、68 通りすべて）は通った。`test:dom` は 26_comprehensions の式の評価のビューだけが変わった（`sum(n * n for n in …)` で式全体が「これから評価」になる。遅延にしたための意図どおりの変化）
 - **台帳**：画面の 3 つ（メモリのビューで Python の止まっている流れの箱が出ない・見出しが「コルーチン」・途中まで使ったジェネレーターが「リーク」）を **XR-031** として足し、XR-028 を済みにした（agentic-coding-notes でコミット）
 - **push 済み**（利用者「pushしてください」）：PyVisualizer `1ad7df0`（CI 47510885793 成功）、agentic-coding-notes `1789f59`。**公開した**（利用者「公開してください」。run 47515924881 成功。公開された app.bundle.js に新しいコード（GeneratorExit）が入っていることを確かめた）。この引継ぎの更新（文書だけ）は push していない（HAR-008）
+
+- **サンプル `samples/28_generators.py`（利用者「ジェネレーターのサンプルを足してください」）**：`count_down`・`evens` と `next`・`for`・`sum(ジェネレーター式)`。`samples.json` の「Scope / Python」の内包表記の次に「Generators (yield)」。README・マニュアル（日英）の数（28）と一覧、CLAUDE.md の数を直した。`npm test`（518 件）・`coverage:check`・`test:dom`（既存の 27 本・1,917 件は同じ。新しいサンプルは比べる相手なし）は通った。利用者「pushして公開してください」で push・公開した
 
 ### 次のセッションの最初にやること
 

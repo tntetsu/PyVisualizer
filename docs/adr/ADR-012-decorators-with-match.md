@@ -35,3 +35,7 @@ Phase 5 では、デコレーター・`with`・`match` を対象外にしてい�
 - CPython との比較テストに `tests/cases/semantics_phase6_syntax.py` を足した（出力と変数の状態の変化が CPython と一致する）
 - 変数の状態の比較（`tests/line-state.test.js`）は、`with`・デコレーター・`match`・`import` の文の始まりでも状態を比べる
 - まだ対応していないもの：ジェネレーター（`yield`）、`open()`、`async`、`with` の組み込みのコンテキストマネージャー（ファイルなど）
+
+## 追記（2026-12-05）：ジェネレーターに対応した（ADR-018）
+
+見送っていたジェネレーター（`yield`）は、[ADR-018](ADR-018-generators-as-flows.md) で対応した（ジェネレーター関数は実行の流れとして記録する）。

@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TraceDebugger } from 'js-interpreter/core';
-import { PyDebugger, JSDebugger } from '../src/engine/py-debugger.js';
+import { PyDebugger, JSDebugger, runPython } from '../src/engine/py-debugger.js';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const stops = (src) => {
   const dbg = new PyDebugger(src);
@@ -58,4 +59,21 @@ test('PyDebugger は TraceDebugger の派生クラスで、fromTrace も PyDebug
   assert.ok(dbg instanceof TraceDebugger);
   assert.equal(JSDebugger, PyDebugger);
   assert.ok(PyDebugger.fromTrace(dbg.source, dbg.trace, dbg.ast, dbg.consoleLogs) instanceof PyDebugger);
+});
+
+test('ADR-018：どのサンプル・テストケースでも、各イベントの呼び出しの深さとコールスタックの長さが合う（ジェネレーター・遅延の map を、作った所と違う深さで進めても）', () => {
+  const root = new URL('..', import.meta.url).pathname;
+  const files = [
+    ...readdirSync(root + 'samples').map(f => root + 'samples/' + f),
+    ...readdirSync(root + 'tests/cases').map(f => root + 'tests/cases/' + f),
+  ].filter(f => f.endsWith('.py'));
+  const bad = [];
+  for (const f of files) {
+    let trace;
+    try { trace = runPython(readFileSync(f, 'utf8'), { maxSteps: 2_000_000 }).trace; } catch (e) { trace = e.trace ?? []; }
+    const ev = trace.find(e => e.callDepth !== e.callStack.length);
+    if (ev) bad.push(`${f.slice(root.length)}：${ev.loc?.line} 行目の ${ev.nodeType}（深さ ${ev.callDepth}・スタック ${ev.callStack.length}）`);
+  }
+  assert.ok(files.some(f => f.includes('generators_cross')), 'ジェネレーターを別の関数の中で進めるテストケースがある');
+  assert.deepEqual(bad, []);
 });

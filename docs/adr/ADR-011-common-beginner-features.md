@@ -60,3 +60,7 @@
 
 - CPython との比較テストに `tests/cases/semantics_phase6_basics.py`（出力と変数の状態の変化）と、例外で終わる 3 本（`next()` の `StopIteration`・`*` のアンパックで値が足りない・`int()` の基数）を足した。3 本とも英語のメッセージまで CPython と一致する
 - 変数の状態の比較（`tests/tools/trace_states.py`）は、`<… object at 0x…>` のアドレスを除いて比べ、`exit()` を正常な終わりとして扱う
+
+## 追記（2026-12-05）：map は値を取り出すときに関数を呼ぶ（ADR-018）
+
+[ADR-018](ADR-018-generators-as-flows.md) で、`map`・`filter`・`zip`・`enumerate` を、値を取り出すときに進める形にした（CPython と同じ）。別の関数の中で取り出したときの呼び出しの深さのずれは、記録器が進めている所に合わせてずらして直した。例 5 は、`made` の後に `call 1`・`call 2` が出る形に変えた（テスト名に「ADR-018 で変えた」）。

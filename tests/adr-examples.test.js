@@ -102,8 +102,8 @@ test('ADR-005 例2：集合は入れた順に表示される（CPython の表示
   assert.deepEqual(output('s = {3, 1, 2}\ns.add(0)\nprint(s)\n'), ['{3, 1, 2, 0}']);
 });
 
-test('ADR-005 例3：ジェネレーター式は、その場で全部計算したリストになる', () => {
-  assert.deepEqual(output('g = (x * 2 for x in range(3))\nprint(g, sum(x for x in [1, 2, 3]))\n'), ['[0, 2, 4] 6']);
+test('ADR-005 例3（ADR-018 で変えた）：ジェネレーター式はリストにせず、ジェネレーターになる。sum などの結果は同じ', () => {
+  assert.deepEqual(output('g = (x * 2 for x in range(3))\nprint(g, sum(x for x in [1, 2, 3]))\n'), ['<generator object <genexpr>> 6']);
 });
 
 // ── ADR-006：クラスと例外 ─────────────────────────────────────────────
@@ -302,9 +302,9 @@ test('ADR-011 例4：exit() を呼ぶと、エラーにならずにそこで終�
   assert.deepEqual(output('print("start")\nexit()\nprint("not reached")\n'), ['start']);
 });
 
-test('ADR-011 例5：map に渡した関数は、map を呼んだときに全部呼ばれる（CPython は値を取り出すときに呼ぶ）', () => {
+test('ADR-011 例5（ADR-018 で変えた）：map に渡した関数は、値を取り出すときに呼ばれる（CPython と同じ）', () => {
   const src = 'def show(x):\n    print("call", x)\n    return x\nm = map(show, [1, 2])\nprint("made")\nprint(list(m))\n';
-  assert.deepEqual(output(src), ['call 1', 'call 2', 'made', '[1, 2]']);
+  assert.deepEqual(output(src), ['made', 'call 1', 'call 2', '[1, 2]']);
 });
 
 test('ADR-011 例6：大きな小数・小さな小数は CPython と同じく指数表記になり、書式の丸めも CPython と同じ', () => {
@@ -487,4 +487,43 @@ test('ADR-017 例2：__eq__ だけを書いたクラスは、辞書のキーに�
 
 test('ADR-017 例3：hash() は、書いた __hash__ の値を返す', () => {
   assert.deepEqual(output(POINT + 'print(hash(Point(1, 2)) == hash((1, 2)))\n'), ['True']);
+});
+
+// ── ADR-018：ジェネレーター（yield・next・ジェネレーター式）。ジェネレーター関数は実行の流れとして記録する ─────────────
+
+const COUNT_UP = 'def count_up(n):\n    i = 0\n    while i < n:\n        yield i\n        i += 1\n\n\n';
+
+test('ADR-018 例1：yield を書いた関数は、next() のたびに次の yield まで進み、その値を返す', () => {
+  assert.deepEqual(output(COUNT_UP + 'g = count_up(3)\nprint(next(g), next(g))\nprint(list(g))\nprint(sum(count_up(4)))\n'), ['0 1', '[2]', '6']);
+});
+
+test('ADR-018 例2：「人」の単位で進めると、ジェネレーターの中の各行で止まり、その間はコールスタックの上にジェネレーターのフレームがある', () => {
+  const dbg = new PyDebugger(COUNT_UP + 'g = count_up(2)\nprint(next(g))\nprint(next(g))\n');
+  const stops = [];
+  while (!dbg.humanStep().done) {
+    const ev = dbg.getCurrentEvent();
+    stops.push(`${ev.loc.line}${ev.callStack.length ? ' ' + ev.callStack.map(c => c.name).join('>') : ''}`);
+  }
+  assert.deepEqual([...new Set(stops)], ['8', '9', '2 count_up', '3 count_up', '4 count_up', '10', '5 count_up']);
+  // 1 回目の next() の中で while の条件（3 行目）と yield（4 行目）でも止まる
+  assert.deepEqual(stops.slice(stops.indexOf('2 count_up'), stops.indexOf('2 count_up') + 4), ['2 count_up', '2 count_up', '3 count_up', '4 count_up']);
+});
+
+test('ADR-018 例3：yield で止まっている間、ジェネレーターは止まっている流れとして、その時の変数を持つ', () => {
+  const dbg = new PyDebugger(COUNT_UP + 'g = count_up(2)\nprint(next(g))\nprint("after")\n');
+  const ev = dbg.trace.find(e => e.loc?.line === 10);
+  const gen = ev.flows.find(f => f.kind === 'generator');
+  assert.equal(gen.name, 'gen: count_up(2)');
+  assert.equal(gen.state, 'waiting');
+  assert.deepEqual({ n: gen.vars[0].n, i: gen.vars[0].i }, { n: 2, i: 0 });
+});
+
+test('ADR-018 例4：send() で値を送り、yield の式の値として受け取れる。終わったジェネレーターの next() は StopIteration', () => {
+  const src = [
+    'def acc():', '    total = 0', '    while True:', '        x = yield total', '        total += x', '',
+    'a = acc()', 'next(a)', 'print(a.send(5), a.send(3))',
+    'g = (c for c in "ab")', 'print(next(g), next(g))',
+    'try:', '    next(g)', 'except StopIteration:', '    print("end")', '',
+  ].join('\n');
+  assert.deepEqual(output(src), ['5 8', 'a b', 'end']);
 });

@@ -10,6 +10,7 @@ sys.settrace で、各行の実行前（line）と関数を抜けるとき（ret
 PyVisualizer の tests/line-state.test.js が、PyDebugger のトレースから作った列と比べる。
 """
 import builtins
+import inspect
 import io
 import json
 import re
@@ -48,6 +49,7 @@ def main():
     changes = []
     prev = {}
     last_line = {}   # id(frame) → 直前の line イベントの行
+    gen_frames = {}  # id(frame) → ジェネレーターのフレーム（id が使い回されないように持っておく）
 
     def snapshot(frame):
         co = frame.f_code
@@ -73,8 +75,17 @@ def main():
         # （PyVisualizer はジェネレーター式をその場で全部計算し、内包表記の中もチェックしない）
         if frame.f_code.co_name in ('<genexpr>', '<listcomp>', '<dictcomp>', '<setcomp>'):
             return None
+        # ジェネレーターのフレーム（ADR-018）：再開のたびに call、yield で止まるたびに return が来る。止まっている間も前の値を覚えておき、
+        # 再開で全部を出し直さない（PyVisualizer は、ジェネレーターの 1 つのフレームを最後まで 1 つとして扱う）。
+        # 同じ id を別のフレームが使わないように、フレームを持っておく
+        is_gen = bool(frame.f_code.co_flags & inspect.CO_GENERATOR)
         if event == 'call':
-            prev[id(frame)] = {}
+            if not (is_gen and id(frame) in prev):
+                prev[id(frame)] = {}
+            if is_gen:
+                gen_frames[id(frame)] = frame
+        elif event == 'return' and is_gen:
+            check(frame)
         elif event == 'line' and last_line.get(id(frame)) == frame.f_lineno:
             # 同じ行の line イベントが続くのは、行の中で後ろへ戻ったとき（内包表記の繰り返し）。CPython 3.12 は内包表記を
             # 呼び出し元のフレームの中で実行する（PEP 709）ので、ここでは内包表記の変数が一時的に見える。チェックしない

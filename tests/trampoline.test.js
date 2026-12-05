@@ -23,6 +23,8 @@ test('ADR-015：評価器の function* の関数を呼ぶ所には、どこも y
     for (const m of src.matchAll(new RegExp(`\\b${name}\\(`, 'g'))) {
       const before = src.slice(Math.max(0, m.index - 12), m.index);
       if (/(yield\*? |function\* |drive\()$/.test(before)) continue;
+      // ジェネレーターの駆動役に渡す（new Trampoline(…)。止まった所から続けるため、yield しない。ADR-018）
+      if (/Trampoline\($/.test(before)) continue;
       // 式だけの矢印の関数（const ev = (n) => evaluate(…)）：ジェネレーターを返す。呼ぶ所に yield が要る（下で確かめる）
       if (/=> $/.test(before)) continue;
       // recorded(…) の最後の引数（記録の enter と exit ではさむ子のジェネレーター。recorded の中で yield する）

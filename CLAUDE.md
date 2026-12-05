@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- 反映済み: ADR-017 -->
+<!-- 反映済み: ADR-018 -->
 
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
@@ -48,10 +48,11 @@ PyVisualizer/
 │   ├── builtins.js           # 組み込み関数・list/str/dict のメソッド・f 文字列の書式指定
 │   ├── values.js             # 値の表現（int の number/BigInt・PyFloat・tuple・set・PyDict・PyRange。ADR-002・005）、repr/str、比較、反復
 │   ├── objects.js            # クラス（PyClass・C3 の MRO）・インスタンス・例外のクラスの階層・特殊メソッドの呼び出し（ADR-006）
+│   ├── flows.js              # 記録器 PyRecorder：ジェネレーター関数を実行の流れ（flow・flows）として記録する（ADR-018。GoVisualizer の GoRecorder の写し）
 │   ├── modules.js            # import できるモジュール（実行ごとに作る。ADR-007・013）
 │   ├── lib/                  # math 以外のモジュール：random.js（CPython と同じ MT19937）・datetime.js（datetime・time）・collections.js（collections・copy・statistics・string）。ADR-013
 │   ├── messages-en.js        # エラーメッセージの英語化（日本語の文型 → CPython と同じ英語。ADR-010）
-│   └── py-debugger.js        # PyDebugger（TraceDebugger の派生、PY_NODE_CATEGORIES。debugger-adapter.js が使う名前でも export）
+│   └── py-debugger.js        # PyDebugger（TraceDebugger の派生、PY_NODE_CATEGORIES。流れのあるトレースの「人」の停止点を足す（ADR-018）。debugger-adapter.js が使う名前でも export）
 ├── samples/                  # Python のサンプル 27 本（JSVisualizer の組み込みサンプルに対応）と samples.json（表示名・分類・既定。ビルドが食い違いを検出する）
 ├── manual/                   # 利用者向けマニュアル（manual.html・manual.en.html と ja/・en/ のスクリーンショット）。ビルドが web/ にコピーする
 ├── .github/workflows/deploy.yml  # CI（push・PR で coverage:check とビルド）と GitHub Pages への公開（手動の実行だけ）。兄弟リポジトリはタグで固定して clone

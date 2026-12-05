@@ -82,6 +82,46 @@ export class PyDebugger extends TraceDebugger {
     const { ast, trace, consoleLogs } = runPython(source, { maxSteps, stdin: options.stdin ?? '', lang: options.lang, trackWrites: options.trackWrites ?? true });
     super({ source, trace, ast, consoleLogs, maxSteps });
   }
+
+  /**
+   * 「人」の単位の停止点。ジェネレーター（流れ）のあるトレースでは、共通コアの計算に、流れごとに取り出したイベントの列で
+   * 計算したものと、ジェネレーターが yield で止まる直前を足す（ADR-018）。
+   * 共通コアの計算は、enter と対の exit の間のイベントを 1 つの流れのものとして見るので、ほかの流れのイベントがはさまると
+   * 止まる所が抜ける（まだ終わっていないジェネレーターの while の条件、yield の式文）
+   */
+  _getHumanIndices() {
+    if (this._humanIndices) return this._humanIndices;
+    const set = super._getHumanIndices();
+    const trace = this.trace;
+    if (!trace.some(ev => ev.flow != null)) return set;
+    const byFlow = new Map();   // 流れ → その流れのイベントのトレースでの位置
+    trace.forEach((ev, i) => {
+      const f = ev.flow ?? 1;
+      if (!byFlow.has(f)) byFlow.set(f, []);
+      byFlow.get(f).push(i);
+    });
+    for (const idx of byFlow.values()) {
+      const local = new Map(idx.map((g, l) => [g, l]));
+      // 対のイベントがこの流れにない（まだ終わっていない）ものは、流れの終わりまで続くとする
+      const sub = idx.map(g => ({ ...trace[g], matchIdx: trace[g].matchIdx >= 0 && local.has(trace[g].matchIdx) ? local.get(trace[g].matchIdx) : -1 }));
+      const lastOpen = sub.length;
+      for (const ev of sub) if (ev.matchIdx === -1 && ev.phase === 'enter') ev.matchIdx = lastOpen;
+      const part = TraceDebugger.prototype._getHumanIndices.call({ trace: sub, nodeCategories: this.nodeCategories, _humanIndices: null });
+      for (const l of part) if (l < idx.length) set.add(idx[l]);
+    }
+    // ジェネレーターが yield で止まる（ほかの流れに切り替わる）直前。その前の停止点が同じ流れの同じ行なら（止まったままの
+    // yield の式文の enter）、足さない
+    let last = -1;
+    for (let i = 0; i + 1 < trace.length; i++) {
+      const ev = trace[i];
+      if (ev.flow != null && ev.flow !== 1 && trace[i + 1].flow !== ev.flow) {
+        const p = trace[last];
+        if (!(p && p.flow === ev.flow && p.loc?.line === ev.loc?.line)) set.add(i);
+      }
+      if (set.has(i)) last = i;
+    }
+    return set;
+  }
 }
 
 // debugger-adapter.js が使う名前で公開する

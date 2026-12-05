@@ -51,9 +51,42 @@ export class PyRange {
  * next() や for で先頭から取り出す。取り出した要素は戻らない（CPython のイテレーターと同じく 1 回だけ使える）
  */
 export class PyIterator {
-  constructor(kind, items) { this.kind = kind; this.items = items; this.pos = 0; }
+  /**
+   * items：先に全部を作った要素（iter(list) など）。src：1 つずつ作る JS のイテレーター（map・filter・zip・enumerate。ADR-018：
+   * ジェネレーターや止まらないイテレーターを渡しても、要るだけ進める）
+   */
+  constructor(kind, items, src = null) { this.kind = kind; this.items = items; this.pos = 0; Object.defineProperty(this, 'src', { value: src, enumerable: false }); }
+  /** 次の要素（{ done, value }） */
+  step() {
+    if (this.src) return this.src.next();
+    return this.pos < this.items.length ? { done: false, value: this.items[this.pos++] } : { done: true, value: undefined };
+  }
   toString() { return `<${this.kind} object>`; }
 }
+
+/**
+ * ジェネレーター（ADR-018）。kind は 'generator'（ジェネレーター関数を呼んで作った物。実行の流れとして記録する）か
+ * 'genexpr'（ジェネレーター式。流れにせず、反復している所の続きとして記録する）。
+ * 状態（created・suspended・running・done）と、止まった所から続けるための駆動役は、評価器（interpreter.js）が持つ。
+ * 中身は列挙しない（トレースには参照のまま記録され、比べるテストや画面が中に入らないように）
+ */
+export class PyGenerator {
+  constructor(name, kind, impl) {
+    this.name = name;
+    Object.defineProperty(this, 'kind', { value: kind, enumerable: false });
+    Object.defineProperty(this, 'impl', { value: impl, enumerable: false });
+  }
+  /** 実行の流れの番号（メモリのビューが、止まっているジェネレーターの箱へ矢印を引く。流れにしないものは null） */
+  get flowId() { return this.impl.flow?.id ?? null; }
+  toString() { return `<generator object ${this.name}>`; }
+}
+
+/** ジェネレーターを進める（評価器が入れる。values.js から interpreter.js を import しないため） */
+let genResume = null;
+export function setGeneratorResume(fn) { genResume = fn; }
+/** ジェネレーターを進める：how は 'next'・'send'（val を送る）・'close'。{ done, value }（done のとき value は return の値） */
+export function generatorResume(g, how, val, loc) { return genResume(g, how, val, loc); }
+const generatorNext = (g, loc) => genResume(g, 'next', null, loc);
 
 /** with の __exit__ に渡すトレースバック（中身は持たない。表示は CPython と同じ <traceback object>。ADR-012） */
 export class PyTraceback {
@@ -463,6 +496,7 @@ export function typeName(v) {
   if (isDict(v)) return v.subtype ?? 'dict';   // Counter・defaultdict（ADR-013）
   if (v instanceof PyRange) return 'range';
   if (v instanceof PyIterator) return v.kind;
+  if (v instanceof PyGenerator) return 'generator';
   if (v instanceof PyTraceback) return 'traceback';
   if (v?.__type__ === 'PyProperty') return 'property';
   if (v?.__type__ === 'PyStaticMethod') return 'staticmethod';
@@ -504,7 +538,7 @@ export function repr(v, seen = new Set()) {
   if (isInt(v)) return String(v);
   if (isFloat(v)) return v.toString();
   if (isStr(v)) return strRepr(v);
-  if (v instanceof PyRange || v instanceof PyIterator || v instanceof PyTraceback) return v.toString();
+  if (v instanceof PyRange || v instanceof PyIterator || v instanceof PyGenerator || v instanceof PyTraceback) return v.toString();
   if (typeof v === 'function') return v.isType ? `<class '${v.pyName}'>` : `<built-in function ${v.pyName ?? v.name}>`;
   if (isClass(v)) return v.builtin ? `<class '${v.moduleName ? `${v.moduleName}.` : ''}${v.name}'>` : `<class '__main__.${v.name}'>`;
   if (isInstance(v)) {
@@ -634,7 +668,9 @@ export function* iterate(v, loc) {
   if (v instanceof PyRange) { for (let i = 0; i < v.length; i++) yield v.at(i); return; }
   if (isDict(v)) { for (const k of [...v.keys]) yield k; return; }
   // イテレーターは写さずに参照のまま記録されるので（共通コアの clone）、進めても書き込みの追跡には知らせなくてよい（ADR-016）
-  if (v instanceof PyIterator) { while (v.pos < v.items.length) yield v.items[v.pos++]; return; }
+  if (v instanceof PyIterator) { for (let r = v.step(); !r.done; r = v.step()) yield r.value; return; }
+  // ジェネレーターは 1 つずつ進める（for の本体・list() などと交互に動く。ADR-018）
+  if (v instanceof PyGenerator) { for (let r = generatorNext(v, loc); !r.done; r = generatorNext(v, loc)) yield r.value; return; }
   throw new PyError('TypeError', `${typeName(v)} は繰り返し（for など）に使えません`, loc);
 }
 

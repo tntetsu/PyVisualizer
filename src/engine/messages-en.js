@@ -49,6 +49,7 @@ const UNSUPPORTED = [
   [/^デコレーター「(.*)」$/s,             (x) => `the decorator '${x}'`],
   [/^パターン「(.*)」$/s,                 (x) => `the pattern '${x}'`],
   [/^async def$/,                        () => "'async def'"],
+  [/^lambda の中の (yield(?: from)?)$/,   (w) => `'${w}' inside lambda`],
 ];
 
 /**
@@ -70,6 +71,10 @@ const PATTERNS = [
   [null, /^閉じ括弧が多すぎます$/,                         () => 'unmatched closing bracket'],
   [null, /^括弧が閉じていません$/,                         () => 'bracket was never closed'],
   [null, /^書き方に誤りがあります$/,                       () => 'invalid syntax'],
+  // yield を書ける所（ADR-018）
+  [null, /^関数の外では (.+?) は使えません（yield は関数の本体に書きます）$/, (w) => `'${w}' outside function`],
+  [null, /^(.+)の中では (.+?) は使えません$/s,
+    (c, w) => `'${w}' inside ${{ リストの内包表記: 'list comprehension', 集合の内包表記: 'set comprehension', 辞書の内包表記: 'dict comprehension', ジェネレーター式: 'generator expression' }[c] ?? c}`],
   [null, /^0 で始まる整数は書けません（8 進数は 0o を付けます）$/,
     () => 'leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers'],
   [null, /^(.*) はまだ対応していません$/s, (what) => {
@@ -258,6 +263,13 @@ const PATTERNS = [
   [null, /^random\.(\w+)\(\) の範囲が空です（(.*)）$/s,                (_, r) => `empty range in randrange(${r})`],
   [null, /^random\.(\w+)\(\) の範囲が空です$/,                         () => 'empty range for randrange()'],
   [null, /^random\.randrange\(\) の step に 0 は使えません$/,          () => 'zero step for randrange()'],
+
+  // ── ジェネレーター（ADR-018。interpreter.js） ──
+  [null, /^ジェネレーターは実行中です（自分自身を next\(\) で進めようとしました）$/, () => 'generator already executing'],
+  [null, /^動き始める前のジェネレーターに send\(\) で送れるのは None だけです（最初は next\(\) か send\(None\) で動かします）$/,
+    () => "can't send non-None value to a just-started generator"],
+  [null, /^ジェネレーターが GeneratorExit を無視しました（close\(\) のあとに yield しています）$/, () => 'generator ignored GeneratorExit'],
+  [null, /^ジェネレーターの中で StopIteration が起きました$/,   () => 'generator raised StopIteration'],
 
   // ── math（modules.js） ──
   [null, /^math\.(\w+)\(\) には数を渡します（(\S+) が渡されました）$/, (_, t) => `must be real number, not ${t}`],

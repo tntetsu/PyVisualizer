@@ -232,6 +232,8 @@ export function parse(src) {
   tree.iterate({ enter: n => {
     // Lezer は「case str():」「case []:」の空の中身に幅 0 のエラーノードを作る（書き方は正しい）ので、誤りとみなさない（ADR-012）
     if (n.type.isError && n.from === n.to && n.node.parent?.name === 'LiteralPattern') return;
+    // 値のない yield（x = yield）も、幅 0 のエラーノードを中身に作る（ADR-018）
+    if (n.type.isError && n.from === n.to && n.node.parent?.name === 'YieldExpression') return;
     if (n.type.isError && !firstErr) firstErr = n.from;
   } });
   if (firstErr !== null) {
@@ -284,6 +286,14 @@ export function parse(src) {
     return groups;
   }
 
+  /** yield 値・yield from 反復できる物（ADR-018）。値のない yield は argument が null */
+  function yieldOf(n, c) {
+    const rest = c.filter(k => !isTok(k, 'yield') && !k.type.isError);
+    const delegate = rest.length > 0 && isTok(rest[0], 'from');
+    const args = delegate ? rest.slice(1) : rest;
+    return mk('YieldExpression', n.from, n.to, { argument: args.length ? exprList(args) : null, delegate });
+  }
+
   /** 「a, b」のようにカンマで並んだ式の並び → 1 個なら式、複数（または末尾カンマ）ならタプル */
   function exprList(nodes) {
     const groups = splitBy(nodes, [',']);
@@ -313,6 +323,8 @@ export function parse(src) {
     switch (n.name) {
       case 'ExpressionStatement':
         return [mk('ExpressionStatement', n.from, n.to, { expression: expr(c[0]) })];
+      case 'YieldStatement':   // yield 文（ADR-018）。式文として持つ
+        return [mk('ExpressionStatement', n.from, n.to, { expression: yieldOf(n, c) })];
 
       case 'AssignStatement': {
         // 型注釈（x: int = 1）は読み飛ばす。値のない「x: int」は何もしない文（関数の中ではローカル変数の宣言になる。ADR-011）
@@ -877,12 +889,56 @@ export function parse(src) {
           target: mk('Identifier', c[0].from, c[0].to, { name: text(c[0]) }), value: expr(c[c.length - 1]),
         });
       case 'AwaitExpression': return unsupported('await', n);
-      case 'YieldExpression': return unsupported('yield', n);
+      case 'YieldExpression': return yieldOf(n, c);
       default:                return unsupported(`式「${text(n)}」`, n);
     }
   }
 
   const top = tree.topNode;
   const body = kids(top).flatMap(stmt);
-  return mk('Program', 0, src.length, { body, sourceType: 'script' });
+  const program = mk('Program', 0, src.length, { body, sourceType: 'script' });
+  checkYieldPlaces(program);
+  return program;
+}
+
+/**
+ * yield を書ける所か（CPython と同じく構文エラーにする。ADR-018）：関数の本体だけ。モジュール・クラスの本体と、
+ * 内包表記・ジェネレーター式の中（最初の for の反復できる物を除く）は構文エラー。lambda の中は対応していない
+ */
+function checkYieldPlaces(program) {
+  const COMP = { ListComprehension: 'リストの内包表記', SetComprehension: '集合の内包表記', DictComprehension: '辞書の内包表記', GeneratorExpression: 'ジェネレーター式' };
+  const walk = (n, where) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(x => walk(x, where)); return; }
+    if (n.type === 'YieldExpression') {
+      const what = n.delegate ? 'yield from' : 'yield';
+      if (where === 'lambda') throw new PyUnsupportedError(`lambda の中の ${what}`, n.loc.line, n.loc.column);
+      if (where !== 'function') {
+        throw new PySyntaxError(COMP[where] ? `${COMP[where]}の中では ${what} は使えません` : `関数の外では ${what} は使えません（yield は関数の本体に書きます）`, n.loc.line, n.loc.column);
+      }
+    }
+    switch (n.type) {
+      case 'FunctionDeclaration':
+        n.params.forEach(p => walk(p, where));
+        walk(n.body, 'function');
+        return;
+      case 'ArrowFunctionExpression':
+        n.params.forEach(p => walk(p, where));
+        walk(n.body, 'lambda');
+        return;
+      case 'ClassDeclaration':
+        walk(n.bases, where);
+        walk(n.body, 'class');
+        return;
+      case 'ListComprehension': case 'SetComprehension': case 'DictComprehension': case 'GeneratorExpression':
+        walk(n.generators[0].iter, where);
+        for (const [k, v] of Object.entries(n)) {
+          if (k === 'generators') v.forEach((g, i) => { walk(g.target, n.type); if (i) walk(g.iter, n.type); walk(g.ifs, n.type); });
+          else if (k !== 'loc' && k !== 'end' && k !== 'range') walk(v, n.type);
+        }
+        return;
+    }
+    for (const [k, v] of Object.entries(n)) if (k !== 'loc' && k !== 'end' && k !== 'range') walk(v, where);
+  };
+  walk(program.body, 'module');
 }

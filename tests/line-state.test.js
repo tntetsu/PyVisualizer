@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PyDebugger } from '../src/engine/py-debugger.js';
+import { parse } from '../src/engine/parse.js';
 import { repr, isSet, isTuple, isDict } from '../src/engine/values.js';
 import { isException, isInstance, isClass } from '../src/engine/objects.js';
 
@@ -57,8 +58,32 @@ function srepr(v) {
 /** イベントがどの呼び出しのフレームに属するか（モジュールは 0） */
 const frameKey = (ev) => (ev.callDepth === 0 ? 0 : ev.callStack[ev.callStack.length - 1].callId);
 
+/**
+ * ジェネレーター式の中（最初の for の反復できる物は外側で評価するので除く）の範囲。
+ * 別の関数に渡したジェネレーター式は、進めている関数のフレームの中で記録される（ADR-018）が、CPython 側は <genexpr> のフレームを見ないので飛ばす
+ */
+function genexpRegions(source) {
+  const out = [];
+  const walk = (n) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(walk); return; }
+    if (n.type === 'GeneratorExpression') out.push([n.range, n.generators[0].iter.range]);
+    for (const [k, v] of Object.entries(n)) if (k !== 'loc' && k !== 'end' && k !== 'range') walk(v);
+  };
+  walk(parse(source));
+  return out;
+}
+
 /** PyDebugger のトレースから、変数の状態の変化の列を作る */
-export function stateChanges(trace) {
+export function stateChanges(trace, source = null) {
+  const regions = source ? genexpRegions(source) : [];
+  const lineStarts = source ? [0, ...[...source.matchAll(/\n/g)].map(m => m.index + 1)] : [];
+  const inGenexp = (ev) => {
+    if (!regions.length || !ev.loc) return false;
+    const at = lineStarts[ev.loc.line - 1] + ev.loc.column - 1;
+    const within = ([a, b]) => at >= a && at < b;
+    return regions.some(([all, first]) => within(all) && !within(first));
+  };
   const changes = [];
   const prev = new Map();   // frameKey → そのフレームの前回のスナップショット（{ 名前: repr }）
   const baseLen = new Map(); // frameKey → そのフレームの最初のイベントのスコープの深さ（env.length）
@@ -67,10 +92,15 @@ export function stateChanges(trace) {
     const key = frameKey(ev);
     if (!prev.has(key)) { prev.set(key, {}); baseLen.set(key, ev.env.length); }
     // 内包表記の中（フレームのスコープより深いスコープ）ではチェックしない（CPython 側も内包表記の繰り返しではチェックしない）
-    if (ev.env.length > baseLen.get(key)) continue;
+    if (ev.env.length > baseLen.get(key) || inGenexp(ev)) continue;
     const next = trace[i + 1];
     const leaving = !next || next.callDepth < ev.callDepth
-      || (next.callDepth === ev.callDepth && frameKey(next) !== key);   // 関数（またはプログラム）を抜ける直前
+      || (next.callDepth === ev.callDepth && frameKey(next) !== key)   // 関数（またはプログラム）を抜ける直前
+      // 流れが切り替わる直前（ジェネレーターが yield で止まる・終わる。呼んだ側が next() や for で再開する。ADR-018。
+      // CPython は for の行の line イベントで、次の値を取り出す前に状態を見る）
+      || next.flow !== ev.flow
+      // for の本体を終えて、次の値の取り出しで関数を呼ぶ直前（遅延の map・filter。CPython は for の行の line イベントで、取り出す前に状態を見る。ADR-018）
+      || (next.callDepth > ev.callDepth && ev.phase === 'exit' && ev.nodeType === 'BlockStatement');
     const checkpoint = leaving
       || (ev.phase === 'enter' && (STATEMENTS.has(ev.nodeType) || ev.nodeType === 'LoopBinding'));
     if (!checkpoint) continue;
@@ -95,6 +125,6 @@ for (const file of files) {
     const expected = JSON.parse(execFileSync('python3', ['-I', join(ROOT, 'tests/tools/trace_states.py'), file], { encoding: 'utf8', input: stdin }));
     assert.equal(expected.error, null);
     const dbg = new PyDebugger(readFileSync(file, 'utf8'), { maxSteps: 2_000_000, stdin });
-    assert.deepEqual(stateChanges(dbg.trace), expected.changes);
+    assert.deepEqual(stateChanges(dbg.trace, readFileSync(file, 'utf8')), expected.changes);
   });
 }

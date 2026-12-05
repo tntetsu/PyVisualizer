@@ -112,6 +112,7 @@ export const EXCEPTIONS = {
   AssertionError: mk('AssertionError', Exception),
   StopIteration: mk('StopIteration', Exception),
   SystemExit: mk('SystemExit', BaseException),   // exit()・quit()（ADR-011）
+  GeneratorExit: mk('GeneratorExit', BaseException),   // ジェネレーターの close()（ADR-018）
   UnboundLocalError: mk('UnboundLocalError', NameError),
   RecursionError: mk('RecursionError', RuntimeError),
   NotImplementedError: mk('NotImplementedError', RuntimeError),

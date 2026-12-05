@@ -79,6 +79,16 @@ const MUTATIONS = [
   { name: '辞書の表示：16 組以上でも、全部を評価してから入れる（__hash__ を呼ぶ順が CPython と変わる）', file: 'src/engine/interpreter.js',
     from: '      if (node.entries.length * 2 > 30) {', to: '      if (false) {', test: 'tests/line-state.test.js' },
 
+  // ジェネレーター（ADR-018。台帳 XR-028）
+  { name: 'ジェネレーター：流れのあるトレースで、流れごとの「人」の停止点を足さない（while の条件・yield で止まらない。ADR-018 例 2）', file: 'src/engine/py-debugger.js',
+    from: '    if (!trace.some(ev => ev.flow != null)) return set;', to: '    return set;', test: 'tests/adr-examples.test.js' },
+  { name: 'ジェネレーター：遅延の map が別の関数の中で関数を呼ぶとき、呼び出しの深さを合わせない（呼び出しの記録がずれる）', file: 'src/engine/interpreter.js',
+    from: '          if (delta === 0) return callFunction(', to: '          if (true) return callFunction(', test: 'tests/debugger.test.js' },
+  { name: 'ジェネレーター：作った所と違う深さで進めるとき、記録の深さをずらさない', file: 'src/engine/interpreter.js',
+    from: '  if (rec) rec.shift = shift.cd === 0 ? null : shift;', to: '  if (rec) rec.shift = null;', test: 'tests/debugger.test.js' },
+  { name: 'ジェネレーター：中から出た StopIteration を RuntimeError にしない（PEP 479）', file: 'src/engine/interpreter.js',
+    from: "    if (exc && exc.cls === EXCEPTIONS.StopIteration) throw new PyError('RuntimeError',", to: "    if (false) throw new PyError('RuntimeError',", test: 'tests/oracle.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

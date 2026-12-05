@@ -6,7 +6,7 @@
 import { python } from '@codemirror/lang-python';
 import { PyDebugger, ExecutionError } from '../engine/py-debugger.js';
 import {
-  PyFloat, PyRange, isTuple, isSet, isDict, num, repr, strRepr,
+  PyFloat, PyRange, PyIterator, PyGenerator, isTuple, isSet, isDict, num, repr, strRepr,
 } from '../engine/values.js';
 import { isClass, isInstance, isException } from '../engine/objects.js';
 import { messageToEnglish } from '../engine/messages-en.js';
@@ -50,6 +50,8 @@ export const pythonValueModel = {
     }
     if (v instanceof PyFloat) return 'number';
     if (v instanceof PyRange) return 'other';
+    // イテレーター・ジェネレーターは中身を見せず <zip object>・<generator object count> と書く（ADR-018）
+    if (v instanceof PyIterator || v instanceof PyGenerator) return 'other';
     if (isModule(v)) return 'other';   // モジュールは中身を見せず <module 'math'> と書く（ADR-013）
     if (isClass(v)) return 'class';
     if (isInstance(v)) return 'object';
@@ -110,6 +112,8 @@ export const pythonValueModel = {
   padMapping: false,
   emptyText: (v) => (isSet(v) ? 'set()' : isDict(v) && v.subtype === 'Counter' ? 'Counter()' : null),
   trailingComma: (v, count) => isTuple(v) && count === 1,
+  /** ジェネレーターの実行の流れの番号（メモリのビューが、yield で止まっているジェネレーターの箱へ矢印を引く。ADR-018） */
+  flowOf: (v) => (v instanceof PyGenerator ? v.flowId : null),
 };
 
 

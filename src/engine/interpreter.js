@@ -17,6 +17,7 @@ import {
   makeSet, setAdd, setHas, isSet, isSeq, NOT_IMPLEMENTED,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, contains, pyCloneHook, PyTraceback,
+  PyIterator, PyGenerator, setGeneratorResume,
 } from './values.js';
 import { BUILTINS, getAttr, setAttr, delAttr, formatValue, percentFormat } from './builtins.js';
 import {
@@ -26,7 +27,8 @@ import {
 import { importModule } from './modules.js';
 import { missingItem, isCounter, counterBinop } from './lib/collections.js';
 // 駆動役（ADR-015）と書き込みの追跡（ADR-016）は共通コアのもの（JSInterpreter の ADR-019。台帳 XR-030）
-import { drive, TrackingRecorder, TrackedMap, noteHeapWrite } from 'js-interpreter/core';
+import { drive, Trampoline, PAUSE, TrackedMap, noteHeapWrite } from 'js-interpreter/core';
+import { PyRecorder } from './flows.js';
 
 export const MAX_RECURSION = 1000;
 
@@ -39,7 +41,7 @@ export const cloneValue = createCloner(pyCloneHook);
  * 写さずに済ませる（ADR-016、共通コアの write-tracking.js）。どちらも既定。false は、あり・なしのトレースを比べるテストに使う
  */
 export function createRecorder(maxSteps = 0, { share = true, trackWrites = true } = {}) {
-  return new TrackingRecorder(maxSteps, { clone: cloneValue, share, trackWrites });
+  return new PyRecorder(maxSteps, { clone: cloneValue, share, trackWrites });   // 実行の流れ（ジェネレーター。ADR-018）を記録する
 }
 
 /** Python のスコープ（関数の呼び出しごと・モジュール）。pyScope に静的に集めたローカル・global・nonlocal を持つ */
@@ -56,6 +58,7 @@ export class PyScope extends Scope {
 /** 関数本体で代入される名前（ローカル）と global/nonlocal 宣言を静的に集める */
 function analyzeScope(fnNode) {
   const locals = new Set(), globals = new Set(), nonlocals = new Set();
+  let isGenerator = false;
   const addTarget = (t) => {
     if (!t) return;
     if (t.type === 'Identifier') locals.add(t.name);
@@ -88,6 +91,7 @@ function analyzeScope(fnNode) {
         return;
       case 'ForOfStatement': addTarget(n.left); walk(n.right); walk(n.body); walk(n.orelse); return;
       case 'NamedExpression': locals.add(n.target.name); walk(n.value); return;
+      case 'YieldExpression': isGenerator = true; walk(n.argument); return;   // yield があればジェネレーター関数（ADR-018）
       case 'WithStatement': for (const it of n.items) { walk(it.context); addTarget(it.target); } walk(n.body); return;
       case 'MatchCase': patternNames(n.pattern).forEach(x => locals.add(x)); walk(n.guard); walk(n.body); return;
       case 'EmptyStatement': if (n.annotated) locals.add(n.annotated); return;   // 関数の中の「x: int」（ADR-011）
@@ -105,7 +109,7 @@ function analyzeScope(fnNode) {
   };
   walk(fnNode.expression ? fnNode.body : fnNode.body.body);
   for (const g of [...globals, ...nonlocals]) locals.delete(g);
-  return { locals, globals, nonlocals };
+  return { locals, globals, nonlocals, isGenerator };
 }
 
 const rootOf = (env) => { let e = env; while (e.parent) e = e.parent; return e; };
@@ -425,11 +429,19 @@ function* callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env = n
     // 組み込みの関数・メソッドは、引数や self の中身を書き換えうる（list.append・random.shuffle・next など）。控えめに、いつも
     // 終わった後に知らせる（例外で終わっても）。中から利用者の関数を呼び戻すときは、その前にも知らせる（書き換えの後に呼び戻すと、
     // 呼び戻した先の記録が古い外側のフレームを使わないように）。ADR-016
+    const rec = rt.recorder;
     try {
       return callee(args, kwargs, {
         rt, loc, env,
-        // 守り：今の組み込みは、書き換えてから ctx.call で呼び戻すことはない（sort の key も先に全部呼ぶ）。足したときのために知らせる
-        call: (fn, a, kw = {}) => { noteHeapWrite(); return callFunction(fn, a, kw, rt, depth, callDepth, loc, env); },
+        // 守り：今の組み込みは、書き換えてから ctx.call で呼び戻すことはない（sort の key も先に全部呼ぶ）。足したときのために知らせる。
+        // map・filter は値を取り出す時に呼ぶ（ADR-018）。取り出す所のコールスタックが作った時と違えば、深さを取り出す所に合わせる
+        call: (fn, a, kw = {}) => {
+          noteHeapWrite();
+          // 深さは評価器の側の値（記録器のずらし rec.shift を引いた値）で渡す
+          const delta = rec ? rec.callStack.length - (rec.shift?.cd ?? 0) - callDepth : 0;
+          if (delta === 0) return callFunction(fn, a, kw, rt, depth, callDepth, loc, env);
+          return callFunction(fn, a, kw, rt, lastDepth(rec) + 1 - (rec.shift?.d ?? 0), callDepth + delta, loc, env);
+        },
         binop: (op, a, b) => binop(op, a, b, loc),   // divmod・pow が演算子と同じ規則で計算するため
       });
     } finally {
@@ -447,6 +459,8 @@ function* callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env = n
   const fenv = new PyScope(callee.closure, 'function', callee.scope);
   fenv.fn = callee;   // super() が、実行中の関数（定義したクラス）と self を知るため
   const vals = bindArgs(callee, args, kwargs, fenv, loc);
+  // ジェネレーター関数は、本体を動かさずにジェネレーターを返す（最初の next() で動き始める。ADR-018）
+  if (callee.scope?.isGenerator) return makeGenerator(callee, fenv, vals, rt, depth, callDepth, loc);
   const recorder = rt.recorder;
   if (recorder) {
     // callId：呼び出しごとの番号。組み込み関数から同じ深さで続けて呼ばれる場合（sorted の key など）も区別できる
@@ -792,7 +806,7 @@ function* deleteTarget(t, env, rt, d, callDepth) {
  * 最初の iter だけを外側のスコープで評価する。各回のループ変数への代入は LoopBinding として記録する。
  * emit(cenv) は、すべての for と if を通った組み合わせごとに呼ばれるジェネレーター関数。
  */
-function* comprehend(node, env, rt, d, callDepth, emit) {
+function* comprehend(node, env, rt, d, callDepth, emit, first = undefined) {
   if (!node.pyScope) {
     const locals = new Set();
     const add = (t) => {
@@ -807,7 +821,8 @@ function* comprehend(node, env, rt, d, callDepth, emit) {
   function* loop(gi) {
     if (gi === node.generators.length) { yield emit(cenv); return; }
     const g = node.generators[gi];
-    const iterable = yield evaluate(g.iter, gi === 0 ? env : cenv, rt, d, callDepth);
+    // ジェネレーター式は、最初の反復できる物を作った時に評価してある（first。ADR-018）
+    const iterable = gi === 0 && first !== undefined ? first : yield evaluate(g.iter, gi === 0 ? env : cenv, rt, d, callDepth);
     const binding = { type: 'LoopBinding', loc: g.target.loc, end: g.target.end };
     for (const item of iterate(iterable, g.iter.loc)) {
       yield recorded(rt, binding, cenv, d, callDepth, bindTarget(g.target, item, cenv, rt, d + 1, callDepth));
@@ -818,6 +833,157 @@ function* comprehend(node, env, rt, d, callDepth, emit) {
   }
   yield loop(0);
 }
+
+// ── ジェネレーター（ADR-018。GoVisualizer の ADR-008 の 2） ───────────────────────
+
+/** yield で止まる合図（評価器のジェネレーターが駆動役へ渡す。ジェネレーターの駆動役が受け取って止まる） */
+class YieldSignal {
+  constructor(value) { this.value = value; }
+}
+const genSignal = (v) => (v instanceof YieldSignal ? PAUSE : undefined);
+
+/** 反復できる物か（ジェネレーター式は、最初の反復できる物を作った時に確かめる。CPython の iter() と同じ） */
+function checkIterable(v, loc) {
+  if (Array.isArray(v) || isStr(v) || v instanceof PyRange || isDict(v) || v instanceof PyIterator || v instanceof PyGenerator) return;
+  throw new PyError('TypeError', `${typeName(v)} は繰り返し（for など）に使えません`, loc);
+}
+
+/** 流れの名前に添える引数（長ければ切る） */
+function argsText(vals) {
+  const t = vals.map(v => repr(v)).join(', ');
+  return t.length > 30 ? `${t.slice(0, 29)}…` : t;
+}
+
+/**
+ * ジェネレーター関数を呼んで、ジェネレーターを作る。本体はまだ動かさない（最初の next() で、フレームを積んで動き始める）。
+ * ジェネレーターは実行の流れ（種類 generator）として記録する。最初のジェネレーターを作った時に、それまでの実行を main の流れにする
+ */
+function makeGenerator(callee, fenv, vals, rt, depth, callDepth, loc) {
+  const recorder = rt.recorder;
+  function* body() {
+    if (recorder) {
+      rt.callCount = (rt.callCount ?? 0) + 1;
+      recorder.pushFrame({ name: callee.name, loc: loc || { line: 0, column: 0 }, args: vals.map(a => cloneValue(a)), callId: rt.callCount }, fenv);
+    }
+    let result;
+    try {
+      result = yield evaluate(callee.body, fenv, rt, depth, callDepth + 1);
+    } finally {
+      if (recorder) recorder.popFrame();
+    }
+    if (result instanceof ReturnSignal) return result.value ?? null;
+    if (result instanceof ThrowSignal) throw result.value;
+    return null;
+  }
+  let flow = null;
+  if (recorder?.addFlow) {
+    if (!rt.mainFlow) {
+      rt.mainFlow = { id: 1, name: 'main', kind: 'main', state: 'running', wait: null };
+      rt.flowCount = 1;
+      rt.curFlow = rt.mainFlow;
+      recorder.addFlow(rt.mainFlow);
+      recorder.switchFlow(rt.mainFlow, null);
+    }
+    flow = { id: ++rt.flowCount, name: `gen: ${callee.name}(${argsText(vals)})`, kind: 'generator', state: 'waiting', wait: 'next', createdAt: loc ?? null };
+    recorder.addFlow(flow);
+  }
+  return new PyGenerator(callee.name, 'generator', { state: 'created', t: new Trampoline(body()), flow, rt, d: depth, stackAt: callDepth });
+}
+
+/**
+ * ジェネレーターを進める（next()・send()・close()、for・list() などの反復）。{ done, value } を返す（done のとき value は return の値）。
+ * ジェネレーター関数のものは、動いている間、next() を呼んだ流れのスタックの上につなげて記録する（流れの切り替え）。
+ * ジェネレーター式のものは流れにせず、反復している所の続きとして記録する
+ */
+function resumeGenerator(g, how, val, loc) {
+  const im = g.impl;
+  if (im.state === 'running') throw new PyError('ValueError', 'ジェネレーターは実行中です（自分自身を next() で進めようとしました）', loc);
+  if (im.state === 'done') return { done: true, value: null };
+  if (how === 'close') {
+    if (im.state === 'created') { finish(im); return { done: true, value: null }; }
+    // 止まっている yield の所で GeneratorExit を起こす
+    im.t.hasErr = true;
+    im.t.err = new PyRaise(makeException(EXCEPTIONS.GeneratorExit, []), loc, 'GeneratorExit');
+  } else if (im.state === 'created') {
+    if (how === 'send' && val !== null && val !== undefined) {
+      throw new PyError('TypeError', '動き始める前のジェネレーターに send() で送れるのは None だけです（最初は next() か send(None) で動かします）', loc);
+    }
+  } else {
+    im.t.resume(how === 'send' ? val : null);
+  }
+  const rt = im.rt, rec = rt?.recorder, flow = im.flow;
+  const caller = flow ? rt.curFlow : null;
+  // 作った所と違う深さの呼び出しの中で進めるときは、記録の深さを進めている所に合わせる（ジェネレーターのフレームは、next() を
+  // 呼んだ所のスタックの上につながる。ジェネレーター式は進めている所のフレームの中）。im.stackAt・im.d は作った時の評価器の側の深さ
+  const shiftSaved = rec?.shift ?? null;
+  const shift = rec ? { cd: rec.callStack.length - im.stackAt, d: lastDepth(rec) + 1 - im.d } : null;
+  if (flow) {
+    caller.state = 'waiting'; caller.wait = 'next';
+    flow.state = 'running'; flow.wait = null;
+    rt.curFlow = flow;
+    rec.switchFlow(flow, caller, 'next');
+  }
+  im.state = 'running';
+  if (rec) rec.shift = shift.cd === 0 ? null : shift;
+  let out, err = null;
+  try {
+    out = im.t.run(genSignal);
+  } catch (e) {
+    err = e;
+  } finally {
+    if (rec) rec.shift = shiftSaved;
+  }
+  im.state = err || out.done ? 'done' : 'suspended';
+  if (flow) {
+    flow.state = im.state === 'done' ? 'done' : 'waiting';
+    flow.wait = im.state === 'done' ? null : 'next';
+    caller.state = 'running'; caller.wait = null;
+    rt.curFlow = caller;
+    rec.updateFlow();
+    rec.switchFlow(caller, flow, 'yield');
+  }
+  if (how === 'close') {
+    if (err) {
+      const exc = toPyException(err);
+      if (exc && (exc.cls === EXCEPTIONS.GeneratorExit || exc.cls === EXCEPTIONS.StopIteration)) return { done: true, value: null };
+      throw err;
+    }
+    if (!out.done) throw new PyError('RuntimeError', 'ジェネレーターが GeneratorExit を無視しました（close() のあとに yield しています）', loc);
+    return { done: true, value: null };
+  }
+  if (err) {
+    // ジェネレーターの中から出た StopIteration は RuntimeError にする（PEP 479。CPython 3.7〜）
+    const exc = toPyException(err);
+    if (exc && exc.cls === EXCEPTIONS.StopIteration) throw new PyError('RuntimeError', 'ジェネレーターの中で StopIteration が起きました', loc);
+    throw err;
+  }
+  if (out.done) return { done: true, value: out.value ?? null };
+  return { done: false, value: out.op.value };
+}
+
+/** 最後のイベントの深さ（記録がなければ 0） */
+const lastDepth = (rec) => rec.trace[rec.trace.length - 1]?.depth ?? 0;
+
+function finish(im) {
+  im.state = 'done';
+  if (im.flow) { im.flow.state = 'done'; im.flow.wait = null; im.rt.recorder?.updateFlow(); }
+}
+
+/** yield from：反復できる物の要素を 1 つずつ yield する。ジェネレーターなら send() の値を渡し、return の値を式の値にする */
+function* yieldFrom(src, loc) {
+  if (src instanceof PyGenerator) {
+    let r = resumeGenerator(src, 'next', null, loc);
+    while (!r.done) {
+      const sent = yield new YieldSignal(r.value);
+      r = resumeGenerator(src, sent === null || sent === undefined ? 'next' : 'send', sent ?? null, loc);
+    }
+    return r.value;
+  }
+  for (const item of iterate(src, loc)) yield new YieldSignal(item);
+  return null;
+}
+
+setGeneratorResume(resumeGenerator);
 
 // ── 評価 ──────────────────────────────────────────────────────────────────────
 
@@ -1184,8 +1350,21 @@ function* _eval(node, env, rt, depth, callDepth) {
       assignName(node.target.name, v, target, node.target.loc);
       return v;
     }
-    case 'ListComprehension':
-    case 'GeneratorExpression': {   // ジェネレーター式は、その場で全部計算した list として扱う
+    case 'GeneratorExpression': {   // ジェネレーター式：最初の反復できる物だけを今評価し、残りは 1 つずつ（ADR-018）
+      const first = yield evaluate(node.generators[0].iter, env, rt, d, callDepth);
+      checkIterable(first, node.generators[0].iter.loc);
+      const t = new Trampoline(comprehend(node, env, rt, d, callDepth, function* (cenv) {
+        yield new YieldSignal(yield evaluate(node.element, cenv, rt, d, callDepth));
+      }, first));
+      return new PyGenerator('<genexpr>', 'genexpr', { state: 'created', t, flow: null, rt, d, stackAt: callDepth });
+    }
+    case 'YieldExpression': {   // ADR-018
+      if (node.delegate) return yield yieldFrom(yield ev(node.argument), node.argument.loc);
+      const v = node.argument ? yield ev(node.argument) : null;
+      const sent = yield new YieldSignal(v);
+      return sent ?? null;
+    }
+    case 'ListComprehension': {
       const out = [];
       yield comprehend(node, env, rt, d, callDepth, function* (cenv) { out.push(yield evaluate(node.element, cenv, rt, d, callDepth)); });
       return out;

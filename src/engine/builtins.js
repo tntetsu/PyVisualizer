@@ -9,6 +9,7 @@ import {
   intOp, normInt, makeSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator, clearKeys, userHash, hashKey,
+  PyGenerator, generatorResume,
 } from './values.js';
 
 import {
@@ -459,14 +460,23 @@ export const BUILTINS = {
     return sortItems([...iterate(args[0], ctx.loc)], kwargs, ctx);
   }),
   reversed: def('reversed', (args, _k, ctx) => [...iterate(args[0], ctx.loc)].reverse()),
+  // enumerate・zip・map・filter は、CPython と同じく 1 つずつ作るイテレーター（ジェネレーターや止まらないイテレーターを渡しても、
+  // 要るだけ進める。ADR-018）。引数の反復の始まり（iter()）は、作った時に行う
   enumerate: def('enumerate', (args, kwargs, ctx) => {
     const start = num(args[1] ?? kwargs.start ?? 0);
-    return [...iterate(args[0], ctx.loc)].map((v, i) => makeTuple([i + start, v]));
+    const it = iterate(args[0], ctx.loc);
+    return new PyIterator('enumerate', [], (function* () { let i = start; for (const v of it) yield makeTuple([i++, v]); })());
   }),
   zip: def('zip', (args, _k, ctx) => {
-    const lists = args.map(a => [...iterate(a, ctx.loc)]);
-    const n = Math.min(...lists.map(l => l.length));
-    return Array.from({ length: lists.length ? n : 0 }, (_, i) => makeTuple(lists.map(l => l[i])));
+    const its = args.map(a => iterate(a, ctx.loc));
+    return new PyIterator('zip', [], (function* () {
+      if (!its.length) return;
+      for (;;) {
+        const row = [];
+        for (const it of its) { const r = it.next(); if (r.done) return; row.push(r.value); }
+        yield makeTuple(row);
+      }
+    })());
   }),
   str:  defType('str', (args) => (args.length ? str(args[0]) : '')),
   repr: def('repr', (args) => repr(args[0])),
@@ -572,18 +582,23 @@ export const BUILTINS = {
   // ── 入門でよく使う組み込み関数（ADR-011） ──
   map: def('map', (args, _k, ctx) => {
     argCount('map', args, 2, 99, ctx.loc);
-    const lists = args.slice(1).map(a => [...iterate(a, ctx.loc)]);
-    const n = Math.min(...lists.map(l => l.length));
-    return new PyIterator('map', Array.from({ length: n }, (_, i) => ctx.call(args[0], lists.map(l => l[i]))));
+    const its = args.slice(1).map(a => iterate(a, ctx.loc));
+    return new PyIterator('map', [], (function* () {
+      for (;;) {
+        const row = [];
+        for (const it of its) { const r = it.next(); if (r.done) return; row.push(r.value); }
+        yield ctx.call(args[0], row);
+      }
+    })());
   }),
   filter: def('filter', (args, _k, ctx) => {
     argCount('filter', args, 2, 2, ctx.loc);
-    const items = [...iterate(args[1], ctx.loc)];
-    return new PyIterator('filter', items.filter(v => truthy(args[0] === null ? v : ctx.call(args[0], [v]))));
+    const it = iterate(args[1], ctx.loc);
+    return new PyIterator('filter', [], (function* () { for (const v of it) if (truthy(args[0] === null ? v : ctx.call(args[0], [v]))) yield v; })());
   }),
   iter: def('iter', (args, _k, ctx) => {
     argCount('iter', args, 1, 1, ctx.loc);
-    if (args[0] instanceof PyIterator) return args[0];
+    if (args[0] instanceof PyIterator || args[0] instanceof PyGenerator) return args[0];
     const kind = isList(args[0]) ? 'list_iterator' : isTuple(args[0]) ? 'tuple_iterator' : isStr(args[0]) ? 'str_ascii_iterator'
       : isDict(args[0]) ? 'dict_keyiterator' : isSet(args[0]) ? 'set_iterator' : args[0] instanceof PyRange ? 'range_iterator' : 'iterator';
     return new PyIterator(kind, [...iterate(args[0], ctx.loc)]);
@@ -591,10 +606,11 @@ export const BUILTINS = {
   next: def('next', (args, _k, ctx) => {
     argCount('next', args, 1, 2, ctx.loc);
     const it = args[0];
-    if (!(it instanceof PyIterator)) throw new PyError('TypeError', `${typeName(it)} はイテレーターではありません`, ctx.loc);
-    if (it.pos < it.items.length) return it.items[it.pos++];
+    if (!(it instanceof PyIterator) && !(it instanceof PyGenerator)) throw new PyError('TypeError', `${typeName(it)} はイテレーターではありません`, ctx.loc);
+    const r = it instanceof PyGenerator ? generatorResume(it, 'next', null, ctx.loc) : it.step();
+    if (!r.done) return r.value;
     if (args.length > 1) return args[1];
-    throw new PyRaise(makeException(EXCEPTIONS.StopIteration, []), ctx.loc, `StopIteration（${ctx.loc?.line}行目）`);
+    throw stopIteration(it instanceof PyGenerator ? r.value : null, ctx.loc);   // ジェネレーターの return の値は StopIteration の値（ADR-018）
   }),
   any: def('any', (args, _k, ctx) => { argCount('any', args, 1, 1, ctx.loc); for (const v of iterate(args[0], ctx.loc)) if (truthy(v)) return true; return false; }),
   all: def('all', (args, _k, ctx) => { argCount('all', args, 1, 1, ctx.loc); for (const v of iterate(args[0], ctx.loc)) if (!truthy(v)) return false; return true; }),
@@ -837,6 +853,12 @@ export function delAttr(obj, name, loc) {
 }
 
 /** obj.name を取り出す。メソッドは、呼び出し可能な JS 関数（self を束縛したもの）を返す */
+/** 反復の終わり（next()・send()）。value はジェネレーターの return の値（None なら持たない） */
+function stopIteration(value, loc) {
+  const has = value !== null && value !== undefined;
+  return new PyRaise(makeException(EXCEPTIONS.StopIteration, has ? [value] : []), loc, `StopIteration${has ? `: ${str(value)}` : ''}（${loc?.line}行目）`);
+}
+
 export function getAttr(obj, name, loc) {
   if (isModule(obj)) {
     if (Object.prototype.hasOwnProperty.call(obj.attrs, name)) return obj.attrs[name];
@@ -850,6 +872,8 @@ export function getAttr(obj, name, loc) {
     }
     if (Object.prototype.hasOwnProperty.call(obj.attrs, name)) return obj.attrs[name];
     if (name === 'args' && obj.args) return obj.args;
+    // StopIteration.value：ジェネレーターの return の値（ADR-018）
+    if (name === 'value' && obj.args && obj.cls.mro.includes(EXCEPTIONS.StopIteration)) return obj.args[0] ?? null;
     if (name === '__class__') return obj.cls;
     if (name === '__dict__') return makeDict(Object.entries(obj.attrs));
     if (cv !== undefined) return fromClass(cv, obj.cls, obj);
@@ -877,6 +901,17 @@ export function getAttr(obj, name, loc) {
   }
   if (typeof obj === 'function' && name === '__name__') return obj.pyName ?? obj.name;
   if (obj?.__type__ === 'JSFunction' && name === '__name__') return obj.name;   // 自作の関数の名前（デコレーターでよく使う。ADR-012）
+  // ジェネレーターの send・close（ADR-018）
+  if (obj instanceof PyGenerator && (name === 'send' || name === 'close')) {
+    return def(`generator.${name}`, (args, _k, ctx) => {
+      argCount(name, args, name === 'send' ? 1 : 0, name === 'send' ? 1 : 0, ctx.loc);
+      const r = generatorResume(obj, name, args[0] ?? null, ctx.loc);
+      if (name === 'close') return null;
+      if (!r.done) return r.value;
+      throw stopIteration(r.value, ctx.loc);
+    });
+  }
+  if (obj instanceof PyGenerator && name === '__name__') return obj.name;
   const table = isDeque(obj) ? DEQUE_TABLE : isList(obj) ? LIST_METHODS : isStr(obj) ? STR_METHODS
     : isDict(obj) && obj.subtype === 'Counter' ? COUNTER_TABLE : isDict(obj) ? DICT_METHODS : isSet(obj) ? SET_METHODS
     : isTuple(obj) ? { index: LIST_METHODS.index, count: LIST_METHODS.count } : null;

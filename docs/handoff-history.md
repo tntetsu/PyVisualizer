@@ -2,6 +2,17 @@
 
 [handoff.md](handoff.md) の古い「0. 最新」を、新しいものから順に置く（今の状態は handoff.md だけを見る）。
 
+## 2026-12-05（台帳 XR-031：画面でジェネレーターを見せた。CI のタグを上げて公開した）
+
+### 今の状態
+
+- **台帳 XR-031（JSVisualizer-multilang のセッションで直した）**：メモリのビューで、`yield` で止まっているジェネレーターの箱（「ジェネレーター count_up（8 行目の yield で止まっている）」と変数のマス）と、`g` からその箱への矢印が出る。終わったときに止まったままのジェネレーターに「リーク」と書かない
+  - 言語プロファイルに `generatorFlows: { word: ジェネレーター, leak: false }`（`src/lang/python.js`、`892073f`）。流れの種類は Go の iter.Pull も `generator` で区別できないので、言語で選ぶ（省くと Go の表示のまま）
+  - 画面：JSVisualizer `feature/multilang` `14106a4`、タグ `multilang-2026.12.05.2`（push 済み）。CppVisualizer の `check-siblings --all` で、変わったのは Python の `28_generators` の 4 件だけ（Java・JS は同じ。GoVisualizer の `test:dom` も同じ）。ADR-018 に追記（`7dab924`）
+  - CI の `VISUALIZER_REF` を `multilang-2026.12.05.2` に上げた（CLAUDE.md も。`29e94b2`）。`test:dom --base-visualizer multilang-2026.12.05` で変わったのは `28_generators` の 4 件だけ（メモリのビューの矢印 3 件（`expr3`・`human20`・`end`）・終わりのリークの印 1 件（`end|state`）。4 件とも読んで意図どおり。`capture-dom` は違いを 3 件までしか表示しないので、4 件目は上限を外した写しで読んだ（2026-12-05、次のセッション））
+  - 台帳：XR-031 を済みに（agentic-coding-notes `4fd9e13`・`b768fcd`。一覧は `node cross-repo/index.mjs` で作り直す）
+- **push・公開済み**（利用者の依頼のたびに）：PyVisualizer `29e94b2`（CI 47525126331 成功）。公開（run 47525266392 成功。公開版の app.bundle.js に `generatorFlows` があることを確かめた）。この引継ぎの更新（文書だけ）は push していない（HAR-008）
+
 ## 2026-12-05（台帳 XR-028：ジェネレーター（ADR-018）とサンプル 28 本目を push・公開した）
 
 ### 今の状態

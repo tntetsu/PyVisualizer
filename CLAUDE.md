@@ -48,7 +48,7 @@ PyVisualizer/
 │   ├── builtins.js           # 組み込み関数・list/str/dict のメソッド・f 文字列の書式指定
 │   ├── values.js             # 値の表現（int の number/BigInt・PyFloat・tuple・set・PyDict・PyRange。ADR-002・005）、repr/str、比較、反復
 │   ├── objects.js            # クラス（PyClass・C3 の MRO）・インスタンス・例外のクラスの階層・特殊メソッドの呼び出し（ADR-006）
-│   ├── flows.js              # 記録器 PyRecorder：ジェネレーター関数を実行の流れ（flow・flows）として記録する（ADR-018。GoVisualizer の GoRecorder の写し）
+│   ├── flows.js              # 記録器 PyRecorder：共通コアの FlowRecorder（ジェネレーター関数を実行の流れ flow・flows として記録する。ADR-018、台帳 XR-026）の派生。記録の深さのずらしだけを足す
 │   ├── modules.js            # import できるモジュール（実行ごとに作る。ADR-007・013）
 │   ├── lib/                  # math 以外のモジュール：random.js（CPython と同じ MT19937）・datetime.js（datetime・time）・collections.js（collections・copy・statistics・string）。ADR-013
 │   ├── messages-en.js        # エラーメッセージの英語化（日本語の文型 → CPython と同じ英語。ADR-010）
@@ -131,7 +131,7 @@ node scripts/compare-traces.mjs --save｜--check <記録.json>   # 全サンプ�
 node scripts/compare-tracking.mjs      # 書き込みの追跡（ADR-016）のあり・なしで、全サンプル・テストケースのトレースが同じか（約 30 秒。評価器に書き換えの所を足したら）
 ```
 
-> **依存先**：`js-interpreter` は JSInterpreter の作業ブランチ `feature/interp-core` を指す（`file:../JSInterpreter-core`。`git -C ../JSInterpreter worktree add ../JSInterpreter-core feature/interp-core` で作る）。共通コア（`js-interpreter/core`）は main（master）にはまだない（学期後にマージ）。`js-visualizer` は JSVisualizer の作業ブランチ `feature/multilang` を指す（`file:../JSVisualizer-multilang`。`git -C ../JSVisualizer worktree add ../JSVisualizer-multilang feature/multilang` で作る。言語プロファイルは main にはまだない）。CI（`.github/workflows/deploy.yml`）は、兄弟リポジトリをブランチの最新ではなくタグ（ワークフローの `env`）で固定して取得する。いまの最新は JSInterpreter の `multilang-core-2026.12.04`・`multilang-master-2026.11.25.2`、JSVisualizer の `multilang-2026.12.05.2`（2026-12-05 に上げた。ジェネレーターの画面（台帳 XR-031・ADR-018 の追記）。`node scripts/capture-dom.mjs --base-visualizer multilang-2026.12.05` で、変わったのは `28_generators` だけであることを確かめた。その前の `multilang-2026.12.05` は、共通コアの駆動役・書き込みの追跡へ移した（台帳 XR-030）。CI のタグと同じことを `tests/harness.test.js` が確かめる）。土台を変えたら兄弟リポジトリに新しいタグを付け、`env` を書き換える（[docs/multilang-plan.md](docs/multilang-plan.md) 3.1 節）。
+> **依存先**：`js-interpreter` は JSInterpreter の作業ブランチ `feature/interp-core` を指す（`file:../JSInterpreter-core`。`git -C ../JSInterpreter worktree add ../JSInterpreter-core feature/interp-core` で作る）。共通コア（`js-interpreter/core`）は main（master）にはまだない（学期後にマージ）。`js-visualizer` は JSVisualizer の作業ブランチ `feature/multilang` を指す（`file:../JSVisualizer-multilang`。`git -C ../JSVisualizer worktree add ../JSVisualizer-multilang feature/multilang` で作る。言語プロファイルは main にはまだない）。CI（`.github/workflows/deploy.yml`）は、兄弟リポジトリをブランチの最新ではなくタグ（ワークフローの `env`）で固定して取得する。いまの最新は JSInterpreter の `multilang-core-2026.12.05`・`multilang-master-2026.11.25.2`（共通コアは 2026-12-05 に上げた。実行の流れの記録 `FlowRecorder` を共通コアへ移した（台帳 XR-026）。`PyRecorder` はその派生。移す前と後のトレースが全サンプル・テストケースの 170 件で同じ）、JSVisualizer の `multilang-2026.12.05.2`（2026-12-05 に上げた。ジェネレーターの画面（台帳 XR-031・ADR-018 の追記）。`node scripts/capture-dom.mjs --base-visualizer multilang-2026.12.05` で、変わったのは `28_generators` だけであることを確かめた。その前の `multilang-2026.12.05` は、共通コアの駆動役・書き込みの追跡へ移した（台帳 XR-030）。CI のタグと同じことを `tests/harness.test.js` が確かめる）。土台を変えたら兄弟リポジトリに新しいタグを付け、`env` を書き換える（[docs/multilang-plan.md](docs/multilang-plan.md) 3.1 節）。
 
 > テストは Jest ではなく Node 標準の `node:test` を使う（ES modules のまま追加の設定なしで動くため）。
 

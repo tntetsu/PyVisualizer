@@ -118,11 +118,11 @@ npm run coverage:check                 # カバレッジの抜けの確認：テ
 npm run test:dom                       # 画面の回帰テスト：HEAD（--base で変更可）と作業中のソースで、全サンプル × 5 位置 × 全タブの表示を比べる（約 4 分）
 node scripts/capture-dom.mjs --base-visualizer <画面のタグ>   # 比べる相手だけ古い画面でビルドする（画面のタグを上げるとき）
 node scripts/capture-dom.mjs --base-core <共通コアのタグ>   # 比べる相手だけ古い共通コアでビルドする（共通コアのタグを上げるとき）
-npm run mutation:check                 # わざと壊す確認（mutation）：表の壊し方をテストが見つけるか（テスト・hook を変えたとき）
+npm run mutation:check                 # わざと壊す確認（mutation）：表の壊し方をテストが見つけるか（前に通ってから壊すファイル・テストのファイル・壊し方が変わった通りだけ。-- --all で全部（約 3 分））
 npm run doctor                         # 開発環境の点検（python3・兄弟の worktree のタグ・Chromium・hooks）
 node scripts/run.mjs program.py [--en] # エンジンだけで実行（出力と例外を表示。同じ名前の .stdin を input() が読む）
 node scripts/shot.mjs 14_binary_tree --human 6 --tab memory -o <出力.png>   # 1 つの場面の撮影
-node scripts/harness-stamp.mjs check coverage｜test-dom｜mutation            # 印が今のソースと合うか
+node scripts/harness-stamp.mjs check coverage｜test-dom   # 印が今のソースと合うか（わざと壊す確認は node scripts/mutation-check.mjs --status [ファイル…]）
 node scripts/build.mjs --serve         # http://127.0.0.1:8123/ で確認（ふさがっていれば次のポート）
 node scripts/capture-manual-screenshots.mjs   # 画面を変えたらマニュアルのスクリーンショットを撮り直す
 node scripts/capture-spike.mjs <出力先> [サンプルid...]   # スクリーンショットの収集
@@ -169,6 +169,6 @@ Python の意味論の正しさは、同じプログラムを CPython（`python3
 
 - `src/`・`tests/`・`samples/` を変えたら `npm run coverage:check`。テストが通っていない行のうち、`tests/coverage-allowlist.json` に理由のないものが出たら、CPython と比べられるものは `tests/cases/` に、比べられないものは `tests/*.test.js` にテストを足す。届かない守りの行だけ、理由を書いて登録する。CI も同じものを流す
 - 画面に出るもの（エンジン・言語プロファイル・画面の入口・サンプル）を変えたら `npm run test:dom` を流し、出た違いが意図どおりかを読む。表示が変わったときは、コミットのメッセージに「test:dom」と意図を書く
-- テスト・hook を変えたら `npm run mutation:check`（わざと壊す確認（mutation）。壊し方の表は `scripts/mutation-check.mjs`。テストを弱めていないかの確認）
+- テスト・hook を変えたら `npm run mutation:check`（わざと壊す確認（mutation）。壊し方の表は `scripts/mutation-check.mjs`。テストを弱めていないかの確認）。ふだんは変わった通りだけを流す（コミットするファイルに関わる通りの印を hook が照らし合わせる）。全部の通り（`-- --all`）は高々 1 日 1 回、人の手で流す。CI には載せない（HAR-015、台帳 XR-034）
 - 文書（CLAUDE.md・`docs/`・README・`manual/`）を変えたら、hook がその場で `tests/docs.test.js`・`tests/manual.test.js` を流す
 - 3 つの確認が要るときは、1 つのコマンドで `&` と `wait` で同時に流し、`run_in_background` で終わりの知らせを待つ（わざと壊す確認は作業ツリー 4 つで並べる。2026-12-05 に 3 つ同時で約 5 分）。終わりを `while pgrep -f …` で待たない（自分に当たって抜けない。hook が止める。HAR-013）

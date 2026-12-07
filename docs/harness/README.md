@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-035 -->
+<!-- 反映済み: Cpp-HAR-036 -->
 # ハーネス（エージェントが動く環境）の記録
 
 PyVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。計画は [harness-plan.md](../harness-plan.md)。
@@ -22,11 +22,11 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | CI を無駄に走らせない。push の実行で公開の実行を取り消さない | `deploy.yml` の push の `paths-ignore`（`docs/**`・`*.md`。文書のテストはコミットの前に hook が流す）と、`concurrency` の `group` に `github.event_name`（HAR-008、Cpp-HAR-028） | `tests/harness.test.js` |
 | `src/`・`tests/`・`samples/` を変えたら、コミットの前に `npm run coverage:check` を通す | `coverage:check` が通ると印（`.harness/coverage.json`、確かめたファイルの中身のハッシュ）を書き、hook [`.claude/hooks/commit-gate.py`](../../.claude/hooks/commit-gate.py) が `git commit` の前に照らし合わせる | `tests/harness.test.js` |
 | 画面に出るもの（エンジン・言語プロファイル・画面の入口・サンプル）を変えたら、コミットの前に `npm run test:dom` を流し、違いを読む | `test:dom` が全サンプルを比べ終わると印（`.harness/test-dom.json`、表示が変わったサンプルの数も）を書き、`commit-gate.py` が照らし合わせる。表示が変わったときは、コミットのメッセージに「test:dom」と意図した違いを書かないと通さない | `tests/harness.test.js` |
-| テスト・hook を変えたら、わざと壊したコードをテストが見つけることを確かめる（テストを弱めない） | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（`npm run mutation:check`）が、表の壊し方のすべてをテストが見つけたら印（`.harness/mutation.json`）を書き、`commit-gate.py` が `tests/`・`.claude/hooks/` を変えたコミットの前に照らし合わせる。壊す場所がソースにあるかは `npm test` が先に確かめる（HAR-010、Cpp-HAR-031） | `tests/harness.test.js` |
+| テスト・hook・ソースを変えたら、わざと壊したコードをテストが見つけることを確かめる（テストを弱めない） | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（`npm run mutation:check`）が、表の壊し方（2026-12-07 時点で 74 通り）のうち、前に通ってから壊し方・壊すファイル・テストのファイルが変わった通りだけを流し、見つけた通りの鍵を印（`.harness/mutation.json`）に書く。`commit-gate.py` がコミットするファイルに関わる通りの印を照らし合わせる。全部の通り（`--all`）は高々 1 日 1 回、人の手で流し、1 日以上たったら SessionStart の hook が知らせる。壊す場所がソースにあるかは `npm test` が先に確かめる（HAR-010・HAR-015、Cpp-HAR-031・036） | `tests/harness.test.js` |
 | 画面（JSVisualizer の作業ブランチ）にタグを付ける前に、JS・Python・Java・C の画面が変わらないことを確かめる | `commit-gate.py` が `../JSVisualizer-multilang` での `git tag` の前に、CppVisualizer の印（`../CppVisualizer/.harness/siblings.json`。CppVisualizer の `node scripts/check-siblings.mjs --all` が書く）を照らし合わせる | `tests/harness.test.js` |
 | ほかのリポジトリのセッションと同時に道具を動かせる（ポートを決め打ちにしない） | 配信のサーバーは [`scripts/lib/serve-free.mjs`](../../scripts/lib/serve-free.mjs) で立て、ふさがっていたら次のポートを使う（Cpp-HAR-023。台帳 XR-010）。マニュアルの撮影は OS に空いているポートを選ばせる | `tests/harness.test.js`（`scripts/` が esbuild の `serve` を直接呼ばないことも） |
 | 画面の取り込みは、表示が落ち着いてから・`?code=` のサンプルを読み終えてから行う | [`scripts/lib/dom-capture.mjs`](../../scripts/lib/dom-capture.mjs)（Cpp-HAR-013・015・025、Java-HAR-002）。`test:dom` と JS 版の比較（`scripts/capture-js-dom.mjs`。HAR-004・台帳 XR-004）が使う | `tests/harness.test.js` |
-| 確認の途中でソースが変わったら、確かめたことにしない | `coverage:check`・`test:dom`・`mutation:check` は、始まりと終わりのハッシュが違えば印を書かない（Cpp-HAR-004） | — |
+| 確認の途中でソースが変わったら、確かめたことにしない | `coverage:check`・`test:dom` は、始まりと終わりのハッシュが違えば印を書かない。`mutation:check` は、途中でファイルが変わった通りを印に書かない（Cpp-HAR-004） | — |
 | 利用者に見える例のある ADR には、例のテストを付ける。済みの Phase には報告書。文書が指すファイルは実在する | テスト | [`tests/docs.test.js`](../../tests/docs.test.js) |
 | エラーの日本語と英語（CPython の文面）を対にする | テスト（ADR-010） | `tests/messages-en.test.js` |
 | 文書（CLAUDE.md・`docs/`・README・`manual/`）を変えたら、コミットの前に文書のテストを通す | `commit-gate.py` が、その場で `tests/docs.test.js`・`tests/manual.test.js`（数秒）を流し、失敗したら止める（印は使わない。Cpp-HAR-022） | `tests/harness.test.js` |
@@ -37,7 +37,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | マニュアルの画像・ページの中のリンクが切れていない。日本語版と英語版の節・画像・使える範囲の表のコードがそろっている。サンプルの数が合っている | テスト（Cpp-HAR-019） | [`tests/manual.test.js`](../../tests/manual.test.js) |
 | CPython と同じに動く | テスト（`python3` と比べる。出力・例外・英語のメッセージ、変数の状態の変化、書式、演算子の優先順位。HAR-002） | `tests/oracle.test.js`・`tests/line-state.test.js`・`tests/format.test.js`・`tests/precedence.test.js` |
 
-**わざと壊す確認（mutation）について**：ミューテーションテスト（mutation testing）の考え方で、テストされる側のコードをわざと壊し、テストが失敗する（誤りを見つける）ことを確かめる。一般のミューテーションテストの道具（Stryker・PIT など）は、決まった規則でコード全体から壊し方を機械的に大量に作るが、このリポジトリのものは、過去の不具合・ADR の決定・写した hook と文書の約束から、見張り続けたい誤りを人が 1 つずつ選んで表（`scripts/mutation-check.mjs` の `MUTATIONS`）に書き、壊し方ごとに見つけるはずのテストを決めておき、1 つでも見逃したら失敗にする。網羅的なものではない（2026-12-01 時点で 48 通り。エンジンの過去の失敗 21・hook と道具と CI 19・文書 8）。文書では「わざと壊す確認（mutation）」のように両方を書く。
+**わざと壊す確認（mutation）について**：ミューテーションテスト（mutation testing）の考え方で、テストされる側のコードをわざと壊し、テストが失敗する（誤りを見つける）ことを確かめる。一般のミューテーションテストの道具（Stryker・PIT など）は、決まった規則でコード全体から壊し方を機械的に大量に作るが、このリポジトリのものは、過去の不具合・ADR の決定・写した hook と文書の約束から、見張り続けたい誤りを人が 1 つずつ選んで表（`scripts/mutation-check.mjs` の `MUTATIONS`）に書き、壊し方ごとに見つけるはずのテストを決めておき、1 つでも見逃したら失敗にする。網羅的なものではない（2026-12-07 時点で 74 通り）。文書では「わざと壊す確認（mutation）」のように両方を書く。
 
 **まだ文章だけのルール**：ドキュメントを日本語の平易な文で書く、ADR の例のテストは「直す前のコードで失敗することを確かめてから足す」、テストケースの 1 行に複数の文を書かない（変数の状態の比較が合わなくなる）、`docs/multilang-plan.md` を変えるときはほかの言語への影響を確かめる（機械で確かめにくいもの）。
 
@@ -68,6 +68,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [012](HAR-012-ui-deep-recursion.md) | 呼び出しの深さの上限で画面が動くかを確かめるテストがなかった（Cpp-HAR-033。CppVisualizer で上限を 3,000 段にして画面が止まった。台帳 XR-021） | `tests/ui-deep-recursion.test.js`（上限の深さの止まらない再帰をブラウザで最後まで進め、全タブを開く）。わざと壊す確認に 1 通り | 済み |
 | [013](HAR-013-pgrep-wait-and-parallel-mutation.md) | 確認の終わりを `while pgrep -f …` で待つと自分に当たって抜けない。わざと壊す確認が順に流れて長い（Cpp-HAR-034。台帳 XR-022） | hook `command-guard.py` が待ちの `pgrep -f`・kill に渡す形を止める（Monitor にも）。`mutation-check.mjs` を作業ツリー 4 つで並べる。わざと壊す確認に 3 通り | 済み |
 | [014](HAR-014-quoted-redirect-misread.md) | 運用中のリポジトリを守る hook が、引用符の中の `>`・`;`・`|` をリダイレクト・区切りと読む（Cpp-HAR-035。台帳 XR-023） | `protect-production.py` が引用符の中を伏せてから区切りとリダイレクトを探す。わざと壊す確認に 2 通り | 済み |
+| [015](HAR-015-mutation-changed-only.md) | わざと壊す確認（mutation）を、テスト・hook を変えるたびに全部の通り流していたが、テストの穴はほぼすべて壊し方を足したときに見つかっていた（Cpp-HAR-036。台帳 XR-034） | `mutation-check.mjs`（通りごとの印・変わった通りだけ・`--all`・`--status`）・`commit-gate.py`（関わる通りの印だけ）・`handoff-show.py`（全部を流してから 1 日たったら知らせる）。わざと壊す確認に 6 通り | 済み |
 
 ## エージェントが使う道具
 
@@ -77,8 +78,8 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | カバレッジの抜け | `npm run coverage:check`（通ると印を書く） |
 | 画面の回帰 | `npm run test:dom`（HEAD と作業中のソース。全サンプルを比べると印を書く）、`--base-visualizer <画面のタグ>`（比べる相手だけ古い画面で。画面のタグを上げるとき） |
 | JS 版の画面の比較 | `node scripts/capture-js-dom.mjs <JSVisualizer> <出力.json>` を 2 つのビルドで流し、`--compare A.json B.json` |
-| わざと壊す確認（mutation） | `npm run mutation:check [名前の一部]`（全部を流して見逃しがなければ印を書く） |
-| 印の確認 | `node scripts/harness-stamp.mjs check coverage｜test-dom｜mutation` |
+| わざと壊す確認（mutation） | `npm run mutation:check`（前に通ってから変わった通りだけ）・`-- --all`（全部。約 3 分。高々 1 日 1 回、人の手で）・`-- 名前の一部`（見つけた通りを印に足す） |
+| 印の確認 | `node scripts/harness-stamp.mjs check coverage｜test-dom`・`node scripts/mutation-check.mjs --status [ファイル…]`（わざと壊す確認は通りごと） |
 | 環境の点検 | `npm run doctor`（python3・兄弟の worktree のタグ・CI と同じ作ったファイル・Chromium・hooks） |
 | 全サンプル × 全タブの撮影 | `node scripts/capture-spike.mjs <出力先>` |
 | 1 つの場面の撮影 | `node scripts/shot.mjs <サンプル｜ファイル.py> --human 6 --tab memory -o 出力.png`（同じ名前の `.stdin` を入力欄に入れる） |

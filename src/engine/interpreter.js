@@ -836,9 +836,12 @@ function* comprehend(node, env, rt, d, callDepth, emit, first = undefined) {
 
 // ── ジェネレーター（ADR-018。GoVisualizer の ADR-008 の 2） ───────────────────────
 
-/** yield で止まる合図（評価器のジェネレーターが駆動役へ渡す。ジェネレーターの駆動役が受け取って止まる） */
+/**
+ * yield で止まる合図（評価器のジェネレーターが駆動役へ渡す。ジェネレーターの駆動役が受け取って止まる）。
+ * loc：yield from で内側に任せて止まるときの yield from の場所（止まった流れの行にする。台帳 XR-040）
+ */
 class YieldSignal {
-  constructor(value) { this.value = value; }
+  constructor(value, loc = null) { this.value = value; this.loc = loc; }
 }
 const genSignal = (v) => (v instanceof YieldSignal ? PAUSE : undefined);
 
@@ -940,6 +943,7 @@ function resumeGenerator(g, how, val, loc) {
     caller.state = 'running'; caller.wait = null;
     rt.curFlow = caller;
     rec.updateFlow();
+    flow.pausedAt = !err && !out.done ? out.op.loc : null;
     rec.switchFlow(caller, flow, 'yield');
   }
   if (how === 'close') {
@@ -969,17 +973,20 @@ function finish(im) {
   if (im.flow) { im.flow.state = 'done'; im.flow.wait = null; im.rt.recorder?.updateFlow(); }
 }
 
-/** yield from：反復できる物の要素を 1 つずつ yield する。ジェネレーターなら send() の値を渡し、return の値を式の値にする */
-function* yieldFrom(src, loc) {
+/**
+ * yield from：反復できる物の要素を 1 つずつ yield する。ジェネレーターなら send() の値を渡し、return の値を式の値にする。
+ * loc：反復できる物の場所（エラーの場所）。at：yield from の場所（止まった流れの行）
+ */
+function* yieldFrom(src, loc, at) {
   if (src instanceof PyGenerator) {
     let r = resumeGenerator(src, 'next', null, loc);
     while (!r.done) {
-      const sent = yield new YieldSignal(r.value);
+      const sent = yield new YieldSignal(r.value, at);
       r = resumeGenerator(src, sent === null || sent === undefined ? 'next' : 'send', sent ?? null, loc);
     }
     return r.value;
   }
-  for (const item of iterate(src, loc)) yield new YieldSignal(item);
+  for (const item of iterate(src, loc)) yield new YieldSignal(item, at);
   return null;
 }
 
@@ -1359,7 +1366,7 @@ function* _eval(node, env, rt, depth, callDepth) {
       return new PyGenerator('<genexpr>', 'genexpr', { state: 'created', t, flow: null, rt, d, stackAt: callDepth });
     }
     case 'YieldExpression': {   // ADR-018
-      if (node.delegate) return yield yieldFrom(yield ev(node.argument), node.argument.loc);
+      if (node.delegate) return yield yieldFrom(yield ev(node.argument), node.argument.loc, node.loc);
       const v = node.argument ? yield ev(node.argument) : null;
       const sent = yield new YieldSignal(v);
       return sent ?? null;

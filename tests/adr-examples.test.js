@@ -527,3 +527,38 @@ test('ADR-018 例4：send() で値を送り、yield の式の値として受け�
   ].join('\n');
   assert.deepEqual(output(src), ['5 8', 'a b', 'end']);
 });
+
+/** 「人」の単位で最後まで進めて、止まった行（ジェネレーターの中は「行 g」）を並べる */
+function humanStops(src) {
+  const dbg = new PyDebugger(src);
+  const stops = [];
+  while (!dbg.humanStep().done) {
+    const ev = dbg.getCurrentEvent();
+    stops.push(`${ev.loc.line}${ev.flow != null && ev.flow !== 1 ? ' g' : ''}`);
+  }
+  return stops;
+}
+const count = (xs, x) => xs.filter(v => v === x).length;
+const GEN3 = 'def gen():\n    i = 0\n    while i < 3:\n        yield i\n        i += 1\n\n';
+
+test('ADR-018 例7（台帳 XR-040）：for でジェネレーターを回すとき、本体の print(v) の行には 1 回に 1 度だけ止まる', () => {
+  const stops = humanStops(GEN3 + 'for v in gen():\n    print(v)\n');
+  assert.equal(count(stops, '8'), 3);
+  assert.equal(count(stops, '3 g'), 4);   // while の条件には毎回止まる（最後の i < 3 が偽の回も）
+});
+
+test('ADR-018 例8（台帳 XR-040）：別の関数の中から next() で再開しても、ジェネレーターの while の条件に止まる', () => {
+  const stops = humanStops(GEN3 + 'def f(g):\n    return next(g)\n\ng = gen()\na = next(g)\nb = f(g)\nc = next(g)\n');
+  assert.equal(count(stops, '3 g'), 3);
+  // f の中から再開した回：止まっていた yield（4 行目）から続き、i += 1（5 行目）の後に while の条件（3 行目）、yield（4 行目）
+  const k = stops.indexOf('8');
+  assert.deepEqual(stops.slice(k).filter(s => s.endsWith('g')).slice(0, 5), ['4 g', '5 g', '5 g', '3 g', '4 g']);
+});
+
+test('ADR-018 例9（台帳 XR-040）：yield from で内側のジェネレーターに任せて止まっている外側は、yield from の行で止まっている', () => {
+  const src = 'def inner():\n    yield 1\n    yield 2\n\ndef outer():\n    yield from inner()\n    yield 3\n\ng = outer()\na = next(g)\nb = next(g)\nc = next(g)\n';
+  const dbg = new PyDebugger(src);
+  const outerLine = (line) => dbg.trace.find(e => e.phase === 'exit' && e.nodeType === 'AssignmentExpression' && e.loc.line === line)
+    .flows.find(f => f.name === 'gen: outer()').loc.line;
+  assert.deepEqual([outerLine(10), outerLine(11), outerLine(12)], [6, 6, 7]);
+});

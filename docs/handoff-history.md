@@ -2,6 +2,32 @@
 
 [handoff.md](handoff.md) の古い「0. 最新」を、新しいものから順に置く（今の状態は handoff.md だけを見る）。
 
+## 2026-12-07（台帳 XR-035・XR-036 の写し：HAR-016・HAR-017。コミット 9934c62。push 済み）
+
+### 今の状態
+
+- **台帳 XR-036 の写し**（利用者の依頼。正は CppVisualizer の HAR-038 の追記、aae21af）：HAR-016。画面の作業ブランチ（JSVisualizer の a88ca48）から手元のビルドが落ちていた（確かめた）
+  - `scripts/build.mjs`：`engineStub(dir)`（画面のソースが `interpreter.bundle.js` から import する名前を集める。入れ子・`as`）。`node scripts/build.mjs` は通る
+  - `scripts/capture-dom.mjs`：比べる相手をその `build.mjs` でビルドできないときだけ、今の `build.mjs` を写してビルドし直し、表示する
+- **台帳 XR-035 の写し**（正は CppVisualizer の HAR-037、8bf254a）：HAR-017。`scripts/mutation-check.mjs` に `spawnGroup`・`killGroup`・`staleMutationDirs`、作業ツリーの名前を `pyv-mutation-<pid>-…` に。写す前の `/tmp/pyv-mutation-*`・`git worktree list` の残りはなし
+- `tests/harness.test.js` に 3 つ（36 件通過）、わざと壊す確認に 4 通り（計 78 通り）。`npm test` 525 件通過、文書のテストも通過
+- 記録：`docs/harness/HAR-016-…`・`HAR-017-…`、`docs/harness/README.md`（表・先頭の印「反映済み: Cpp-HAR-038」・78 通り）
+- **コミット済み** `9934c62`（利用者「コミットしてください」）。**push 済み**（利用者「push してください」。CI 47759500663 成功、75 秒）。公開はしていない（画面は変わらない）。この引継ぎの更新はコミットしていない（HAR-008。次のコミットと一緒に出す）
+
+### 次のセッションの最初にやること
+
+1. 重い確認は済み（2026-12-07、利用者の合図のあと 3 つ同時）：`coverage:check` 通過（古い登録 1 件は前からの parse.js のデコレーターの行）。`test:dom` は「比べる相手の scripts/build.mjs ではビルドできないので、今の scripts/build.mjs でビルドします」と出て 28 本・1988 件すべて同じ。`mutation:check`（引数なし）は変わった 35 通り（78 通りのうち）をすべて見つけた。流した後の `/tmp/pyv-mutation-*`・`git worktree list` に残りなし
+2. 決まった次の作業はない。利用者に聞く。push・公開はそのたびに確認を取る
+3. 台帳 XR-035・XR-036 へは CppVisualizer のセッションがまとめて書く。渡す分：HAR-016・HAR-017・`9934c62`・わざと壊す確認 35 通り（78 通りのうち）・test:dom 28 本 1988 件同じ（比べる相手は今の build.mjs で作り直し）・/tmp の残りなし
+
+### 利用者とのやり取りで決まっていること
+
+- push・タグの push・公開（ワークフローの手動の実行）は、その回ごとに利用者の確認を取る
+- 説明では `mutation:check` を「わざと壊す確認（mutation）」と両方書く
+- ハーネスは学期中は CppVisualizer の写し。共有の置き場は学期後に agentic-coding-notes に作る（台帳 XR-009）
+- agentic-coding-notes でコミットするときは、自分が変えたファイルだけを名指しする（hook が強制する）
+- 重い確認（mutation:check・coverage:check・test:dom）は、ほかのリポジトリと並べないよう、流す前に利用者に声をかける（2026-12-07）
+
 ## 2026-12-07（台帳 XR-034 の写し：わざと壊す確認（mutation）を、ふだんは変わった通りだけ流す。HAR-015。push 済み）
 
 ### 今の状態

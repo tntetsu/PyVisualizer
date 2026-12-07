@@ -19,4 +19,21 @@ export class PyRecorder extends FlowRecorder {
     if (this.shift) { depth += this.shift.d; callDepth += this.shift.cd; }
     return super.enter(node, env, depth, callDepth);
   }
+
+  /**
+   * 共通コアは、止まった流れの行を最後のイベントの行から取る。yield from で内側に任せて止まった外側の流れは、最後のイベントが内側の
+   * yield なので、評価器が書いた yield from の場所（流れの物の pausedAt）を、切り替える間だけ最後のイベントの行として読ませる
+   * （台帳 XR-040。JSInterpreter の feature/js-lezer の ADR-106 の決定 11 と同じ。共通コアは変えない）
+   */
+  switchFlow(next, prev, how) {
+    const last = this.trace[this.trace.length - 1];
+    if (how !== 'yield' || !prev?.pausedAt || !last) return super.switchFlow(next, prev, how);
+    const loc = last.loc;
+    last.loc = prev.pausedAt;
+    try {
+      return super.switchFlow(next, prev, how);
+    } finally {
+      last.loc = loc;
+    }
+  }
 }

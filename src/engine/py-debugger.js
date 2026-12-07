@@ -91,9 +91,14 @@ export class PyDebugger extends TraceDebugger {
    */
   _getHumanIndices() {
     if (this._humanIndices) return this._humanIndices;
-    const set = super._getHumanIndices();
     const trace = this.trace;
-    if (!trace.some(ev => ev.flow != null)) return set;
+    if (!trace.some(ev => ev.flow != null)) return super._getHumanIndices();
+    // 全体の計算は、関数の呼び出し（ジェネレーターを動かす next() など）の停止点のため。ループの条件は、ループの範囲の
+    // 同じ深さの exit を拾うので、ほかの流れのイベントがはさまると、その流れの式（main の print(v) など）にも止まる。
+    // そこでループは全体の計算から外し、流れごとの計算に任せる（台帳 XR-040。JSInterpreter の feature/js-lezer と同じ）
+    const cat = this.nodeCategories;
+    const set = humanIndicesOf(trace, { ...cat, condLoop: [], forLoop: [] });
+    this._humanIndices = set;
     const byFlow = new Map();   // 流れ → その流れのイベントのトレースでの位置
     trace.forEach((ev, i) => {
       const f = ev.flow ?? 1;
@@ -102,11 +107,14 @@ export class PyDebugger extends TraceDebugger {
     });
     for (const idx of byFlow.values()) {
       const local = new Map(idx.map((g, l) => [g, l]));
-      // 対のイベントがこの流れにない（まだ終わっていない）ものは、流れの終わりまで続くとする
-      const sub = idx.map(g => ({ ...trace[g], matchIdx: trace[g].matchIdx >= 0 && local.has(trace[g].matchIdx) ? local.get(trace[g].matchIdx) : -1 }));
-      const lastOpen = sub.length;
-      for (const ev of sub) if (ev.matchIdx === -1 && ev.phase === 'enter') ev.matchIdx = lastOpen;
-      const part = TraceDebugger.prototype._getHumanIndices.call({ trace: sub, nodeCategories: this.nodeCategories, _humanIndices: null });
+      // 対のイベントがこの流れにない（まだ終わっていない）enter は、流れの終わりまで続くとする
+      const sub = idx.map(g => ({ ...trace[g], matchIdx: local.get(trace[g].matchIdx) ?? -1 }));
+      for (const ev of sub) if (ev.matchIdx === -1 && ev.phase === 'enter') ev.matchIdx = sub.length;
+      // 深さは、この流れのイベントの入れ子で数え直す。ジェネレーターを再開した所の深さは再開した側（next() を呼んだ関数）で決まり、
+      // 止まる前と違うことがある（台帳 XR-040）
+      let open = 0;
+      for (const ev of sub) ev.depth = ev.phase === 'enter' ? open++ : --open;
+      const part = humanIndicesOf(sub, cat);
       for (const l of part) if (l < idx.length) set.add(idx[l]);
     }
     // ジェネレーターが yield で止まる（ほかの流れに切り替わる）直前。その前の停止点が同じ流れの同じ行なら（止まったままの
@@ -122,6 +130,11 @@ export class PyDebugger extends TraceDebugger {
     }
     return set;
   }
+}
+
+/** 共通コアの停止点の計算を、与えたトレースと分類で行う */
+function humanIndicesOf(trace, nodeCategories) {
+  return TraceDebugger.prototype._getHumanIndices.call({ trace, nodeCategories, _humanIndices: null });
 }
 
 // debugger-adapter.js が使う名前で公開する

@@ -88,7 +88,13 @@ const MUTATIONS = [
 
   // ジェネレーター（ADR-018。台帳 XR-028）
   { name: 'ジェネレーター：流れのあるトレースで、流れごとの「人」の停止点を足さない（while の条件・yield で止まらない。ADR-018 例 2）', file: 'src/engine/py-debugger.js',
-    from: '    if (!trace.some(ev => ev.flow != null)) return set;', to: '    return set;', test: 'tests/adr-examples.test.js' },
+    from: '    if (!trace.some(ev => ev.flow != null)) return super._getHumanIndices();', to: '    return super._getHumanIndices();', test: 'tests/adr-examples.test.js' },
+  { name: 'ジェネレーター：全体の「人」の停止点の計算からループの条件を外さない（ほかの流れの式にも止まる。ADR-018 例 7、台帳 XR-040）', file: 'src/engine/py-debugger.js',
+    from: '    const set = humanIndicesOf(trace, { ...cat, condLoop: [], forLoop: [] });', to: '    const set = humanIndicesOf(trace, cat);', test: 'tests/adr-examples.test.js' },
+  { name: 'ジェネレーター：流れごとの「人」の停止点で、深さを数え直さない（別の関数から再開した回の while の条件で止まらない。ADR-018 例 8、台帳 XR-040）', file: 'src/engine/py-debugger.js',
+    from: "      for (const ev of sub) ev.depth = ev.phase === 'enter' ? open++ : --open;", to: '      void open;', test: 'tests/adr-examples.test.js' },
+  { name: 'ジェネレーター：yield from で止まった外側の流れの行を、yield from の行にしない（ADR-018 例 9、台帳 XR-040）', file: 'src/engine/interpreter.js',
+    from: '    flow.pausedAt = !err && !out.done ? out.op.loc : null;', to: '    flow.pausedAt = null;', test: 'tests/adr-examples.test.js' },
   { name: 'ジェネレーター：遅延の map が別の関数の中で関数を呼ぶとき、呼び出しの深さを合わせない（呼び出しの記録がずれる）', file: 'src/engine/interpreter.js',
     from: '          if (delta === 0) return callFunction(', to: '          if (true) return callFunction(', test: 'tests/debugger.test.js' },
   { name: 'ジェネレーター：作った所と違う深さで進めるとき、記録の深さをずらさない', file: 'src/engine/interpreter.js',

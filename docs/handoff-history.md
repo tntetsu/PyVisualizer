@@ -2,6 +2,32 @@
 
 [handoff.md](handoff.md) の古い「0. 最新」を、新しいものから順に置く（今の状態は handoff.md だけを見る）。
 
+## 2026-12-07（台帳 XR-034 の写し：わざと壊す確認（mutation）を、ふだんは変わった通りだけ流す。HAR-015。push 済み）
+
+### 今の状態
+
+- **台帳 XR-034 の写し**（利用者の依頼。正は CppVisualizer の HAR-036、コミット 3b308c5）：HAR-015 として写した。コミット `ebd3ee4`（利用者「コミットしてください」）
+  - `scripts/mutation-check.mjs`：通りごとの印（`mutationKey`・`touches`・`selectStale`・`readMutationStamp`・`writeMutationStamp`・`isDoc`）。既定は変わった通りだけ、`--all` で全部（`fullAt`）、`--status [ファイル…]`。選び方を壊す 6 通りを足して 74 通り
+  - `.claude/hooks/commit-gate.py`（`MUTATION_PATHS` をやめ `mutation_status(files)`）・`scripts/harness-stamp.mjs`（`mutation` を外した）・`.claude/hooks/handoff-show.py`（全部を流してから 1 日以上で知らせる）
+  - `tests/harness.test.js`：HAR-015 のテスト 4 つと commit-gate のテストの直し。33 件通過。文書のテストも通過
+  - 記録：`docs/harness/HAR-015-mutation-changed-only.md`、`docs/harness/README.md`（表・道具・先頭の印「反映済み: Cpp-HAR-036」）、CLAUDE.md（コマンド・コミットの前の確認）
+- 重い確認は済み（利用者の合図のあとで流した）：`npm run mutation:check -- --all` は **74 通りすべてを見つけた（4 つ並べて 354 秒）**、印に `fullAt`。続けて引数なしで流すと「変わった通りはない」。`npm run coverage:check` 通過（39 秒。古い登録 1 件は前からの `parse.js` のデコレーターの行）。test:dom は要らない（画面に出るものを変えていない）
+- 台帳（agentic-coding-notes）の XR-034 には書かない（すべての写しの後に CppVisualizer のセッションでまとめて書く）
+- **push 済み**（利用者「push してください」）：`eea16be`・`ebd3ee4`（CI 47726056544 成功、59 秒）。公開はしていない（画面は変わらない）。この引継ぎの更新（文書だけ）はコミット・push していない（HAR-008）
+
+### 次のセッションの最初にやること
+
+1. 決まった次の作業はない。利用者に聞く。push・公開はそのたびに確認を取る
+2. 台帳 XR-034 へは CppVisualizer のセッションがまとめて書く。渡す分：HAR-015・`ebd3ee4`・--all の 74 通り・4 つ並べて 354 秒
+
+### 利用者とのやり取りで決まっていること
+
+- push・タグの push・公開（ワークフローの手動の実行）は、その回ごとに利用者の確認を取る
+- 説明では `mutation:check` を「わざと壊す確認（mutation）」と両方書く
+- ハーネスは学期中は CppVisualizer の写し。共有の置き場は学期後に agentic-coding-notes に作る（台帳 XR-009）
+- agentic-coding-notes でコミットするときは、自分が変えたファイルだけを名指しする（hook が強制する）
+- 重い確認（mutation:check -- --all・coverage:check・test:dom）は、ほかのリポジトリと並べないよう、流す前に利用者に声をかける（2026-12-07）
+
 ## 2026-12-05（台帳 XR-026：PyRecorder を共通コアの FlowRecorder の派生にした。push 済み）
 
 ### 今の状態

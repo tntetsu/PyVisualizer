@@ -605,7 +605,7 @@ test('セッションの始まりに、引継ぎの「0. 最新」の節だけ�
 
 // ── わざと壊す確認の表（HAR-010、Cpp-HAR-031） ──
 
-import { MUTATIONS, mutationKey, readMutationStamp, selectStale, touches, writeMutationStamp } from '../scripts/mutation-check.mjs';
+import { MUTATIONS, killGroup, mutationKey, readMutationStamp, selectStale, spawnGroup, staleMutationDirs, touches, writeMutationStamp } from '../scripts/mutation-check.mjs';
 
 test('HAR-010：わざと壊す確認の、どの壊し方も、壊す場所がファイルにちょうど 1 か所ある（ソースを変えて古くなったら、全体を流す前にここで分かる）', () => {
   const stale = [];
@@ -694,4 +694,54 @@ test('HAR-015：全部の通りを流してから 1 日以上たっていたら�
   assert.match(show(), /2 日前/);
   stamp(new Date(Date.now() - 3600_000).toISOString());
   assert.equal(show(), '');                                                   // 1 日以内
+});
+
+// ── 画面が JS のエンジンから読み込む名前を、ビルドの代わりのもの（stub）がすべて出す（HAR-016、Cpp-HAR-038。台帳 XR-036） ──
+
+import { engineStub } from '../scripts/build.mjs';
+
+test('HAR-016：JS のエンジンの代わり（stub）は、画面が読み込む名前を集めて出す（入れ子のディレクトリ・as の別名も。ほかの import は見ない）', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pyv-stub-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'lang/deep'), { recursive: true });
+  writeFileSync(join(dir, 'lang/javascript.js'), "import { JSDebugger as EngineDebugger, ExecutionError,\n  describeValue } from '../../web/interpreter.bundle.js';\nimport { other } from './x.js';\n");
+  writeFileSync(join(dir, 'lang/deep/promise.js'), 'import { promiseState } from "../../../web/interpreter.bundle.js";\n');
+  writeFileSync(join(dir, 'lang/readme.md'), "import { notJs } from '../../web/interpreter.bundle.js';\n");
+  const file = join(dir, 'stub.mjs');
+  writeFileSync(file, engineStub(dir));
+  const m = await import(file);
+  assert.deepEqual(Object.keys(m).sort(), ['ExecutionError', 'JSDebugger', 'describeValue', 'promiseState']);
+  assert.ok(new m.ExecutionError() instanceof Error);
+  assert.equal(typeof m.JSDebugger, 'function');
+  assert.equal(m.describeValue(1), undefined);
+  // 今の画面の作業ツリーで、ビルドが通る名前がそろう
+  assert.match(engineStub(join(ROOT, 'node_modules/js-visualizer/src')), /export class JSDebugger/);
+});
+
+// ── わざと壊す確認の一時的な作業ツリーを残さない（HAR-017、Cpp-HAR-037。台帳 XR-035） ──
+
+test('HAR-017：前の回が残した一時的な作業ツリー（作ったプロセスがもういない・番号のない古い名前）だけを片付ける', () => {
+  const alive = (pid) => pid === 111;
+  assert.deepEqual(staleMutationDirs([
+    '/tmp/pyv-mutation-111-abc',       // 動いている回のもの：残す
+    '/tmp/pyv-mutation-222-def',       // 作った回がもういない：片付ける
+    '/tmp/pyv-mutation-PMP1xu',        // 番号のない古い名前：片付ける
+    '/home/x/PyVisualizer',            // 本体の作業ツリー：触らない
+    '/tmp/cppv-mutation-333-x',        // ほかのリポジトリのもの：触らない
+    '/tmp/pyv-mutation-222-def',       // 重なり
+  ], alive), ['/tmp/pyv-mutation-222-def', '/tmp/pyv-mutation-PMP1xu']);
+});
+
+test('HAR-017：テストを止めるときは、node --test の子のプロセスまで止める（親だけ止めると、子が消した作業ツリーに書き込む）', async () => {
+  const script = "const { spawn } = require('node:child_process'); const c = spawn('sleep', ['30'], { stdio: 'ignore' }); console.log(c.pid); setInterval(() => {}, 1000);";
+  const p = spawnGroup('node', ['-e', script], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const child = await new Promise((res) => p.stdout.once('data', d => res(Number(String(d).trim()))));
+  const closed = new Promise((res) => p.on('close', res));
+  killGroup(p);
+  await closed;
+  const alive = () => { try { process.kill(child, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 50 && alive(); i++) await new Promise(r => setTimeout(r, 20));
+  const still = alive();
+  if (still) process.kill(child, 'SIGKILL');
+  assert.equal(still, false, '子のプロセスが残った');
 });

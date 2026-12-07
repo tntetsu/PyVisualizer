@@ -20,10 +20,10 @@
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir } from 'node:os';
 import { stampDir } from './harness-stamp.mjs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { overlayFiles } from './lib/worktree-overlay.mjs';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname);
@@ -197,7 +197,15 @@ const MUTATIONS = [
     ['見逃した通りの鍵を印に残す', 'scripts/mutation-check.mjs', ' && !drop.' + 'includes(n)));', '));'],
     ['コミットの前に通りの印を照らし合わせない', '.claude/hooks/commit-gate.py', 'r = mutation_status(files)\n            if not r.get("ok"):', 'r = mutation_status(files)\n            if False:'],
     ['全部を流してから 1 日たっても知らせない', '.claude/hooks/handoff-show.py', 'timedelta(days=1)', 'timedelta(days=7)'],
+    // 一時的な作業ツリーを残さない（HAR-017、Cpp-HAR-037。台帳 XR-035）
+    ['前の回が残した作業ツリーを片付けない', 'scripts/mutation-check.mjs', 'return m && !(m[1] && ' + 'alive(Number(m[1])));', 'return false;'],
+    ['テストを止めるとき、node --test の親だけを止める', 'scripts/mutation-check.mjs', "try { process.kill(-p.pid, " + "'SIGKILL'); }", "try { process.kill(p.pid, 'SIGKILL'); }"],
   ].map(([name, file, from, to]) => ({ name: `わざと壊す確認：${name}`, file, from, to, test: 'tests/harness.test.js' })),
+  // 画面が JS のエンジンから読み込む名前を集める（HAR-016、Cpp-HAR-038。台帳 XR-036）
+  ...[
+    ['as の別名を名前と読む', 'const name = part.trim().split(' + '/\\s+as\\s+/)[0];', 'const name = part.trim().split(/\\s+/).pop();'],
+    ['入れ子のディレクトリを見ない', 'if (e.isDirectory()) ' + 'walk(join(d, e.name));', 'if (e.isDirectory()) continue;'],
+  ].map(([name, from, to]) => ({ name: `ビルド：JS のエンジンの代わりで、${name}`, file: 'scripts/build.mjs', from, to, test: 'tests/harness.test.js' })),
 ];
 
 // 表はテストからも読む（壊す場所がソースにあるかを、全体を流す前に確かめる。tests/harness.test.js。HAR-010、Cpp-HAR-031）
@@ -247,6 +255,34 @@ export function writeMutationStamp(passed, { full = false, drop = [], list = MUT
   return stamp;
 }
 
+// ── 一時的な作業ツリーの片付け（HAR-017、Cpp-HAR-037。台帳 XR-035） ──
+
+/**
+ * 前の回が残した一時的な作業ツリー・ディレクトリ。名前に作ったプロセスの番号を入れ、その番号のプロセスがもういない
+ * （または番号のない古い名前の）ものを返す。SIGKILL で止められると exit の片付けが動かず残る
+ * @param {string[]} dirs 候補（/tmp の pyv-mutation-* と、git worktree list の作業ツリー）
+ * @param {(pid: number) => boolean} alive
+ */
+export function staleMutationDirs(dirs, alive) {
+  return [...new Set(dirs)].filter(dir => {
+    const m = basename(dir).match(/^pyv-mutation-(?:(\d+)-)?/);
+    return m && !(m[1] && alive(Number(m[1])));
+  });
+}
+const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+/** テストを自分のプロセスグループで動かす（止めるときに、node --test の子のテストのプロセスまで止めるため） */
+export function spawnGroup(cmd, args, opts) {
+  return spawn(cmd, args, { ...opts, detached: true });
+}
+/**
+ * プロセスグループごと止める。node --test の親だけを止めると、子のテストのプロセスが動き続け、
+ * 消した後の作業ツリーに書き込んでディレクトリを作り直す（CppVisualizer で /tmp に 4 つ残っていた。Cpp-HAR-037）
+ */
+export function killGroup(p) {
+  try { process.kill(-p.pid, 'SIGKILL'); } catch { try { p.kill('SIGKILL'); } catch { /* もう終わった */ } }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) main();
 
 async function main() {
@@ -276,15 +312,23 @@ async function main() {
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' });
   const overlay = overlayFiles(ROOT);
   const dirs = [];
+  // 前の回が SIGKILL で止められて残した作業ツリー・ディレクトリを片付ける（HAR-017）
+  const listed = [...git('worktree', 'list', '--porcelain').matchAll(/^worktree (.+)$/gm)].map(m => m[1]);
+  const inTmp = readdirSync(tmpdir()).filter(n => n.startsWith('pyv-mutation-')).map(n => join(tmpdir(), n));
+  for (const dir of staleMutationDirs([...listed, ...inTmp], isAlive)) {
+    console.log(`前の回が残した作業ツリーを片付けます：${dir}`);
+    try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); }
+  }
+  git('worktree', 'prune');
   process.on('exit', () => {
-    for (const p of running) p.kill('SIGKILL');
+    for (const p of running) killGroup(p);
     for (const dir of dirs) { try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); } }
   });
   // 止められたときも片付ける（止めた後に一時的な作業ツリーが残った。GoVisualizer の HAR-009。Cpp-HAR-034）
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(130));
   const running = new Set();
   for (let w = 0; w < jobs; w++) {
-    const dir = mkdtempSync(join(tmpdir(), 'pyv-mutation-'));
+    const dir = mkdtempSync(join(tmpdir(), `pyv-mutation-${process.pid}-`));
     git('worktree', 'add', '--detach', dir, 'HEAD');
     dirs.push(dir);
     for (const f of overlay.copy) {
@@ -301,9 +345,9 @@ async function main() {
    */
   function passes(dir, test) {
     return new Promise((res) => {
-      const p = spawn('node', ['--test', test], { cwd: dir, stdio: 'ignore' });
+      const p = spawnGroup('node', ['--test', test], { cwd: dir, stdio: 'ignore' });
       running.add(p);
-      const timer = setTimeout(() => p.kill('SIGKILL'), 600_000);
+      const timer = setTimeout(() => killGroup(p), 600_000);
       p.on('close', (code, signal) => { clearTimeout(timer); running.delete(p); res(signal === 'SIGKILL' ? 'timeout' : code === 0); });
     });
   }

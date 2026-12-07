@@ -2,7 +2,7 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-08。台帳 XR-037 の PyVisualizer の分は済み（d647a0e、push・CI 成功）。capture-dom.mjs の --base-core と --base-visualizer を両方使えるように。コミット済み・push していない）
+## 0. 最新（2026-12-08。台帳 XR-037 の PyVisualizer の分は済み（d647a0e、push・CI 成功）。capture-dom.mjs の --base-core と --base-visualizer を両方使えるように。コミット f6ec129。push 済み）
 
 ### 今の状態
 
@@ -16,13 +16,14 @@
 - **コミット済み**（利用者「受け入れてコミットしてください」。変更：deploy.yml・tests/harness.test.js・scripts/doctor.mjs・CLAUDE.md・handoff.md・handoff-history.md）。**push 済み**（利用者「push してください」。CI 47850735987 成功、111 秒）。台帳 XR-037 に PyVisualizer の分と Python の画面の違いを書き、agentic-coding-notes に `a82c5cd` でコミット（利用者「台帳の XR-037 に書き足してコミットしてください」）。push 済み（利用者「台帳を push してください」。XR-037 は Java・C++ が残るので open のまま）。公開はしていない
 
 - **`capture-dom.mjs` の直し**（利用者「capture-dom.mjs を直してください」）：`--base-core` と `--base-visualizer` を両方渡すと `--base-core` だけが効き、画面は黙って今のままだった。両方を古いタグにするように（`scripts/lib/dom-capture.mjs` の `baseModuleTarget`）。`tests/harness.test.js` に 1 つ、わざと壊す確認に 1 通り（82 通り。docs/harness/README.md も）。`npm test` 529 件通過。
-  両方渡して `--only 01_fibonacci,28_generators` で流すと、両方の古いタグを使い、違いの数（5・7 件）は画面だけのときと同じ。**コミット済み**（利用者「コミットしてください」。push していない。変更：scripts/capture-dom.mjs・scripts/lib/dom-capture.mjs・tests/harness.test.js・scripts/mutation-check.mjs・docs/harness/README.md・handoff.md）
+  両方渡して `--only 01_fibonacci,28_generators` で流すと、両方の古いタグを使い、違いの数（5・7 件）は画面だけのときと同じ。**コミット済み**（利用者「コミットしてください」）。**push 済み**（利用者「push してください」。CI 47852736848 成功、124 秒）。変更：scripts/capture-dom.mjs・scripts/lib/dom-capture.mjs・tests/harness.test.js・scripts/mutation-check.mjs・docs/harness/README.md・handoff.md）
 
 ### 次のセッションの最初にやること
 
 1. 重い確認は済み（2026-12-08、利用者の合図のあと 2 つ同時）：`coverage:check` 通過（古い登録 1 件は前からの parse.js のデコレーターの行）。わざと壊す確認（mutation）は変わった 36 通りをすべて見つけた。`test:dom` の印は今のソースと合っている
-2. push は利用者の確認を取ってから（scripts・tests を変えたので CI が走る）
-3. 公開すると Python の画面のヒートマップ・ジェネレーターのメモリが変わる（画面のタグを上げた分。公開するかは利用者に聞く）
+2. この引継ぎの更新はコミットしていない（HAR-008。次の作業のコミットと一緒に出す）
+3. **公開した**（利用者「公開してください」。run 47852838811、f6ec129。画面のタグを上げた分で、Python の画面のヒートマップ・ジェネレーターのメモリが変わる）。build・deploy とも成功。公開の画面は 200、配信された app.bundle.js に画面 171f24a の `mv-frame-flow` が入っていることを確かめた。公開の画面でステップ実行しての確認はしていない
+4. **台帳 XR-038**（利用者「XR038を進めてください」）：直す先は CppVisualizer の `scripts/check-siblings.mjs`（repos は CppVisualizer だけ）。PyVisualizer の `commit-gate.py` は CppVisualizer の `harness-stamp.mjs check siblings` を呼ぶだけなので、こちらに直すコードはない。CppVisualizer のコードは CppVisualizer で起動したセッションで直す決まり（CLAUDE.md）なので、このセッションでは手を付けていない。あちらが済んだら、commit-gate の止めるときの文言（「画面が変わらないこと」→「認めた違いだけのこと」）を合わせるかを見る。台帳 XR-038 にこのことを書き足し、agentic-coding-notes に `1681fbe` でコミット（利用者「XR-038 の内容を台帳に書き足してコミットしてください」）。push 済み（利用者「台帳を push してください」）
 
 ### 利用者とのやり取りで決まっていること
 

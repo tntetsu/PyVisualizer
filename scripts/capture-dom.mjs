@@ -12,6 +12,7 @@
  *                                                       そのタグでビルドする（画面のタグを上げても Python の表示が変わらないことの確認）
  *   node scripts/capture-dom.mjs --base-core multilang-core-2026.11.25.2   比べる相手だけ、共通コア（../JSInterpreter-core）の
  *                                                       そのタグでビルドする（共通コアのタグを上げたときの表示の違いの確認。台帳 XR-016）
+ *                                                       --base-visualizer と一緒に渡すと、両方を古いタグにする（両方を一度に上げるとき）
  *   node scripts/capture-dom.mjs --perturb              今の側だけ文字の幅をわざと変える（正規化がレイアウトの違いを吸収できるかの確認用）
  *
  * 表示を意図して変えたときは、出てきた違いが意図どおりかを読んで確かめる（違いがあれば終了コード 1）。
@@ -29,7 +30,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from './build.mjs';
 import { hashOf, writeStamp } from './harness-stamp.mjs';
-import { captureScenes, compareRecords, normalize } from './lib/dom-capture.mjs';
+import { baseModuleTarget, captureScenes, compareRecords, normalize } from './lib/dom-capture.mjs';
 import { serveFree } from './lib/serve-free.mjs';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname);
@@ -57,28 +58,30 @@ const extractTag = (repo, tag, name) => {
   execFileSync('sh', ['-c', 'git -C "$1" archive "$2" | tar -x -C "$3"', 'sh', repo, tag, dir]);
   return dir;
 };
+// 比べる相手だけ古いタグにする依存（両方渡せば両方。以前は --base-core だけが効き、--base-visualizer は黙って無視されていた）
+const overrides = {};
 if (BASE_CORE) {
-  // 共通コアは外の依存を持たないので、取り出したものをそのまま js-interpreter として使う。画面は今のもの
-  const oldCore = extractTag(join(ROOT, '../JSInterpreter-core'), BASE_CORE, '.base-core');
-  mkdirSync(join(baseDir, 'node_modules'));
-  for (const f of readdirSync(join(ROOT, 'node_modules'))) {
-    symlinkSync(f === 'js-interpreter' ? oldCore : join(ROOT, 'node_modules', f), join(baseDir, 'node_modules', f));
-  }
+  // 共通コアは外の依存を持たないので、取り出したものをそのまま js-interpreter として使う
+  overrides['js-interpreter'] = extractTag(join(ROOT, '../JSInterpreter-core'), BASE_CORE, '.base-core');
   console.log(`比べる相手の共通コア：${BASE_CORE}`);
-} else if (!BASE_VISUALIZER) {
-  symlinkSync(join(ROOT, 'node_modules'), join(baseDir, 'node_modules'));
-} else {
+}
+if (BASE_VISUALIZER) {
   // 画面の古いタグを、画面のリポジトリから読むだけで取り出す（git archive。画面のリポジトリには何も書かない）。
   // 依存（node_modules）と、git に入っていない JS のエンジンの bundle は、今の画面のものを使う
   const jsv = join(ROOT, '../JSVisualizer-multilang');
   const oldJsv = extractTag(jsv, BASE_VISUALIZER, '.base-visualizer');
   symlinkSync(join(jsv, 'node_modules'), join(oldJsv, 'node_modules'));
   copyFileSync(join(jsv, 'web/interpreter.bundle.js'), join(oldJsv, 'web/interpreter.bundle.js'));
+  overrides['js-visualizer'] = oldJsv;
+  console.log(`比べる相手の画面：${BASE_VISUALIZER}`);
+}
+if (Object.keys(overrides).length === 0) {
+  symlinkSync(join(ROOT, 'node_modules'), join(baseDir, 'node_modules'));
+} else {
   mkdirSync(join(baseDir, 'node_modules'));
   for (const f of readdirSync(join(ROOT, 'node_modules'))) {
-    symlinkSync(f === 'js-visualizer' ? oldJsv : join(ROOT, 'node_modules', f), join(baseDir, 'node_modules', f));
+    symlinkSync(baseModuleTarget(f, join(ROOT, 'node_modules'), overrides), join(baseDir, 'node_modules', f));
   }
-  console.log(`比べる相手の画面：${BASE_VISUALIZER}`);
 }
 try {
   execFileSync('node', ['scripts/build.mjs'], { cwd: baseDir, stdio: ['ignore', 'ignore', 'pipe'] });

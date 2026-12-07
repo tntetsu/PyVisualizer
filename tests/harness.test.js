@@ -484,6 +484,18 @@ test('画面の取り込みは、あとから描かれる実行トレースの�
   }
 });
 
+test('画面の回帰テストに --base-core と --base-visualizer を両方渡すと、比べる相手の共通コアと画面の両方を古いタグにする（以前は画面が黙って今のままだった）', async () => {
+  const { baseModuleTarget } = await import('../scripts/lib/dom-capture.mjs');
+  const both = { 'js-interpreter': '/old/core', 'js-visualizer': '/old/jsv' };
+  assert.deepEqual(['js-interpreter', 'js-visualizer', 'playwright'].map(n => baseModuleTarget(n, '/now/node_modules', both)),
+    ['/old/core', '/old/jsv', '/now/node_modules/playwright']);
+  assert.equal(baseModuleTarget('js-visualizer', '/now/node_modules', { 'js-interpreter': '/old/core' }), '/now/node_modules/js-visualizer');
+  // capture-dom.mjs は、片方だけのときも両方のときも、この向け先で node_modules を作る（片方を else に回さない）
+  const src = readFileSync(join(ROOT, 'scripts/capture-dom.mjs'), 'utf8');
+  assert.doesNotMatch(src, /else if \(!BASE_VISUALIZER\)/);
+  assert.match(src, /baseModuleTarget\(f, /);
+});
+
 test('表示が落ち着くまで待つ取り込みは、2 段の requestAnimationFrame で遅れて描かれる表示を取りこぼさない（Cpp-HAR-015）', async () => {
   const { chromium } = await import('playwright');
   const { settledSnapshotScript } = await import('../scripts/lib/dom-capture.mjs');

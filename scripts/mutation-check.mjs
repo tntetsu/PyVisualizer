@@ -174,6 +174,8 @@ const MUTATIONS = [
     from: 'if lines[i].startswith("## ")), len(lines))', to: 'if False), len(lines))', test: 'tests/harness.test.js' },
   { name: 'hook：文書を変えたコミットの前に、文書のテストを流さない（Cpp-HAR-022）', file: '.claude/hooks/commit-gate.py',
     from: 'if any(f.startswith(DOCS_PATHS) for f in files):', to: 'if False:', test: 'tests/harness.test.js' },
+  { name: 'test:dom：比べる相手の古いタグの依存に向けない（--base-core・--base-visualizer が効かない）', file: 'scripts/lib/dom-capture.mjs',
+    from: '  return Object.hasOwn(overrides, name) ? overrides[name] : join(modulesDir, name);', to: '  return join(modulesDir, name);', test: 'tests/harness.test.js' },
   { name: 'test:dom：抜ける前に配信のサーバーを止めない（Cpp-HAR-017）', file: 'scripts/capture-dom.mjs',
     from: 'for (const ctx of servers) await ctx.dispose();\n', to: '', test: 'tests/harness.test.js' },
   { name: '道具：ポートがふさがっていても次のポートを試さない（Cpp-HAR-023・台帳 XR-010）', file: 'scripts/lib/serve-free.mjs',

@@ -8,6 +8,7 @@
  * （取り込みで中身を空にする。Cpp-HAR-013）だけで、setTimeout で描くビューはない。
  */
 import { pageSnapshot } from './page-snapshot.mjs';
+import { join } from 'node:path';
 
 /** 表示が落ち着くまで待つ上限（ms）。超えたら、そのときの表示を取り込み、落ち着かなかったことを数える */
 export const SETTLE_MAX_MS = Number(process.env.SETTLE_MAX_MS ?? 3000);
@@ -110,4 +111,12 @@ export function compareRecords(a, b, log = console.log) {
     }
   }
   return diff;
+}
+
+/**
+ * 比べる相手の node_modules の 1 つの名前の向け先：古いタグに替える依存（overrides：名前 → 取り出した場所）はそこ、ほかは今の node_modules
+ * （capture-dom.mjs の --base-core・--base-visualizer。両方渡せば両方を替える）
+ */
+export function baseModuleTarget(name, modulesDir, overrides) {
+  return Object.hasOwn(overrides, name) ? overrides[name] : join(modulesDir, name);
 }

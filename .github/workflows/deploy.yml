@@ -17,9 +17,10 @@ on:
 # 共通の土台（兄弟リポジトリ）は、ブランチの最新ではなくタグで固定して参照する（docs/multilang-plan.md 3.1 節）。
 # 土台を変えたら、兄弟リポジトリに新しいタグを付けて、ここを書き換える。
 env:
-  INTERP_CORE_REF: multilang-core-2026.12.05       # JSInterpreter の feature/interp-core（共通コア）
-  INTERP_MASTER_REF: multilang-master-2026.11.25.2 # JSInterpreter の master（JS のエンジンの bundle を作る）
-  VISUALIZER_REF: multilang-2026.12.05.2           # JSVisualizer の feature/multilang（言語プロファイルの画面。CppVisualizer の C のメモリの見せ方を含む）
+  INTERP_CORE_REF: multilang-core-2026.12.07       # JSInterpreter の feature/interp-core（共通コア）
+  INTERP_MASTER_REF: multilang-master-2026.11.25.2 # JSInterpreter の master（画面の package.json が file:../JSInterpreter を参照するので、画面の npm ci に要る）
+  INTERP_LEZER_REF: multilang-lezer-2026.12.07.2   # JSInterpreter の feature/js-lezer（画面の build:interp が JS のエンジンの bundle を作る元。台帳 XR-037）
+  VISUALIZER_REF: multilang-2026.12.07.3           # JSVisualizer の feature/multilang（言語プロファイルの画面）
 
 permissions:
   contents: read
@@ -45,11 +46,13 @@ jobs:
       # package.json の file: 参照に合わせて、兄弟リポジトリを取得する（上の env のタグ）
       # - js-interpreter: JSInterpreter の作業ブランチ feature/interp-core（共通コア）
       # - js-visualizer:  JSVisualizer の作業ブランチ feature/multilang（言語プロファイル）
-      # - JSVisualizer の JS のエンジン（web/interpreter.bundle.js）は JSInterpreter の master から作る（テストが import する）
+      # - JSVisualizer の JS のエンジン（web/interpreter.bundle.js）は JSInterpreter の feature/js-lezer から作る（テストが import する。台帳 XR-037）
+      # - JSInterpreter の master は、画面の package.json の file:../JSInterpreter のため（画面の npm ci）
       - name: Clone sibling repositories
         run: |
           git clone --depth 1 --branch "$INTERP_CORE_REF" https://github.com/tntetsu/JSInterpreter.git ../JSInterpreter-core
           git clone --depth 1 --branch "$INTERP_MASTER_REF" https://github.com/tntetsu/JSInterpreter.git ../JSInterpreter
+          git clone --depth 1 --branch "$INTERP_LEZER_REF" https://github.com/tntetsu/JSInterpreter.git ../JSInterpreter-lezer
           git clone --depth 1 --branch "$VISUALIZER_REF" https://github.com/tntetsu/JSVisualizer.git ../JSVisualizer-multilang
 
       - name: Setup Node.js
@@ -61,6 +64,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      # 画面の build:interp は、JS のエンジンを ../JSInterpreter-lezer から作る。新しいエンジンは @lezer/* を読み込むので、先に npm ci（台帳 XR-037）
+      - name: Install JS engine (feature/js-lezer) dependencies
+        working-directory: ../JSInterpreter-lezer
+        run: npm ci
 
       - name: Install JSVisualizer dependencies and build its JS engine bundle
         working-directory: ../JSVisualizer-multilang

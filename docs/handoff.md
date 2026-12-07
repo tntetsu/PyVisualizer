@@ -2,26 +2,24 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-07。台帳 XR-040：ジェネレーターの「人」の停止点の抜け 2 つと yield from の外側の流れの行。コミットしていない）
+## 0. 最新（2026-12-07。台帳 XR-037：CI の画面のタグを上げ、JS のエンジンを feature/js-lezer から作る。コミット済み・push していない）
 
 ### 今の状態
 
-- **台帳 XR-040**（利用者「XR040」。JSInterpreter の feature/js-lezer で JS 側を直したものと同じ 3 つ。直す前の `9934c62` で 3 つとも起きることを確かめた）
-  - `src/engine/py-debugger.js` の `_getHumanIndices`：全体の計算からループの条件を外す（`print(v)` の行に毎回 3 度止まっていた）。流れごとの計算で深さを入れ子で数え直す（別の関数から再開した回の `while` の条件に止まらなかった）
-  - `src/engine/interpreter.js`（`YieldSignal` の `loc`、`yieldFrom` の `at`、`resumeGenerator` が `flow.pausedAt` を書く）・`src/engine/flows.js`（`PyRecorder.switchFlow`）：`yield from` で止まった外側の流れの行を `yield from` の行に（内側の `yield` の行になっていた）
-  - `tests/adr-examples.test.js` に ADR-018 例7〜9（直す前のコードで 3 件とも失敗、直した後は通る）。`docs/adr/ADR-018-…` に例 7〜9 と決定 4 の追記・決定 8
-  - `scripts/mutation-check.mjs`：書き換えた行を指していた 1 通りを直し、3 通り足した（81 通り。`docs/harness/README.md` の数も）
-  - `npm test` 527 件通過、1 件失敗：台帳の一覧（`../agentic-coding-notes/cross-repo/README.md`）が古い（XR-039 を済みにした後で作り直していない。GoVisualizer のセッションの分。`node cross-repo/index.mjs` で直る）
-- **コミットしていない**（変更：上の src 3 つ・tests/adr-examples.test.js・scripts/mutation-check.mjs・ADR-018・docs/harness/README.md・handoff.md・handoff-history.md（前の「0. 最新」を移した））。push・公開はしていない
+- 前の作業（台帳 XR-040）は済み：`6cf87d5` を push（CI 成功）・公開（run 47839663493）、台帳 `c5ccc86` を push。そのときの引継ぎの更新はコミットしていなかったので、この作業のコミットに入る
+- **台帳 XR-037**（利用者「XR037を進めてください」。GoVisualizer の 486f933 と同じ形）
+  - `.github/workflows/deploy.yml`：`INTERP_CORE_REF` を `multilang-core-2026.12.07`、`VISUALIZER_REF` を `multilang-2026.12.07.3` に。`INTERP_LEZER_REF: multilang-lezer-2026.12.07.2` を足し、`../JSInterpreter-lezer` に取って `npm ci` してから画面の `build:interp`。`INTERP_MASTER_REF` は画面の package.json の `file:../JSInterpreter` のため残す
+  - `tests/harness.test.js`（CLAUDE.md の「いまの最新は」に JS のエンジンのタグを足して CI と比べる・手順の順）・`scripts/doctor.mjs`（`../JSInterpreter-lezer` がタグを含むか）・CLAUDE.md の「いまの最新は」
+  - 確かめたこと：手元の作業ツリーは前から新しいタグ（共通コア 840f471・画面 48ea7e0。エンジンのソースはタグ 91da654 から変わっていない）。`npm run doctor` すべてそろう。`tests/harness.test.js` 36 件通過。
+    共通コア 12.05 → 12.07 で、全サンプル・テストケース 170 件のトレース・出力・エラーが同じ（`compare-traces.mjs`、古い共通コアを scratchpad に取り出して記録）。
+    4 つのタグだけのきれいな作業ツリー（scratchpad）で、CI と同じ手順（エンジンの npm ci → 画面の npm ci・build:interp → npm ci → npm test）が通る（525 件。台帳のないところで飛ぶテストがある）
+- **コミット済み**（利用者「受け入れてコミットしてください」。変更：deploy.yml・tests/harness.test.js・scripts/doctor.mjs・CLAUDE.md・handoff.md・handoff-history.md）。push・公開はしていない
 
 ### 次のセッションの最初にやること
 
-1. 重い確認（2026-12-07、利用者の合図のあと 3 つ同時）：
-   - わざと壊す確認（mutation）：変わった 30 通りをすべて見つけた
-   - `test:dom`：変わったのは `28_generators` だけ（10 件。「人」の 20 回目の位置が main の 17 行目（ステップ 104）→ `gen: count_down(2)` の 2 行目（ステップ 120））。意図どおり：`print("loop", x)` の 17 行目に毎回 4 度止まっていたのが 1 度に（停止点 69 → 63、ほかの並びは同じ）
-   - `coverage:check`：台帳の一覧が古くて測る前に止まったので、利用者の許可で `../agentic-coding-notes` の `node cross-repo/index.mjs` を流して一覧を作り直し（`cross-repo/README.md` だけ。コミットしていない）、流し直して通過（行 99.8%、理由のない行なし。古い登録 1 件は前からの parse.js のデコレーターの行）
-2. 3 つの確認は済み。コミットは利用者の確認を取ってから（表示が変わるのでメッセージに「test:dom」と意図）。push・公開はそのたびに確認
-3. 台帳 XR-040 を done にする（コミットの後。agentic-coding-notes の更新は利用者の許可を取ってから。一覧の作り直しも一緒に）
+1. 重い確認は済み（2026-12-08、利用者の合図のあと 3 つ同時）：`capture-dom.mjs` は `--base-core` と `--base-visualizer` を同時に使えない（両方渡すと `--base-core` だけが効く）。`--base-core multilang-core-2026.12.05` では 28 本・1988 件すべて同じ。`--base-visualizer multilang-2026.12.05.2` だけでは **28 本すべて変わった**（ヒートマップ 83 件：画面 `bebc727` の「呼び出しで途切れた文に戻った時刻にも点を置く」で、関数の呼び出しのある行の点が増える。メモリ 1 件：`28_generators` で画面 `171f24a` の「動いているジェネレーターの枠から HEAP の箱へ矢印」）。どちらも画面の作業ブランチで意図して入れた変更（台帳の「Python は変わらない」は、この 2 つより前のタグ multilang-2026.12.07 で比べたもの）。利用者が受け入れた（「受け入れてコミットしてください」）。`coverage:check` 通過（古い登録 1 件は前からの parse.js のデコレーターの行）。わざと壊す確認（mutation）は変わった 35 通りをすべて見つけた
+2. push は利用者の確認を取ってから。push の後、CI が通ったら台帳 XR-037 の「各リポジトリの今」に PyVisualizer の分を書く（agentic-coding-notes の更新も許可を取ってから）
+3. 公開すると Python の画面のヒートマップ・ジェネレーターのメモリが変わる（公開するかは利用者に聞く）。台帳 XR-037 に、Python の画面も変わったことを書く。`capture-dom.mjs` に両方渡すと片方が黙って無視される件は、直すか利用者に聞く
 
 ### 利用者とのやり取りで決まっていること
 

@@ -2,9 +2,11 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-08。共通コアを multilang-core-2026.12.08・JS のエンジンを multilang-lezer-2026.12.08.3 に上げ（jsinterpreter-lezer-fe の依頼）、CppVisualizer の HAR-041（db78139）を HAR-019 として写して、1 つのコミットにした（利用者の決定）。test:dom は 28 本すべて同じ。コミット 3c8c40d を push 済み（利用者「PyVisualizer のリポジトリだけpushしてください」）、CI 47983924452 成功、70 秒。公開はしていない（Python の題材の画面は変わらないが、ラムダの中の呼び出しに止まるようになる）。台帳 XR-037 に 1 行足して agentic-coding-notes に 2a94b2e でコミット、台帳の push はしない（jsinterpreter-lezer-fe がまとめて push）。台帳 XR-042 の PyVisualizer の行は、別のセッションが e273bd2 で「直した（3c8c40d。HAR-019）」にし、XR-042 は done（中身を確かめた。こちらで直すことはない）。この引継ぎの更新は docs のコミットにした（利用者「引継ぎをコミットしてください」）。前の作業（36b627f・引継ぎ 622e9c7）は push 済み、CI 47969770497 成功）
+## 0. 最新（2026-12-08。共通コアを multilang-core-2026.12.08・JS のエンジンを multilang-lezer-2026.12.08.3 に上げ（jsinterpreter-lezer-fe の依頼）、CppVisualizer の HAR-041（db78139）を HAR-019 として写して、1 つのコミットにした（利用者の決定）。test:dom は 28 本すべて同じ。コミット 3c8c40d を push 済み（利用者「PyVisualizer のリポジトリだけpushしてください」）、CI 47983924452 成功、70 秒。公開した（利用者「公開してください」。run 47985916056、1d73240。build・deploy とも成功、公開の画面は 200。公開の画面でのステップ実行の確認はしていない）。台帳 XR-037 に 1 行足して agentic-coding-notes に 2a94b2e でコミット、台帳の push はしない（jsinterpreter-lezer-fe がまとめて push）。台帳 XR-042 の PyVisualizer の行は、別のセッションが e273bd2 で「直した（3c8c40d。HAR-019）」にし、XR-042 は done（中身を確かめた。こちらで直すことはない）。この引継ぎの更新は 1d73240 でコミット・push 済み。公開の結果を書いた直しは、CLAUDE.md の決まりのコミットと一緒にした。前の作業（36b627f・引継ぎ 622e9c7）は push 済み、CI 47969770497 成功）
 
 ### 今の状態
+
+- **CLAUDE.md に決まりを足した**（利用者「はい、入れてコミットしてください」）：「他のリポジトリの参照と更新」の段落の後に「共通コア・JS のエンジンのタグを上げる依頼」。jsinterpreter-lezer-fe から来た、4 つのリポジトリで同じ文面（田中さんが依頼元のセッションで決めた。CI のファイル名だけ deploy.yml に合わせた）。タグの依頼はコミット（このリポジトリと台帳 XR-037）まで尋ねずに進め、共通コアが変わるときは古い・新しい共通コアで止まり方を比べ、push・公開は依頼元のセッションが田中さんの許可を取って名指しの形で行う。CLAUDE.md と引継ぎをコミットした。**push はしない**（依頼元のセッションが田中さんの許可を取って行う）。依頼元にコミットの番号を返した
 
 - **共通コア・JS のエンジンのタグを上げる**（jsinterpreter-lezer-fe の依頼。田中さんの依頼で各セッションに直接連絡している）：`INTERP_CORE_REF` を `multilang-core-2026.12.07` → `.12.08`（b5d2906。humanStep が、本体の最初のノードが呼び出し式の関数の呼び出しに止まらなかったのを直した。**Python ではラムダの本体の呼び出しに止まるようになる**。ExecutionError が利用者のコードを呼ばない。共通コアの ADR-003・ADR-015 の追記）、`INTERP_LEZER_REF` を `.12.08.2` → `.12.08.3`（4bf89d8。上の共通コアを取り込み、P5-015・016）。CLAUDE.md の「いまの最新は」も。
   手元の `../JSInterpreter-core`・`../JSInterpreter-lezer` は新しいタグと同じ。`npm run doctor` すべてそろう。`npm test` 530 件通過。

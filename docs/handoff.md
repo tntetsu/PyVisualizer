@@ -2,9 +2,14 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-08。台帳 XR-037 の PyVisualizer の分は済み（d647a0e、push・CI 成功）。capture-dom.mjs の --base-core と --base-visualizer を両方使えるように。コミット f6ec129。push 済み）
+## 0. 最新（2026-12-08。JS のエンジンのタグを multilang-lezer-2026.12.08 に上げ、台帳 XR-038 の PyVisualizer の分（commit-gate の文言・印 Cpp-HAR-039）を済ませてコミット。push はしていない）
 
 ### 今の状態
+
+- **JS のエンジンのタグを上げた**（利用者「新しいエンジンのタグができました」）：`deploy.yml` の `INTERP_LEZER_REF` を `multilang-lezer-2026.12.07.2` → `multilang-lezer-2026.12.08`（JSInterpreter の P5-001〜009）。CLAUDE.md の「いまの最新は」も。
+  タグの間で変わったのは JS のエンジン（`src/engine`）だけで、共通コア（`src/core`）・package.json は同じ。Python 版のビルドは JS のエンジンを engineStub に差し替える（HAR-016）ので、**Python の画面は変わらない**（test:dom は要らない）。CI の画面の `build:interp` の元が変わるだけ。
+  手元の `../JSInterpreter-lezer` はタグを含み、`src` はタグと同じ。`npm run doctor` すべてそろう。`tests/harness.test.js` 37 件通過。下の XR-038 と一緒にコミット（push はしていない）。push すると CI がタグの build:interp を確かめる
+- **台帳 XR-038 の PyVisualizer の分**（利用者「はい、進めてください」）：CppVisualizer の HAR-039 を読み、`commit-gate.py` の画面のタグの前に止めるときの文言を「6 つの言語の画面の違いが、認めた違い（CppVisualizer の `scripts/siblings-accepted.json`）だけであること」に、理由に「JS のエンジンのソースか、認めた違いの一覧が変わった」を足した。`docs/harness/README.md` の行と印（反映済み: Cpp-HAR-039）も。harness.test 37・docs.test 10 件通過。わざと壊す確認（mutation）は変わった 8 通りをすべて見つけた。タグの上げと一緒にコミット（push はしていない）。台帳 XR-038 に PyVisualizer は済みと書くのはまだ
 
 - 前の作業（台帳 XR-040）は済み：`6cf87d5` を push（CI 成功）・公開（run 47839663493）、台帳 `c5ccc86` を push。そのときの引継ぎの更新はコミットしていなかったので、この作業のコミットに入る
 - **台帳 XR-037**（利用者「XR037を進めてください」。GoVisualizer の 486f933 と同じ形）
@@ -21,7 +26,7 @@
 ### 次のセッションの最初にやること
 
 1. 重い確認は済み（2026-12-08、利用者の合図のあと 2 つ同時）：`coverage:check` 通過（古い登録 1 件は前からの parse.js のデコレーターの行）。わざと壊す確認（mutation）は変わった 36 通りをすべて見つけた。`test:dom` の印は今のソースと合っている
-2. この引継ぎの更新はコミットしていない（HAR-008。次の作業のコミットと一緒に出す）
+2. 引継ぎの更新は `8966472` でコミットし、push 済み（利用者「引継ぎをコミットしてください」「push してください」。文書だけなので CI は走らない）。そのあとのこの行の直しはコミットしていない（次の作業のコミットと一緒に出す）
 3. **公開した**（利用者「公開してください」。run 47852838811、f6ec129。画面のタグを上げた分で、Python の画面のヒートマップ・ジェネレーターのメモリが変わる）。build・deploy とも成功。公開の画面は 200、配信された app.bundle.js に画面 171f24a の `mv-frame-flow` が入っていることを確かめた。公開の画面でステップ実行しての確認はしていない
 4. **台帳 XR-038**（利用者「XR038を進めてください」）：直す先は CppVisualizer の `scripts/check-siblings.mjs`（repos は CppVisualizer だけ）。PyVisualizer の `commit-gate.py` は CppVisualizer の `harness-stamp.mjs check siblings` を呼ぶだけなので、こちらに直すコードはない。CppVisualizer のコードは CppVisualizer で起動したセッションで直す決まり（CLAUDE.md）なので、このセッションでは手を付けていない。あちらが済んだら、commit-gate の止めるときの文言（「画面が変わらないこと」→「認めた違いだけのこと」）を合わせるかを見る。台帳 XR-038 にこのことを書き足し、agentic-coding-notes に `1681fbe` でコミット（利用者「XR-038 の内容を台帳に書き足してコミットしてください」）。push 済み（利用者「台帳を push してください」）
 

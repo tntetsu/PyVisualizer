@@ -3,7 +3,7 @@
 CppVisualizer の同じ名前の hook の写し（JavaVisualizer 経由。PyVisualizer の HAR-001、docs/harness/README.md）。
 
 CLAUDE.md の「src/ を変えたら、コミットの前に coverage:check」「画面（言語プロファイル・評価器のトレースの形）を変えたら test:dom」
-「画面の作業ブランチにタグを付ける前に、JS・Python・Java・C の画面が変わらないことを確かめる」を、仕組みで強制する。
+「画面の作業ブランチにタグを付ける前に、6 つの言語の画面の違いが認めた違いだけであることを確かめる」を、仕組みで強制する。
 印は、確認が通ったときに scripts/harness-stamp.mjs が書く（確かめたファイルの中身のハッシュ）。
 
 - PyVisualizer での git commit:
@@ -228,9 +228,10 @@ def main():
                 r = check("siblings", CPP) if os.path.isdir(CPP) else {"ok": False, "reason": "no-cpp"}
                 if not r.get("ok"):
                     why = {"missing": "まだ流していない", "no-cpp": "../CppVisualizer がない",
-                           "error": "印を読めない"}.get(r.get("reason"), "流したあとで画面のソースが変わった")
+                           "error": "印を読めない"}.get(r.get("reason"), "流したあとで画面・JS のエンジンのソースか、認めた違いの一覧が変わった")
                     deny("画面（JSVisualizer の作業ブランチ）にタグを付ける前に、CppVisualizer で node scripts/check-siblings.mjs --all を流し、"
-                         f"JS 版・Python 版・Java 版・C 版の画面が変わらないことを確かめてください（{why}。約 6 分。Cpp-HAR-015）")
+                         "JS 版・Python 版・Java 版・C 版・C++ 版・Go 版の画面の違いが、認めた違い（CppVisualizer の scripts/siblings-accepted.json）だけであることを"
+                         f"確かめてください（{why}。約 10 分。Cpp-HAR-039）")
                     return
 
 

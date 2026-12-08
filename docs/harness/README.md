@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-038 -->
+<!-- 反映済み: Cpp-HAR-039 -->
 # ハーネス（エージェントが動く環境）の記録
 
 PyVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。計画は [harness-plan.md](../harness-plan.md)。
@@ -23,7 +23,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | `src/`・`tests/`・`samples/` を変えたら、コミットの前に `npm run coverage:check` を通す | `coverage:check` が通ると印（`.harness/coverage.json`、確かめたファイルの中身のハッシュ）を書き、hook [`.claude/hooks/commit-gate.py`](../../.claude/hooks/commit-gate.py) が `git commit` の前に照らし合わせる | `tests/harness.test.js` |
 | 画面に出るもの（エンジン・言語プロファイル・画面の入口・サンプル）を変えたら、コミットの前に `npm run test:dom` を流し、違いを読む | `test:dom` が全サンプルを比べ終わると印（`.harness/test-dom.json`、表示が変わったサンプルの数も）を書き、`commit-gate.py` が照らし合わせる。表示が変わったときは、コミットのメッセージに「test:dom」と意図した違いを書かないと通さない | `tests/harness.test.js` |
 | テスト・hook・ソースを変えたら、わざと壊したコードをテストが見つけることを確かめる（テストを弱めない） | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（`npm run mutation:check`）が、表の壊し方（2026-12-08 時点で 82 通り）のうち、前に通ってから壊し方・壊すファイル・テストのファイルが変わった通りだけを流し、見つけた通りの鍵を印（`.harness/mutation.json`）に書く。`commit-gate.py` がコミットするファイルに関わる通りの印を照らし合わせる。全部の通り（`--all`）は高々 1 日 1 回、人の手で流し、1 日以上たったら SessionStart の hook が知らせる。テストはプロセスグループごと止め、前の回が残した作業ツリーは起動のときに片付ける（HAR-017）。壊す場所がソースにあるかは `npm test` が先に確かめる（HAR-010・HAR-015・HAR-017、Cpp-HAR-031・036・037） | `tests/harness.test.js` |
-| 画面（JSVisualizer の作業ブランチ）にタグを付ける前に、JS・Python・Java・C の画面が変わらないことを確かめる | `commit-gate.py` が `../JSVisualizer-multilang` での `git tag` の前に、CppVisualizer の印（`../CppVisualizer/.harness/siblings.json`。CppVisualizer の `node scripts/check-siblings.mjs --all` が書く）を照らし合わせる | `tests/harness.test.js` |
+| 画面（JSVisualizer の作業ブランチ）にタグを付ける前に、6 つの言語（JS・Python・Java・C・C++・Go）の画面の違いが、認めた違いの一覧に載ったものだけであることを確かめる（Cpp-HAR-039、台帳 XR-038） | `commit-gate.py` が `../JSVisualizer-multilang` での `git tag` の前に、CppVisualizer の印（`../CppVisualizer/.harness/siblings.json`。CppVisualizer の `node scripts/check-siblings.mjs --all` が書く。対象に JS のエンジンと認めた違いの一覧も入る）を照らし合わせる | `tests/harness.test.js` |
 | ほかのリポジトリのセッションと同時に道具を動かせる（ポートを決め打ちにしない） | 配信のサーバーは [`scripts/lib/serve-free.mjs`](../../scripts/lib/serve-free.mjs) で立て、ふさがっていたら次のポートを使う（Cpp-HAR-023。台帳 XR-010）。マニュアルの撮影は OS に空いているポートを選ばせる | `tests/harness.test.js`（`scripts/` が esbuild の `serve` を直接呼ばないことも） |
 | 画面の取り込みは、表示が落ち着いてから・`?code=` のサンプルを読み終えてから行う | [`scripts/lib/dom-capture.mjs`](../../scripts/lib/dom-capture.mjs)（Cpp-HAR-013・015・025、Java-HAR-002）。`test:dom` と JS 版の比較（`scripts/capture-js-dom.mjs`。HAR-004・台帳 XR-004）が使う | `tests/harness.test.js` |
 | 確認の途中でソースが変わったら、確かめたことにしない | `coverage:check`・`test:dom` は、始まりと終わりのハッシュが違えば印を書かない。`mutation:check` は、途中でファイルが変わった通りを印に書かない（Cpp-HAR-004） | — |

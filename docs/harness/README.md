@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-040 -->
+<!-- 反映済み: Cpp-HAR-041 -->
 # ハーネス（エージェントが動く環境）の記録
 
 PyVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。計画は [harness-plan.md](../harness-plan.md)。
@@ -72,6 +72,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [016](HAR-016-sibling-change-breaks-base-build.md) | 画面の作業ブランチ（JSVisualizer の `a88ca48`）で JS の言語プロファイルが `describeValue`・`flowOf` も読むようになり、JS のエンジンの代わり（stub）に名前が足りず、手元のビルドと `test:dom` の比べる相手のビルドが落ちた（Cpp-HAR-038 とその追記。台帳 XR-036） | `build.mjs` の `engineStub` が、画面が読み込む名前を集めて出す。`capture-dom.mjs` は比べる相手をその `build.mjs` でビルドできないときだけ今の `build.mjs` でビルドする。わざと壊す確認に 2 通り | 済み |
 | [017](HAR-017-mutation-leftover-dirs.md) | わざと壊す確認（mutation）を止めると、`node --test` の子のプロセスが動き続け、一時的な作業ツリーが `/tmp` に残る（Cpp-HAR-037。台帳 XR-035） | `mutation-check.mjs` がテストをプロセスグループごと止め（`spawnGroup`・`killGroup`）、作業ツリーの名前に番号を入れて前の回の残りを起動のときに片付ける（`staleMutationDirs`）。わざと壊す確認に 2 通り | 済み |
 | [018](HAR-018-pinned-push.md) | CppVisualizer で、agentic-coding-notes の push の許可を取ったあと、push までの間に別のセッションが足したコミット（`37c160b`）も出ていった（Cpp-HAR-040） | hook `command-guard.py` が、共有のリポジトリのブランチの push を、確かめたコミットを名指しした形 `push origin <コミット>:main` だけ通す（タグは通す）。わざと壊す確認に 2 通り | 済み |
+| [019](HAR-019-tag-listing-misjudged.md) | GoVisualizer で、画面の作業ブランチのタグの一覧を見るだけのコマンド（`tag --sort=-creatordate`）を、タグを作る形と取り違えて止めた（Cpp-HAR-041、台帳 XR-042。止めすぎ） | hook `commit-gate.py` の `tag_creates`：タグの名前があり、一覧の形の選択肢（`--sort`・`--contains`・`--points-at`・`-n5` など）がないときだけタグを作る形とみなす。選択肢の値（`-m` のメッセージなど）は名前とみなさない。わざと壊す確認に 2 通り | 済み |
 
 ## エージェントが使う道具
 

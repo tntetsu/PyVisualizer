@@ -113,6 +113,11 @@ const MUTATIONS = [
   // 共有のリポジトリの push（HAR-011、Cpp-HAR-032）
   { name: 'hook：共有のリポジトリの push を、ほかのコマンドとつないでも止めない', file: '.claude/hooks/command-guard.py',
     from: '    if other_push and other_push[1]:', to: '    if False:', test: 'tests/harness.test.js' },
+  // 共有のリポジトリのブランチの push は、確かめたコミットを名指しする（HAR-018、Cpp-HAR-040）
+  { name: 'hook：共有のリポジトリで、名指ししないブランチの push を止めない', file: '.claude/hooks/command-guard.py',
+    from: '    if other_push and unpinned_branch_push(other_push[0], other_push[2]):', to: '    if False:', test: 'tests/harness.test.js' },
+  { name: 'hook：共有のリポジトリで、行き先だけの push（今のブランチ）を名指しとみなす', file: '.claude/hooks/command-guard.py',
+    from: '        return True       # 今のブランチを、その時の先頭まで出す', to: '        return False', test: 'tests/harness.test.js' },
 
   // 小数（ADR-014）
   { name: '小数：// を Math.floor(x / y) で計算する（5 // 0.04 が 125.0 になる）', file: 'src/engine/interpreter.js',

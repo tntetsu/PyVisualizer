@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-039 -->
+<!-- 反映済み: Cpp-HAR-040 -->
 # ハーネス（エージェントが動く環境）の記録
 
 PyVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。計画は [harness-plan.md](../harness-plan.md)。
@@ -15,7 +15,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | push・タグの push・公開（ワークフローの手動の実行）につながる操作は、確認を取る | `.claude/settings.json` の `permissions.ask`（`git push`・`gh workflow run` など）と、hook [`.claude/hooks/command-guard.py`](../../.claude/hooks/command-guard.py)（`git -C x push` の形も拾う） | `tests/harness.test.js` |
 | `pkill -f`・`killall` を使わない（自分のシェルに当たる） | hook `command-guard.py` が止める（Cpp-HAR-005）。`while`・`until` の条件の `pgrep -f` と、`pgrep -f` の結果をそのまま `kill` に渡す形も止める（HAR-013、Cpp-HAR-034。Monitor にも） | `tests/harness.test.js` |
 | 共有の作業ツリー（agentic-coding-notes・作業ブランチの worktree）で、自分が変えたファイルだけをコミットする | hook `command-guard.py` が、このリポジトリの外での `git add -A`・`.`・ディレクトリ・`git commit -a` を止める（HAR-007、Cpp-HAR-029。台帳 XR-013） | `tests/harness.test.js` |
-| 共有のリポジトリの push は、出ていくコミットが自分のものだけかを確かめてから | hook `command-guard.py` が、このリポジトリの外での `git push` をほかのコマンドとつなぐと止め、push だけなら出ていくコミットの一覧を見せて確かめる（HAR-011、Cpp-HAR-032） | `tests/harness.test.js` |
+| 共有のリポジトリの push は、出ていくコミットが自分のものだけかを確かめてから | hook `command-guard.py` が、このリポジトリの外での `git push` をほかのコマンドとつなぐと止め、push だけなら出ていくコミットの一覧を見せて確かめる（HAR-011、Cpp-HAR-032）。ブランチの push は確かめたコミットを名指しした形 `push origin <コミット>:main` だけを通す（タグは通す。HAR-018、Cpp-HAR-040） | `tests/harness.test.js` |
 | リポジトリと一時ディレクトリの外を `rm -r` で消さない | hook `command-guard.py` が人に確かめる | `tests/harness.test.js` |
 | リポジトリの直下に、決まったもの以外を置かない | テスト（Cpp-HAR-006） | `tests/harness.test.js` |
 | テストが通り、通っていない行に理由がある状態で main に入れる。公開は手動の実行だけ | CI（[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml)。push・プルリクエストで `npm run coverage:check`、CPython との比較を含む。harness-plan.md 5 節の決定 1） | `tests/harness.test.js`（CI の参照するタグと CLAUDE.md の一致、公開のジョブが手動の実行だけ） |
@@ -71,6 +71,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [015](HAR-015-mutation-changed-only.md) | わざと壊す確認（mutation）を、テスト・hook を変えるたびに全部の通り流していたが、テストの穴はほぼすべて壊し方を足したときに見つかっていた（Cpp-HAR-036。台帳 XR-034） | `mutation-check.mjs`（通りごとの印・変わった通りだけ・`--all`・`--status`）・`commit-gate.py`（関わる通りの印だけ）・`handoff-show.py`（全部を流してから 1 日たったら知らせる）。わざと壊す確認に 6 通り | 済み |
 | [016](HAR-016-sibling-change-breaks-base-build.md) | 画面の作業ブランチ（JSVisualizer の `a88ca48`）で JS の言語プロファイルが `describeValue`・`flowOf` も読むようになり、JS のエンジンの代わり（stub）に名前が足りず、手元のビルドと `test:dom` の比べる相手のビルドが落ちた（Cpp-HAR-038 とその追記。台帳 XR-036） | `build.mjs` の `engineStub` が、画面が読み込む名前を集めて出す。`capture-dom.mjs` は比べる相手をその `build.mjs` でビルドできないときだけ今の `build.mjs` でビルドする。わざと壊す確認に 2 通り | 済み |
 | [017](HAR-017-mutation-leftover-dirs.md) | わざと壊す確認（mutation）を止めると、`node --test` の子のプロセスが動き続け、一時的な作業ツリーが `/tmp` に残る（Cpp-HAR-037。台帳 XR-035） | `mutation-check.mjs` がテストをプロセスグループごと止め（`spawnGroup`・`killGroup`）、作業ツリーの名前に番号を入れて前の回の残りを起動のときに片付ける（`staleMutationDirs`）。わざと壊す確認に 2 通り | 済み |
+| [018](HAR-018-pinned-push.md) | CppVisualizer で、agentic-coding-notes の push の許可を取ったあと、push までの間に別のセッションが足したコミット（`37c160b`）も出ていった（Cpp-HAR-040） | hook `command-guard.py` が、共有のリポジトリのブランチの push を、確かめたコミットを名指しした形 `push origin <コミット>:main` だけ通す（タグは通す）。わざと壊す確認に 2 通り | 済み |
 
 ## エージェントが使う道具
 

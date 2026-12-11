@@ -383,7 +383,7 @@ test('ADR-019：ブラウザで配布物を import して、Node と同じ結果
     await page.fill('#stdin', '0');
     await page.click('#run');
     await page.waitForFunction(() => document.querySelector('#status').textContent === 'runtime-error');
-    assert.match(await page.textContent('#output'), /ZeroDivisionError: division by zero \(line 2\)/);
+    assert.match(await page.textContent('#output'), /ZeroDivisionError: integer division or modulo by zero \(line 2\)/);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

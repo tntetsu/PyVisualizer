@@ -132,7 +132,7 @@ CPython と表示が違うところ：
 画面と同じエンジンを、Python のインタープリター単体としても配っている（0.x。トレースの形式は変わりうる）。ブラウザだけで Python を実行し、実行の過程（トレース）を式の評価の単位で受け取れるので、自分の可視化・自動採点・学習ログの分析に組み込める。
 
 ```js
-import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.0.js';
+import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.1.js';
 
 const result = run('total = 0\nfor i in range(3):\n    total += i\nprint(total)\n');
 result.status;   // 'ok'（Python のエラーでは投げず、'runtime-error' などと error を返す）
@@ -142,7 +142,7 @@ result.trace;    // イベントの配列（式・文の評価の始めと終わ
 const dbg = createDebugger(result);   // 画面と同じ「人」の単位のステップ実行
 ```
 
-Node の CLI（`node py-interpreter-cli-0.1.0.mjs program.py --trace out.json`）もある。API・トレースの形式・値の JSON の形・扱えないもの（Known Limitations）・版の付け方は [docs/library.md](docs/library.md)、最小の利用例は [lib/example.html](lib/example.html)。
+Node の CLI（`node py-interpreter-cli-0.1.1.mjs program.py --trace out.json`）もある。API・トレースの形式・値の JSON の形・扱えないもの（Known Limitations）・版の付け方は [docs/library.md](docs/library.md)、最小の利用例は [lib/example.html](lib/example.html)。
 
 ---
 

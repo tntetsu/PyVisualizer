@@ -282,6 +282,21 @@ test('ADR-010 例5：メソッドの引数の誤りは、CPython と同じくク
   assert.equal(errorBox(src, 'ja'), "TypeError: A.__init__() の引数 'x' が渡されていません（4行目）");
 });
 
+test('ADR-010 例6：0 で割ったときの文面は、CPython と同じく演算と型で変わる（日本語にも演算と型を書く）', () => {
+  assert.equal(errorBox('x = 0\nprint(7 // x)\n', 'en'), 'ZeroDivisionError: integer division or modulo by zero (line 2)');
+  assert.equal(errorBox('x = 0\nprint(7 % x)\n', 'en'), 'ZeroDivisionError: integer modulo by zero (line 2)');
+  assert.equal(errorBox('x = 0\nprint(7.0 / x)\n', 'en'), 'ZeroDivisionError: float division by zero (line 2)');
+  assert.equal(errorBox('x = 0\nprint(7 // x)\n', 'ja'), 'ZeroDivisionError: 0 で割ることはできません（整数の切り捨て除算）（2行目）');
+  assert.equal(errorBox('x = 0\nprint(7 % x)\n', 'ja'), 'ZeroDivisionError: 0 で割った余りは求められません（整数）（2行目）');
+  assert.equal(errorBox('x = 0\nprint(7 / x)\n', 'ja'), 'ZeroDivisionError: 0 で割ることはできません（2行目）');
+});
+
+test('ADR-010 例7：bytes・except*・型引数は、英語表示でも「まだ対応していません」と英語で表示される', () => {
+  assert.equal(errorBox('x = b"ab"\n', 'en'), 'SyntaxError (line 1): bytes is not supported yet');
+  assert.equal(errorBox('try:\n    pass\nexcept* ValueError:\n    pass\n', 'en'), "SyntaxError (line 3): 'except*' is not supported yet");
+  assert.equal(errorBox('def f[T](x):\n    return x\n', 'en'), 'SyntaxError (line 1): type parameters ([T]) is not supported yet');
+});
+
 // ── ADR-011：入門でよく使う書き方 ─────────────
 
 test('ADR-011 例1：型注釈を付けた関数・変数が、そのまま実行できる', () => {

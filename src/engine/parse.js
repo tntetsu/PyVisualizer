@@ -395,6 +395,8 @@ export function parse(src) {
 
       case 'FunctionDefinition': {
         if (c.some(k => isTok(k, 'async'))) unsupported('async def', n);
+        const typeParams = c.find(k => k.name === 'TypeParamList');
+        if (typeParams) unsupported('型引数（[T]）', typeParams);   // Python 3.12 の def f[T]()。黙って読み飛ばさない
         const nameNode = c.find(k => k.name === 'VariableName');
         const paramList = c.find(k => k.name === 'ParamList');
         const body = block(c.find(k => k.name === 'Body'));
@@ -420,6 +422,8 @@ export function parse(src) {
         return c.filter(k => !isTok(k, ';')).flatMap(stmt);
 
       case 'ClassDefinition': {
+        const classTypeParams = c.find(k => k.name === 'TypeParamList');
+        if (classTypeParams) unsupported('型引数（[T]）', classTypeParams);
         const nameNode = c.find(k => k.name === 'VariableName');
         const argList = c.find(k => k.name === 'ArgList');
         const bases = argList ? splitBy(kids(argList).filter(k => !isTok(k, '(', ')')), [',']).filter(g => g.length).map(g => {
@@ -439,6 +443,7 @@ export function parse(src) {
           const k = c[i];
           if (isTok(k, 'try')) { block_ = block(c[i + 1]); i += 2; continue; }
           if (isTok(k, 'except')) {
+            if (c[i + 1] && isTok(c[i + 1], '*')) unsupported('except*', k);   // 例外のグループ（Python 3.11）
             let j = i + 1;
             const head = [];
             while (c[j].name !== 'Body') head.push(c[j++]);

@@ -16,7 +16,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.0.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.1.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 [GitHub の Release](https://github.com/tntetsu/PyVisualizer/releases) から `py-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './py-interpreter-0.1.0.js';
+import { run } from './py-interpreter-0.1.1.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 Release の `py-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node py-interpreter-cli-0.1.0.mjs program.py                  # 出力を表示する
-node py-interpreter-cli-0.1.0.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
-node py-interpreter-cli-0.1.0.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
+node py-interpreter-cli-0.1.1.mjs program.py                  # 出力を表示する
+node py-interpreter-cli-0.1.1.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
+node py-interpreter-cli-0.1.1.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -72,7 +72,7 @@ node py-interpreter-cli-0.1.0.mjs program.py --trace out.json # トレースを 
 | `repr(value)` | Python の `repr()` と同じ文字列 |
 | `typeName(value)` | Python の `type(x).__name__` と同じ文字列 |
 | `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
-| `VERSION` | 版（`'0.1.0'`） |
+| `VERSION` | 版（`'0.1.1'`） |
 | `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、PyVisualizer のコミット） |
 
 ### run(source, options?)
@@ -245,7 +245,10 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `eval`・`exec`・`compile` | `eval("1")` | NameError |
 | `frozenset` | `frozenset([1])` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
-| `bytes` のリテラル・`bytearray`・`memoryview` | `bytearray(2)` | NameError（`b"..."` は SyntaxError） |
+| `bytes` のリテラル | `x = b"ab"` | SyntaxError（not supported） |
+| `bytearray`・`memoryview` | `bytearray(2)` | NameError |
+| 例外のグループ（`except*`） | `try:\n    pass\nexcept* ValueError:\n    pass` | SyntaxError（not supported） |
+| 型引数（Python 3.12） | `def f[T](x): return x` | SyntaxError（not supported） |
 | `dir`・`vars`・`globals`・`locals` | `dir()` | NameError |
 | `slice` | `slice(0, 1)` | NameError |
 | `ascii` | `ascii("a")` | NameError |
@@ -253,12 +256,8 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 ほかに、`breakpoint`・`help` などの対話用の組み込み関数もない。
 
-扱いが CPython と違うもの（エンジンの前からの抜け。直したら変更の記録に書く）：
+扱いが CPython と違うもの：
 
-- `b"..."` の構文エラーの文面は、`lang: 'en'` でも日本語のまま
-- `except*` は、正しくない文面のエラー（`SpreadElement cannot be evaluated yet`）になる
-- `def f[T](x):` の型引数は、エラーにならず無視する
-- 整数の `//`・`%` を 0 でしたときの英語の文面は `division by zero`（CPython は `integer division or modulo by zero`・`integer modulo by zero`）
 - `input()` で読んだ行が出力に入る（CPython に標準入力をパイプで渡したときは入らない。自動採点で CPython の出力と比べるときは、読んだ行を除く）
 
 使える範囲の全体は [README の「使える Python の範囲」](../README.md#使える-python-の範囲) と同じ。
@@ -287,6 +286,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | 版 | 日付 | 内容 |
 |---|---|---|
+| 0.1.1 | 2026-12-11 | エラーの文面を CPython に合わせた（0 で割ったときの英語の文面を演算と型で書き分ける：`7 // 0` は `integer division or modulo by zero` など。日本語の文面にも演算と型を書く）。`b"..."` の文面を英語にした。`except*`・型引数（`def f[T]`）を「まだ対応していません」の構文エラーにした（以前は `except*` が正しくない文面のエラー、型引数は無視）。[ADR-010](adr/ADR-010-localized-error-messages.md) の追記 |
 | 0.1.0 | 2026-12-11 | 最初の版。共通コア `multilang-core-2026.12.08` |
 
 ## 作る人へ（このリポジトリの中の手順）

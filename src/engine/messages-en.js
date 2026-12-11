@@ -40,6 +40,9 @@ const UNSUPPORTED = [
   [/^f 文字列の !r などの変換$/,          () => 'conversions such as !r in f-strings'],
   [/^f 文字列の入れ子の書式指定$/,        () => 'nested format specifications in f-strings'],
   [/^複素数$/,                          () => 'complex numbers'],
+  [/^bytes$/,                           () => 'bytes'],
+  [/^except\*$/,                        () => "'except*'"],
+  [/^型引数（\[T\]）$/,                  () => 'type parameters ([T])'],
   [/^リストの中の \*$/,                  () => '* inside a list'],
   [/^辞書の \*\* 展開$/,                 () => '** unpacking inside a dict'],
   [/^@ 演算子$/,                         () => "the '@' operator"],
@@ -90,6 +93,15 @@ const PATTERNS = [
 
   // ── 演算 ──
   [null, /^0 で割ることはできません$/,                     () => 'division by zero'],
+  // 0 で割ったときの文面は、演算と型で変わる（CPython 3.12。interpreter.js の ZERO_DIV_MESSAGES）
+  [null, /^0 で割ることはできません（小数の割り算）$/,       () => 'float division by zero'],
+  [null, /^0 で割ることはできません（整数の切り捨て除算）$/, () => 'integer division or modulo by zero'],
+  [null, /^0 で割ることはできません（小数の切り捨て除算）$/, () => 'float floor division by zero'],
+  [null, /^0 で割った余りは求められません（整数）$/,        () => 'integer modulo by zero'],
+  [null, /^0 で割った余りは求められません（小数）$/,        () => 'float modulo'],
+  [null, /^0 で割ることはできません（小数の divmod\(\)）$/, () => 'float divmod()'],
+  [null, /^0 で割ることはできません（timedelta）$/,          () => 'integer division or modulo by zero'],
+  [null, /^0 を負の数で累乗することはできません$/,          () => '0.0 cannot be raised to a negative power'],
   [null, /^シフトする量に負の数は使えません$/,              () => 'negative shift count'],
   [null, /^「(.*)」は (\S+) と (\S+) の組み合わせには使えません$/s,
     (op, a, b) => (op === '+' && ['str', 'list', 'tuple'].includes(a)

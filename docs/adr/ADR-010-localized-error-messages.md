@@ -29,6 +29,11 @@ JS 版（JSVisualizer）は、エンジンが作った日本語のメッセー�
 4. エラーが表示されているときに表示言語を切り替えると、エラーの欄は、もう一度実行しなくてもその言語に切り替わる
 5. メソッドの引数の誤りは、CPython と同じくクラス名を付けて表示される（英語：`A.__init__() missing 1 required positional argument: 'x'`、日本語：`A.__init__() の引数 'x' が渡されていません`）
 
+**追記（2026-12-11、ADR-019 の調べで見つけた抜け）**：テストは `tests/adr-examples.test.js`（ADR-010 例6・7）。2 件とも、直す前のコード（`4cee7c6`）で失敗することを確かめた。CPython との比較は `tests/cases/error_zero_*.py`。
+
+6. 0 で割ったときの英語の文面は、CPython と同じく演算と型で変わる：`7 // 0` は `ZeroDivisionError: integer division or modulo by zero`、`7 % 0` は `integer modulo by zero`、`7.0 / 0` は `float division by zero`（以前はどれも `division by zero`）。日本語の文面にも演算と型を書く（`7 // 0` は `0 で割ることはできません（整数の切り捨て除算）`、`7 % 0` は `0 で割った余りは求められません（整数）`。`7 / 0` は従来どおり `0 で割ることはできません`）
+7. 英語表示で `x = b"ab"`・`except* ValueError:`・`def f[T](x):` を実行すると、`SyntaxError (line 1): bytes is not supported yet`・`'except*' is not supported yet`・`type parameters ([T]) is not supported yet` と表示される（以前は、bytes は日本語のまま、`except*` は内部の名前の出る文面、型引数はエラーにならず無視していた）
+
 ## 決定
 
 - **方式**：JS 版と同じく、エンジンはメッセージを日本語で作り、英語表示のときに文型で英語に置き換える（`src/engine/messages-en.js`）。言語プロファイルの `localizeError`（JSVisualizer の作業ブランチ `feature/multilang` に足した。ADR-055 に追記）が、エラーの欄の文字列を置き換える。表示するときに置き換えるので、言語を切り替えるとすぐ反映される

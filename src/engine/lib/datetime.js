@@ -387,19 +387,19 @@ Object.assign(TimedeltaClass.attrs, comparisons, {
       return makeFloat(Number(tdMicro(a)) / Number(tdMicro(b)));
     }
     if (isNum(b)) {
-      if (num(b) === 0) throw new PyError('ZeroDivisionError', '0 で割ることはできません', ctx.loc);
+      if (num(b) === 0) throw new PyError('ZeroDivisionError', '0 で割ることはできません（timedelta）', ctx.loc);
       return tdFromMicro(BigInt(roundHalfEven(Number(tdMicro(a)) / num(b))));
     }
     return NOT_IMPL;
   }),
   __floordiv__: def('__floordiv__', ([a, b], _k, ctx) => {
     if (isTd(b)) {
-      if (tdMicro(b) === 0n) throw new PyError('ZeroDivisionError', '0 で割ることはできません', ctx.loc);
+      if (tdMicro(b) === 0n) throw new PyError('ZeroDivisionError', '0 で割ることはできません（timedelta）', ctx.loc);
       const q = tdMicro(a) / tdMicro(b), r = tdMicro(a) % tdMicro(b);
       return normInt(r !== 0n && (r < 0n) !== (tdMicro(b) < 0n) ? q - 1n : q);
     }
     if (isInt(b)) {
-      if (num(b) === 0) throw new PyError('ZeroDivisionError', '0 で割ることはできません', ctx.loc);
+      if (num(b) === 0) throw new PyError('ZeroDivisionError', '0 で割ることはできません（timedelta）', ctx.loc);
       const q = tdMicro(a) / BigInt(b), r = tdMicro(a) % BigInt(b);
       return tdFromMicro(r !== 0n && (r < 0n) !== (BigInt(b) < 0n) ? q - 1n : q);
     }

@@ -2,7 +2,7 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-11。エンジンを「Python のインタープリター単体」（py-interpreter 0.1.0）として配る仕組みを作った（ADR-019）。03562dd を push 済み・CI 成功。Release の前の確かめの直しを作業中。Release・公開はまだ）
+## 0. 最新（2026-12-11。py-interpreter 0.1.0 を Release・公開した（ADR-019）。0.1.1（エラーの文面の抜け 4 つの直し）をコミットした。push・Release・公開は確認待ち）
 
 ### 今の状態
 
@@ -13,12 +13,18 @@
   - `npm test` 通過。1 回目の重い確認：test:dom は 28 本・1988 件すべて同じ、わざと壊す確認（mutation）は 47 通りすべて見つけた、coverage:check は落ちた（テストが配布物を import するので src/lib/ の行が通っていない扱い）。直したこと：`tests/library.test.js` の振る舞いのテストを配布物とソースの両方で流す（29 件）、to-json.js の既定の表示を簡単にし（入れ物の __repr__ の失敗・例外の __repr__ の失敗・property のテストを足した）。internal-error の 2 行は、カバレッジの道具が通ったと数えるので登録は要らない（一時的な印で、実際には通っていないことを確かめた）。2 回目の重い確認は 3 つとも通った（coverage:check 通過・test:dom は 28 本・1988 件すべて同じ・わざと壊す確認（mutation）は 7 通りすべて見つけた）
   - 利用者「確認が通ったらコミットしてください」「push してください」でコミット 03562dd、名指しの形で push した（2deab62..03562dd）。CI 48734442620 成功（約 100 秒）
   - 利用者「CI が通ったら Release を作ってください」：`build-lib.mjs --release` が「変更の記録に 0.1.0 の行がない」で止まった（変更の記録は `###` の見出しなのに `## ` の節として探していた。テストがなかった）。`changelogHas` に直し、テスト 1 件・わざと壊す確認（mutation）1 通りを足した。変更の記録の日付を 2026-12-11 にした。coverage:check 通過・わざと壊す確認（mutation）は 14 通りすべて見つけた。コミットして名指しの形で push した（利用者「はい、通ったらコミットして push してください」。番号と CI はこの下）
-  - Release は「作業ツリーがきれい」を求めるので、このコミットを push してから作る（push は利用者の許可済み）。Release（タグ py-interpreter-v0.1.0、配布物 2 つ）は利用者の指示済み。公開（Pages の lib/）は確認を取ってから
+  - 直しは 4cee7c6 で push（03562dd..4cee7c6）、CI 48735901137 成功
+  - **Release を作った**（利用者「CI が通ったら Release を作ってください」）：https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.0（--target 4cee7c6、配布物 py-interpreter-0.1.0.js・py-interpreter-cli-0.1.0.mjs。BUILD の commit は 4cee7c6、dirty なし）
+  - **公開を実行した**（利用者「Release ができたら公開してください」）：run 48736329001。build・deploy とも成功、「lib/ に 0.1.0 を置いた」。Pages の lib/py-interpreter-0.1.0.js・lib/py-interpreter.js・lib/example.html は 200（Access-Control-Allow-Origin: *）。Chromium で、公開の example.html が表を出す（ok・出力 9・38 行）、example.com から 0.1.0 を import して動く（BUILD 4cee7c6）ことを確かめた。この引継ぎの直しはコミットしていない（次の作業のコミットと一緒に出す。文書だけなので CI は走らない）
+- **0.1.1：見つけた抜け 4 つを直した**（利用者「4 つとも直して 0.1.1 にしてください」）。コミットした（番号は git log。push していない）
+  - 0 で割ったときの文面を演算と型で書き分け（interpreter.js の ZERO_DIV_MESSAGES・builtins.js の divmod・datetime.js の timedelta・messages-en.js。英語は CPython 3.12 と同じ。日本語も「（整数の切り捨て除算）」などを付ける。`7 / 0` は従来どおり）、`b"..."` の英語、`except*`・型引数（def・class の `[T]`）を「まだ対応していません」に（parse.js）
+  - テスト：ADR-010 例6・7（直す前の 4cee7c6 の src/engine で失敗することを確かめた）、tests/cases/error_zero_*.py 8 本（CPython と比較）、わざと壊す確認（mutation）2 通り（96 通り）。ADR-010 に追記、ADR-019・development-plan の行を直した
+  - 版を 0.1.1 に（src/lib/version.js、library.md・library.en.md の変更の記録と Known Limitations、README・example.html の URL）。`npm test` 574 件通過。重い確認 3 つとも通った（coverage:check・test:dom は 28 本・1988 件すべて同じ・わざと壊す確認（mutation）は 49 通りすべて見つけた）
+  - push・Release（py-interpreter-v0.1.1）・公開は、田中さんの確認を取ってから
 
 ### 次のセッションの最初にやること
 
-1. 確認が通ったら直しをコミットし、push の許可を田中さんに取る → push・CI → `node scripts/build-lib.mjs --release` → `gh release create py-interpreter-v0.1.0`（指示済み）→ 公開は確かめてから
-2. 見つけたエンジンの抜け 4 つを直すかを田中さんに尋ねる（直したら PATCH の版で出す）
+1. 田中さんに確かめてから、0.1.1 のコミットを push → CI → `node scripts/build-lib.mjs --release` → Release py-interpreter-v0.1.1 → 公開（それぞれ田中さんに確かめる）
 
 ### 利用者とのやり取りで決まっていること
 

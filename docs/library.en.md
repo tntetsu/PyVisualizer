@@ -16,7 +16,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.0.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.1.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 Download `py-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/PyVisualizer/releases) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './py-interpreter-0.1.0.js';
+import { run } from './py-interpreter-0.1.1.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 `py-interpreter-cli-X.Y.Z.mjs` in the Releases (one file with the library bundled in).
 
 ```bash
-node py-interpreter-cli-0.1.0.mjs program.py                  # print the output
-node py-interpreter-cli-0.1.0.mjs program.py input.txt        # input() reads input.txt line by line
-node py-interpreter-cli-0.1.0.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
+node py-interpreter-cli-0.1.1.mjs program.py                  # print the output
+node py-interpreter-cli-0.1.1.mjs program.py input.txt        # input() reads input.txt line by line
+node py-interpreter-cli-0.1.1.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
 ```
 
 | Option | Meaning |
@@ -72,7 +72,7 @@ Only the following exports are promised. The engine's internals (the internal re
 | `repr(value)` | The same string as Python's `repr()` |
 | `typeName(value)` | The same string as Python's `type(x).__name__` |
 | `traceToJSON(trace, options?)` | Convert a whole trace into JSON-ready form (for storing learning logs) |
-| `VERSION` | The version (`'0.1.0'`) |
+| `VERSION` | The version (`'0.1.1'`) |
 | `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (tag and commit of the shared core, PyVisualizer commit) |
 
 ### run(source, options?)
@@ -245,7 +245,10 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | `eval`, `exec`, `compile` | `eval("1")` | NameError |
 | `frozenset` | `frozenset([1])` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
-| `bytes` literals, `bytearray`, `memoryview` | `bytearray(2)` | NameError (`b"..."` is a SyntaxError) |
+| `bytes` literals | `x = b"ab"` | SyntaxError (not supported) |
+| `bytearray`, `memoryview` | `bytearray(2)` | NameError |
+| Exception groups (`except*`) | `try:\n    pass\nexcept* ValueError:\n    pass` | SyntaxError (not supported) |
+| Type parameters (Python 3.12) | `def f[T](x): return x` | SyntaxError (not supported) |
 | `dir`, `vars`, `globals`, `locals` | `dir()` | NameError |
 | `slice` | `slice(0, 1)` | NameError |
 | `ascii` | `ascii("a")` | NameError |
@@ -253,12 +256,8 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 
 Interactive built-ins such as `breakpoint` and `help` are also missing.
 
-Behaviour that differs from CPython (existing gaps in the engine; fixes will be listed in the change log):
+Behaviour that differs from CPython:
 
-- The syntax error message for `b"..."` stays in Japanese even with `lang: 'en'`
-- `except*` gives an error with a misleading message (`SpreadElement cannot be evaluated yet`)
-- Type parameters in `def f[T](x):` are ignored without an error
-- The English message for integer `//` and `%` by zero is `division by zero` (CPython says `integer division or modulo by zero` and `integer modulo by zero`)
 - Lines read by `input()` appear in the output (they do not when CPython reads piped standard input; when comparing with CPython's output for grading, remove the lines read)
 
 The full supported range is the same as [the "Supported Python" section of the README](../README.en.md#supported-python).
@@ -287,6 +286,7 @@ Old versions are not patched (a fix is a new PATCH). The contents behind a pinne
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.1.1 | 2026-12-11 | Error messages now match CPython (the English message for division by zero depends on the operator and type: `7 // 0` gives `integer division or modulo by zero`, etc.; the Japanese messages also name the operator and type). The message for `b"..."` is now in English. `except*` and type parameters (`def f[T]`) are now "not supported" syntax errors (before, `except*` gave a misleading message and type parameters were ignored) |
 | 0.1.0 | 2026-12-11 | First version. Shared core `multilang-core-2026.12.08` |
 
 ## For maintainers (procedures inside this repository)

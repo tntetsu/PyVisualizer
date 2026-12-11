@@ -616,6 +616,11 @@ export const BUILTINS = {
   all: def('all', (args, _k, ctx) => { argCount('all', args, 1, 1, ctx.loc); for (const v of iterate(args[0], ctx.loc)) if (!truthy(v)) return false; return true; }),
   divmod: def('divmod', (args, _k, ctx) => {
     argCount('divmod', args, 2, 2, ctx.loc);
+    // 小数を 0 で割るときだけ、CPython の文面が // と違う（float divmod()）
+    const [x, y] = args;
+    if (isNum(x) && isNum(y) && num(y) === 0 && (isFloat(x) || isFloat(y))) {
+      throw new PyError('ZeroDivisionError', '0 で割ることはできません（小数の divmod()）', ctx.loc);
+    }
     return makeTuple([ctx.binop('//', args[0], args[1]), ctx.binop('%', args[0], args[1])]);
   }),
   pow: def('pow', (args, _k, ctx) => {

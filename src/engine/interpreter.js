@@ -150,7 +150,19 @@ function assignName(name, value, env, loc) {
 
 // ── 演算 ──────────────────────────────────────────────────────────────────────
 
-const zeroDiv = (loc) => new PyError('ZeroDivisionError', '0 で割ることはできません', loc);
+/**
+ * 0 で割ったときの例外。英語の文面は CPython と同じく、演算と型で変わる（messages-en.js。int の / は division by zero、
+ * int の // は integer division or modulo by zero、float の % は float modulo など）ので、日本語の文面にも演算と型を書き分ける
+ * @param {'/'|'//'|'%'|'**'} op（divmod() の小数は builtins.js）
+ * @param {boolean} float どちらかが float か
+ */
+const ZERO_DIV_MESSAGES = {
+  '/':      ['0 で割ることはできません', '0 で割ることはできません（小数の割り算）'],
+  '//':     ['0 で割ることはできません（整数の切り捨て除算）', '0 で割ることはできません（小数の切り捨て除算）'],
+  '%':      ['0 で割った余りは求められません（整数）', '0 で割った余りは求められません（小数）'],
+  '**':     ['0 を負の数で累乗することはできません', '0 を負の数で累乗することはできません'],
+};
+const zeroDiv = (loc, op, float) => new PyError('ZeroDivisionError', ZERO_DIV_MESSAGES[op][float ? 1 : 0], loc);
 
 /** float を含む演算：JS の number で計算して float にする */
 const fl = (a, b, f) => makeFloat(f(num(a), num(b)));
@@ -198,7 +210,7 @@ export function binop(op, a, b, loc) {
       break;
     case '/':
       if (nums) {
-        if (isZero(b)) throw zeroDiv(loc);
+        if (isZero(b)) throw zeroDiv(loc, '/', !ints);
         // int どうしの割り算は、大きな整数でも正確な商に近い値になるよう BigInt で割ってから小数部を足す
         if (ints && (typeof a === 'bigint' || typeof b === 'bigint')) {
           const A = big(a), B = big(b), q = A / B;
@@ -209,20 +221,20 @@ export function binop(op, a, b, loc) {
       break;
     case '//':
       if (nums) {
-        if (isZero(b)) throw zeroDiv(loc);
+        if (isZero(b)) throw zeroDiv(loc, '//', !ints);
         return ints ? intOp('//', a, b) : fl(a, b, (x, y) => floatDivmod(x, y)[0]);
       }
       break;
     case '%':
       if (isStr(a)) return percentFormat(a, b, loc);
       if (nums) {
-        if (isZero(b)) throw zeroDiv(loc);
+        if (isZero(b)) throw zeroDiv(loc, '%', !ints);
         return ints ? intOp('%', a, b) : fl(a, b, (x, y) => floatDivmod(x, y)[1]);
       }
       break;
     case '**':
       if (nums) {
-        if (isZero(a) && num(b) < 0) throw zeroDiv(loc);
+        if (isZero(a) && num(b) < 0) throw zeroDiv(loc, '**', true);
         if (ints && num(b) >= 0) return intOp('**', a, b);
         const [x, y] = [num(a), num(b)], r = floatPow(x, y);
         // 有限の数どうしの累乗があふれたら OverflowError（CPython と同じ。10.0 ** 400）

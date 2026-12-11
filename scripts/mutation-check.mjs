@@ -225,6 +225,12 @@ const MUTATIONS = [
     ['入れ子のディレクトリを見ない', 'if (e.isDirectory()) ' + 'walk(join(d, e.name));', 'if (e.isDirectory()) continue;'],
   ].map(([name, from, to]) => ({ name: `ビルド：JS のエンジンの代わりで、${name}`, file: 'scripts/build.mjs', from, to, test: 'tests/harness.test.js' })),
 
+  // エラーの文面（ADR-010 の追記。ADR-019 の調べで見つけた抜け）
+  { name: 'エラーの文面：0 で割ったときに演算と型を書き分けない（7 // 0 が division by zero になる。ADR-010 例6）', file: 'src/engine/interpreter.js',
+    from: "if (isZero(b)) throw zeroDiv(loc, '//', !ints);", to: "if (isZero(b)) throw zeroDiv(loc, '/', false);", test: 'tests/adr-examples.test.js' },
+  { name: 'エラーの文面：except* を構文エラーにしない（内部の名前の出る文面になる。ADR-010 例7）', file: 'src/engine/parse.js',
+    from: "if (c[i + 1] && isTok(c[i + 1], '*')) unsupported('except*', k);", to: '', test: 'tests/adr-examples.test.js' },
+
   // インタープリター単体（ADR-019）：約束した API と配布物
   { name: 'ライブラリ：エラーメッセージの既定の言語を日本語にする（ADR-019 決定 4）', file: 'src/lib/py-interpreter.js',
     from: "lang = 'en' } = {}) {", to: "lang = 'ja' } = {}) {", test: 'tests/library.test.js' },

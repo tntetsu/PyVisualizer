@@ -67,5 +67,5 @@ PyVisualizer のエンジン（`src/engine/`）を、画面とは別に「Python
 - 配布物は Release に出すまで利用者に届かない。そのため、画面とライブラリでエンジンが食い違う期間ができる（[library-plan.md](../library-plan.md) 7 節）
 - テストは `tests/library.test.js`：配布物そのものを Node とブラウザ（Chromium）で import し、export の一覧・結果の形・ステップ実行・値の JSON の形・CLI・利用例・説明の Known Limitations の例が本当に扱えないことを確かめる
 - 共通コアが学期後に npm に出たら、npm の配布を足せる。API と版の数え方はそのまま続ける
-- 調べる中で見つけたエンジンの前からの抜け（`b"..."` の文面が英語にならない・`except*` の文面・`def f[T]` を黙って受け付ける・整数の `//`・`%` を 0 でしたときの英語の文面が CPython と違う）は、[library.md](../library.md) の Known Limitations に書いた。このリポジトリで直す（直したら PATCH）
+- 調べる中で見つけたエンジンの前からの抜け（`b"..."` の文面が英語にならない・`except*` の文面・`def f[T]` を黙って受け付ける・整数の `//`・`%` を 0 でしたときの英語の文面が CPython と違う）は、0.1.0 では [library.md](../library.md) の Known Limitations に書き、0.1.1 で直した（[ADR-010](ADR-010-localized-error-messages.md) の追記。2026-12-11、田中さん「4 つとも直して 0.1.1 にしてください」）
 - `input()` で読んだ行は出力に入る（画面の入力欄と同じ。[ADR-007](ADR-007-import-math-and-input.md)）。CPython に標準入力をパイプで渡したときとは違うので、[library.md](../library.md) に書いた

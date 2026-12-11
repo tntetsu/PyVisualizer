@@ -217,3 +217,22 @@ PyVisualizer で、エンジンを画面とは別に「インタープリター�
 4. `docs/library.md`（日本語）・`docs/library.en.md`（英語）と README の 1 節を書く。Known Limitations は、エンジンが出す「まだ対応していません」の一覧と、本物の処理系の組み込みの一覧（Python では `dir(builtins)`）と比べて作る
 5. ワークフロー：公開のとき、ビルドのあと・アップロードの前に `lib-releases.mjs fetch web/lib`（`GH_TOKEN` に `github.token`）
 6. いつものハーネスの確認。push・公開・Release の作成は、そのたびに利用者の確認を取る
+
+**言語に固有の例（Java。2026-12-11）**
+
+JavaVisualizer で配った（[ADR-017](../../JavaVisualizer/docs/adr/ADR-017-interpreter-library.md)・[library.md](../../JavaVisualizer/docs/library.md)。0.1.0・0.1.1）。上の決めごとはそのまま使い、次を Java で決めた。ほかの言語で似たことを決めるときの例にする。
+
+| 事柄 | Java で決めたこと |
+|---|---|
+| コンパイルエラー | `status` は `syntax-error`、`error.type` で `SyntaxError` と `CompileError` を分ける（「実行の前に見つかった誤り」として、どの言語でも同じに扱える） |
+| 64 ビットの整数 | `long` はいつも `{type: 'long', value: '…'}`。`int` と `long` の違いに意味がある言語では、上の 3 の「64 ビットを超える整数」の形とは分ける |
+| 同一性に意味がある値 | `String` にも `id`・`ref` を付ける（`==` と `equals` の違いを JSON から読める） |
+| `repr` | 第 2 引数に実行の結果を渡すと、その実行の上で利用者の `toString()` を呼ぶ（言語で違う唯一の API の差）。`Object.toString()` のハッシュの数はいつも `?`（トレースの値は実行中の物の複製なので、実行中に出した数と合わない） |
+| 宣言の型 | 静的に型を持つ言語は、イベントに `types`（そのイベントの `env` にある名前 → 宣言の型）を足す。フレームの型の表は、まだ宣言していない変数も持つので、`env` の名前に絞る |
+| 包みの型 | エンジンが箱を作らないなら、中のプリミティブと同じ形にし、区別は `types` に任せる |
+
+**気をつけること（Java で分かったこと。各言語で確かめる）**
+
+- **値の JSON の受け皿（表にない値を `unknown` にする所）から、エンジンの内部が漏れる**：Java の 0.1.0 では、メソッドの呼び出しの `callee` の値（組み込みのメソッドは JS の関数のソース、自作のメソッドは内部の印）と、`break`・`yield` の文の値（評価器の中の印）が `unknown` の形で出ていた（0.1.1 で `{type: 'method', name}` にし、文の印は `value` を書かないようにした）。全部の題材のトレースに `unknown` が出ないことをテストにする
+- **前の版と比べる道具（`compare-lib-release.mjs`）が、大きいトレースで落ちる**：`JSON.stringify(lib.traceToJSON(r.trace))` は、変数の多い長いトレースで JS の文字列の上限（とメモリ）を超える。`traceToJSON` はイベントごとに書くので、イベントごとにハッシュへ足しても同じ（Java は 0.1.1 の準備で直した。PyVisualizer の道具も同じ書き方なので、題材が大きくなったら同じことが起きうる）
+- 配布物（esbuild でまとめたもの）とソースでは、JS の関数のソースの文字列が違う。比べる道具で全部のトレースが違ったら、まず JSON に JS の関数が出ていないかを見る

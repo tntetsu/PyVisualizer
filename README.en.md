@@ -1,6 +1,6 @@
 # PyVisualizer
 
-<!-- 反映済み: ADR-019 -->
+<!-- 反映済み: ADR-020 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — Hosted on GitHub Pages
 
@@ -109,13 +109,13 @@ Syntax errors show the offending line and an explanation of common causes (a mis
 | | Supported |
 |---|---|
 | Values | `int` (arbitrary precision), `float`, `str`, `bool`, `None`, `list`, `tuple`, `dict`, `set`, `range` |
-| Statements | assignment (unpacking, `first, *rest = xs`, `+=` etc., `a = b = 0`, slice assignment, annotated assignment), `del`, `if`/`elif`/`else`, `while`, `for` (both with optional `else`), `break`/`continue`, `def`/`return` (type annotations allowed), `yield`/`yield from`, `pass`, `global`/`nonlocal`, `class`, decorators (your own, `@property`, `@staticmethod`, `@classmethod`), `try`/`except`/`else`/`finally`, `raise`, `assert`, `with` (your own context managers), `match`/`case`, `import`/`from … import …` |
+| Statements | assignment (unpacking, `first, *rest = xs`, `+=` etc., `a = b = 0`, slice assignment, annotated assignment), `del`, `if`/`elif`/`else`, `while`, `for` (both with optional `else`), `break`/`continue`, `def`/`return` (type annotations allowed), `yield`/`yield from`, `async def`/`await`/`async for`/`async with`, `pass`, `global`/`nonlocal`, `class`, decorators (your own, `@property`, `@staticmethod`, `@classmethod`), `try`/`except`/`else`/`finally`, `raise`, `assert`, `with` (your own context managers), `match`/`case`, `import`/`from … import …` |
 | Expressions | arithmetic (`//`, `%`, `**` with Python semantics), chained comparisons, `and`/`or`/`not`, `in`, `is`, negative indices, slices, conditional expressions, `lambda`, `:=`, `[*a, *b]`, f-strings (`{x=}`, `!r`, format specs), `"{}".format()`, `%` formatting, comprehensions (list / dict / set), generator expressions |
 | Arguments | default arguments, keyword arguments, `*args`/`**kwargs`, keyword-only arguments, `f(*xs, **d)` |
 | Classes | `__init__`, methods, attributes, inheritance (C3 MRO), `super()`, special methods (`__str__`, `__eq__`, `__lt__`, `__add__`, etc.), user-defined exceptions |
 | Built-ins | `print`, `input`, `len`, `range`, `abs`, `min`, `max`, `sum`, `sorted`, `reversed`, `enumerate`, `zip`, `map`, `filter`, `any`, `all`, `divmod`, `pow`, `round`, `str`, `int` (with base), `float`, `bool`, `list`, `tuple`, `dict`, `set`, `repr`, `format`, `hex`/`bin`/`oct`, `chr`, `ord`, `iter`, `next`, `isinstance`, `issubclass`, `type`, `callable`, `id`, `hash`, `hasattr`, `getattr`, `setattr`, `delattr`, `exit`, and the main methods of list, str, dict, and set |
-| Modules | `math`, `random` (`seed(integer)` gives the same sequence as CPython), `time`, `datetime` (`date`, `datetime`, `timedelta`), `collections` (`Counter`, `defaultdict`, `deque`), `copy`, `statistics`, `string` |
-| Not yet supported | file I/O (`open()`), `async`, modules not listed above |
+| Modules | `math`, `random` (`seed(integer)` gives the same sequence as CPython), `time`, `datetime` (`date`, `datetime`, `timedelta`), `collections` (`Counter`, `defaultdict`, `deque`), `copy`, `statistics`, `string`, `asyncio` (`run`, `sleep`, `create_task`, `gather`, `wait_for`, `as_completed`, `Queue`, `Lock`, `Event`, `TaskGroup`; ADR-020) |
+| Not yet supported | file I/O (`open()`), async generators and async comprehensions, modules not listed above |
 
 Differences from CPython:
 
@@ -123,6 +123,7 @@ Differences from CPython:
 - Sets are shown in insertion order (CPython uses hash order)
 - The default display of an instance (`<__main__.Dog object>`), of `<map object>` and of `<generator object f>` has no address
 - `time.sleep()` does not wait; it only advances times such as `time.time()`
+- `asyncio` runs on a virtual clock (`asyncio.sleep()` does not wait either; the order is the same as CPython). When tasks are waiting and nothing can proceed, it stops with an error instead of hanging like CPython. Notices about task exceptions never retrieved and coroutines never awaited are written to the console at the end of the program
 - The call depth limit is 1000, the same as CPython (ADR-015). Recursion that keeps calling through functions passed to built-in functions (such as `map` and `sorted`) or special methods (such as `__str__`) stops at about 500 levels. Execution stops after 50,000 steps
 
 ---
@@ -132,7 +133,7 @@ Differences from CPython:
 The same engine as the screen is also distributed as a standalone Python interpreter (0.x; the trace format may change). It runs Python in the browser alone and returns the execution process (the trace) at the granularity of each expression evaluation, so you can build it into your own visualizations, automatic grading, or learning-log analysis.
 
 ```js
-import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.1.js';
+import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.2.js';
 
 const result = run('total = 0\nfor i in range(3):\n    total += i\nprint(total)\n');
 result.status;   // 'ok' (does not throw on Python errors; returns 'runtime-error' etc. with error)
@@ -142,7 +143,7 @@ result.trace;    // array of events (start and end of each evaluation, each with
 const dbg = createDebugger(result);   // human-sized stepping, the same as the screen
 ```
 
-There is also a Node CLI (`node py-interpreter-cli-0.1.1.mjs program.py --trace out.json`). See [docs/library.en.md](docs/library.en.md) for the API, the trace format, the JSON form of values, Known Limitations, and versioning; [lib/example.html](lib/example.html) is a minimal example.
+There is also a Node CLI (`node py-interpreter-cli-0.1.2.mjs program.py --trace out.json`). See [docs/library.en.md](docs/library.en.md) for the API, the trace format, the JSON form of values, Known Limitations, and versioning; [lib/example.html](lib/example.html) is a minimal example.
 
 ---
 

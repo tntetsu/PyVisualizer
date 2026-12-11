@@ -16,7 +16,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.1.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.2.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 [GitHub の Release](https://github.com/tntetsu/PyVisualizer/releases) から `py-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './py-interpreter-0.1.1.js';
+import { run } from './py-interpreter-0.1.2.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 Release の `py-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node py-interpreter-cli-0.1.1.mjs program.py                  # 出力を表示する
-node py-interpreter-cli-0.1.1.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
-node py-interpreter-cli-0.1.1.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
+node py-interpreter-cli-0.1.2.mjs program.py                  # 出力を表示する
+node py-interpreter-cli-0.1.2.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
+node py-interpreter-cli-0.1.2.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -72,7 +72,7 @@ node py-interpreter-cli-0.1.1.mjs program.py --trace out.json # トレースを 
 | `repr(value)` | Python の `repr()` と同じ文字列 |
 | `typeName(value)` | Python の `type(x).__name__` と同じ文字列 |
 | `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
-| `VERSION` | 版（`'0.1.1'`） |
+| `VERSION` | 版（`'0.1.2'`） |
 | `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、PyVisualizer のコミット） |
 
 ### run(source, options?)
@@ -140,7 +140,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `env` | 変数の写し。内側のスコープから順の、名前 → 値の配列（最後がモジュールの変数） |
 | `value` | 評価の結果（`exit` のときだけ。値は `toJSON`・`repr` で読む） |
 | `matchIdx` | 対になる `enter`／`exit` の位置 |
-| `flow` | ジェネレーターの実行の流れの番号（ジェネレーターのあるプログラムだけ。1 がプログラムの本体） |
+| `flow` | 実行の流れの番号（ジェネレーター・asyncio のタスクのあるプログラムだけ。1 がプログラムの本体） |
 
 ほかの欄（`frameEnvs`・`globalBlockVars` など）は画面の都合のもので、約束しない（`traceToJSON` は書かない）。
 
@@ -186,6 +186,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `ListComprehension`・`DictComprehension`・`SetComprehension`・`GeneratorExpression` | 内包表記・ジェネレーター式 |
 | `ArrowFunctionExpression` | `lambda` |
 | `YieldExpression` | `yield`・`yield from` |
+| `AwaitExpression` | `await` |
 | `IfStatement`・`WhileStatement`・`ForOfStatement` | `if`・`while`・`for` |
 | `BreakStatement`・`ContinueStatement`・`ReturnStatement`・`EmptyStatement` | `break`・`continue`・`return`・`pass` |
 | `FunctionDeclaration`・`ClassDeclaration`・`DecoratedStatement` | `def`・`class`・デコレーター |
@@ -218,6 +219,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | モジュール | `{"type": "module", "name": "math"}` |
 | `range` | `{"type": "range", "start": 0, "stop": 5, "step": 1}` |
 | イテレーター・ジェネレーター | `{"type": "generator", "repr": "<generator object gen>"}` など |
+| コルーチン・asyncio のタスクなど | `{"type": "coroutine", "repr": "<coroutine object f>"}`・`{"type": "Task", "repr": "<Task pending name='Task-2' coro=<f()>>"}` など（`Task`・`Future`・`Queue`・`Lock`・`Event`・`TaskGroup` は、その時の状態の `repr`） |
 
 同じオブジェクトを 2 か所から指す所（循環を含む）は、初めの所に `"id": n` を付け、2 回目からは `{"type": "ref", "id": n}` と書く。`traceToJSON` では、1 つのイベントの中で番号をそろえる（イベントをまたいだ同じオブジェクトは書かない）。
 
@@ -231,7 +233,8 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | もの | 例 | 結果 |
 |---|---|---|
-| 非同期（`async`・`await`） | `async def f(): pass` | SyntaxError（not supported） |
+| async ジェネレーター（`async def` の中の `yield`） | `async def f():\n    yield 1` | SyntaxError（not supported） |
+| async の内包表記 | `async def f(y):\n    return [x async for x in y]` | SyntaxError（not supported） |
 | 複素数 | `x = 1j` | SyntaxError（not supported） |
 | `@` 演算子 | `x = a @ b` | SyntaxError（not supported） |
 | 辞書の `**` 展開 | `d = {**a}` | SyntaxError（not supported） |
@@ -241,7 +244,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | f 文字列の入れ子の書式指定 | `f"{x:{w}}"` | SyntaxError（not supported） |
 | `%` 書式の名前付きの形 | `"%(n)s" % {"n": 1}` | NotImplemented（not supported） |
 | ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
-| 次の 8 つ以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string` | `import re` | ModuleNotFoundError |
+| 次の 9 つ以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio` | `import re` | ModuleNotFoundError |
 | `eval`・`exec`・`compile` | `eval("1")` | NameError |
 | `frozenset` | `frozenset([1])` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
@@ -270,6 +273,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | 実行の長さ | `maxSteps`（既定 100,000 イベント）で止まる。トレースはすべてメモリに持つので、大きくすると多くのメモリを使う |
 | 決まらない値 | 種のない `random`、`time.time()`・`datetime.now()` は実行ごとに変わる。同じ結果がほしいときは `random.seed(整数)` を使う（CPython と同じ乱数の列になる） |
 | `time.sleep()` | 待たずに、時刻だけを進める |
+| `asyncio` | イベントループは仮の時計で動く（`asyncio.sleep()` は待たずに時刻だけを進める。順は CPython と同じ。ただし長い計算をはさむと、CPython では計算の間も時計が進むので、タイマーの順が変わることがある）。待っているタスクがあるのに進められるものがないときは、CPython のように止まったままにならず `RuntimeError` で止まる。結果を取り出さなかったタスクの例外・`await` しなかったコルーチンの知らせ（CPython の標準エラーの文）は、プログラムの終わりに出力に書く（`consoleLogs` の `level` が `'warn'`）。asyncio の範囲は [ADR-020](adr/ADR-020-async-await-asyncio.md) |
 | 表示 | 集合は入れた順に表示する（CPython はハッシュ値の順）。インスタンスの既定の表示（`<__main__.Dog object>`）・`<generator object f>` にアドレスを付けない |
 | 実行の並行 | 実行は同期的に最後まで行う（`run` は返るまで止まる）。長い実行で画面を止めたくないときは、Web Worker の中で呼ぶ |
 
@@ -286,6 +290,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | 版 | 日付 | 内容 |
 |---|---|---|
+| 0.1.2 | 2026-12-11 | `async def`・`await`・`async for`・`async with` と `asyncio`（`run`・`sleep`・`create_task`・`gather`・`wait_for`・`as_completed`・`Queue`・`Lock`・`Event`・`TaskGroup` など）を扱えるようにした。タスクは実行の流れ（`flow`）になる。組み込みの例外に `TimeoutError`・`StopAsyncIteration`・`ExceptionGroup` などを足した。[ADR-020](adr/ADR-020-async-await-asyncio.md) |
 | 0.1.1 | 2026-12-11 | エラーの文面を CPython に合わせた（0 で割ったときの英語の文面を演算と型で書き分ける：`7 // 0` は `integer division or modulo by zero` など。日本語の文面にも演算と型を書く）。`b"..."` の文面を英語にした。`except*`・型引数（`def f[T]`）を「まだ対応していません」の構文エラーにした（以前は `except*` が正しくない文面のエラー、型引数は無視）。[ADR-010](adr/ADR-010-localized-error-messages.md) の追記 |
 | 0.1.0 | 2026-12-11 | 最初の版。共通コア `multilang-core-2026.12.08` |
 

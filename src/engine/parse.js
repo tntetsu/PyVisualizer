@@ -383,18 +383,19 @@ export function parse(src) {
       }
 
       case 'ForStatement': {
+        const isAsync = isTok(c[0], 'async');   // async for（ADR-020）
+        const forIdx = c.findIndex(k => isTok(k, 'for'));
         const inIdx = c.findIndex(k => isTok(k, 'in'));
         const bodyIdx = c.findIndex(k => k.name === 'Body');
-        const left = exprList(c.slice(1, inIdx));
+        const left = exprList(c.slice(forIdx + 1, inIdx));
         const right = exprList(c.slice(inIdx + 1, bodyIdx));
         const body = block(c[bodyIdx]);
         const elseBody = c.slice(bodyIdx + 1).find(k => k.name === 'Body');
         const orelse = elseBody ? block(elseBody) : null;   // for ... else
-        return [mk('ForOfStatement', n.from, (orelse ?? body).range[1], { left, right, body, orelse, await: false })];
+        return [mk('ForOfStatement', n.from, (orelse ?? body).range[1], { left, right, body, orelse, await: isAsync })];
       }
 
       case 'FunctionDefinition': {
-        if (c.some(k => isTok(k, 'async'))) unsupported('async def', n);
         const typeParams = c.find(k => k.name === 'TypeParamList');
         if (typeParams) unsupported('型引数（[T]）', typeParams);   // Python 3.12 の def f[T]()。黙って読み飛ばさない
         const nameNode = c.find(k => k.name === 'VariableName');
@@ -404,6 +405,7 @@ export function parse(src) {
           id: mk('Identifier', nameNode.from, nameNode.to, { name: text(nameNode) }),
           params: params(paramList),
           body,
+          async: c.some(k => isTok(k, 'async')),   // async def（ADR-020）
         })];
       }
 
@@ -467,15 +469,16 @@ export function parse(src) {
         const last = finalizer ?? orelse ?? handlers[handlers.length - 1] ?? block_;
         return [mk('TryStatement', n.from, last.range[1], { block: block_, handlers, orelse, finalizer })];
       }
-      case 'WithStatement': {   // with 式 [as 代入先], ...:（ADR-012）
+      case 'WithStatement': {   // with 式 [as 代入先], ...:（ADR-012）。async with（ADR-020）
         const bodyNode = c.find(k => k.name === 'Body');
-        const items = splitBy(c.slice(1, c.indexOf(bodyNode)).filter(k => !isTok(k, '(', ')')), [',']).filter(g => g.length).map(g => {
+        const withIdx = c.findIndex(k => isTok(k, 'with'));
+        const items = splitBy(c.slice(withIdx + 1, c.indexOf(bodyNode)).filter(k => !isTok(k, '(', ')')), [',']).filter(g => g.length).map(g => {
           const asIdx = g.findIndex(k => isTok(k, 'as'));
           const ctx = exprList(asIdx >= 0 ? g.slice(0, asIdx) : g);
           return { context: ctx, target: asIdx >= 0 ? exprList(g.slice(asIdx + 1)) : null, loc: ctx.loc, end: pm.end(g[g.length - 1].to) };
         });
         const body = block(bodyNode);
-        return [mk('WithStatement', n.from, body.range[1], { items, body })];
+        return [mk('WithStatement', n.from, body.range[1], { items, body, async: withIdx > 0 })];
       }
       case 'ImportStatement': {
         // import a [as b], ... / from a import x [as y], ... / from a import *
@@ -652,11 +655,12 @@ export function parse(src) {
    */
   function comprehension(nodes) {
     const firstFor = nodes.findIndex(k => isTok(k, 'for'));
+    const asyncTok = nodes.find(k => isTok(k, 'async'));
+    if (asyncTok) unsupported('async の内包表記（内包表記の中の async for）', asyncTok);
     const head = nodes.slice(0, firstFor);
     const generators = [];
     let i = firstFor;
     while (i < nodes.length) {
-      if (isTok(nodes[i], 'async')) unsupported('async の内包表記', nodes[i]);
       // for <target> in <iter> (if <cond>)*
       const inIdx = nodes.findIndex((k, j) => j > i && isTok(k, 'in'));
       const target = exprList(nodes.slice(i + 1, inIdx));
@@ -893,7 +897,8 @@ export function parse(src) {
         return mk('NamedExpression', n.from, n.to, {
           target: mk('Identifier', c[0].from, c[0].to, { name: text(c[0]) }), value: expr(c[c.length - 1]),
         });
-      case 'AwaitExpression': return unsupported('await', n);
+      case 'AwaitExpression':   // await 式（ADR-020）
+        return mk('AwaitExpression', n.from, n.to, { argument: expr(c[c.length - 1]) });
       case 'YieldExpression': return yieldOf(n, c);
       default:                return unsupported(`式「${text(n)}」`, n);
     }
@@ -908,42 +913,58 @@ export function parse(src) {
 
 /**
  * yield を書ける所か（CPython と同じく構文エラーにする。ADR-018）：関数の本体だけ。モジュール・クラスの本体と、
- * 内包表記・ジェネレーター式の中（最初の for の反復できる物を除く）は構文エラー。lambda の中は対応していない
+ * 内包表記・ジェネレーター式の中（最初の for の反復できる物を除く）は構文エラー。lambda の中は対応していない。
+ * await・async for・async with を書ける所か（ADR-020）：async def の本体だけ。async def の中の yield（async ジェネレーター）と、
+ * async def の中の内包表記の await（async の内包表記）は、まだ対応していない
  */
 function checkYieldPlaces(program) {
   const COMP = { ListComprehension: 'リストの内包表記', SetComprehension: '集合の内包表記', DictComprehension: '辞書の内包表記', GeneratorExpression: 'ジェネレーター式' };
-  const walk = (n, where) => {
+  // where：今いる所（module・class・function・lambda・内包表記の型）。fn：いちばん内側の関数（'none'・'def'・'async'・'lambda'）
+  const walk = (n, where, fn) => {
     if (!n || typeof n !== 'object') return;
-    if (Array.isArray(n)) { n.forEach(x => walk(x, where)); return; }
+    if (Array.isArray(n)) { n.forEach(x => walk(x, where, fn)); return; }
     if (n.type === 'YieldExpression') {
       const what = n.delegate ? 'yield from' : 'yield';
       if (where === 'lambda') throw new PyUnsupportedError(`lambda の中の ${what}`, n.loc.line, n.loc.column);
       if (where !== 'function') {
         throw new PySyntaxError(COMP[where] ? `${COMP[where]}の中では ${what} は使えません` : `関数の外では ${what} は使えません（yield は関数の本体に書きます）`, n.loc.line, n.loc.column);
       }
+      if (fn === 'async') throw new PyUnsupportedError('async ジェネレーター（async def の中の yield）', n.loc.line, n.loc.column);
+    }
+    const asyncWhat = n.type === 'AwaitExpression' ? 'await'
+      : (n.type === 'ForOfStatement' && n.await) ? 'async for' : (n.type === 'WithStatement' && n.async) ? 'async with' : null;
+    if (asyncWhat) {
+      if (COMP[where]) {
+        if (fn === 'async') throw new PyUnsupportedError('async の内包表記（内包表記の中の await）', n.loc.line, n.loc.column);
+        throw new PySyntaxError('async の内包表記（中に await のある内包表記）は async def の中でだけ使えます', n.loc.line, n.loc.column);
+      }
+      if (fn !== 'async') {
+        if (asyncWhat === 'await' && fn === 'none') throw new PySyntaxError('関数の外では await は使えません（await は async def の本体に書きます）', n.loc.line, n.loc.column);
+        throw new PySyntaxError(`${asyncWhat} は async def の関数の中でだけ使えます`, n.loc.line, n.loc.column);
+      }
     }
     switch (n.type) {
       case 'FunctionDeclaration':
-        n.params.forEach(p => walk(p, where));
-        walk(n.body, 'function');
+        n.params.forEach(p => walk(p, where, fn));
+        walk(n.body, 'function', n.async ? 'async' : 'def');
         return;
       case 'ArrowFunctionExpression':
-        n.params.forEach(p => walk(p, where));
-        walk(n.body, 'lambda');
+        n.params.forEach(p => walk(p, where, fn));
+        walk(n.body, 'lambda', 'lambda');
         return;
       case 'ClassDeclaration':
-        walk(n.bases, where);
-        walk(n.body, 'class');
+        walk(n.bases, where, fn);
+        walk(n.body, 'class', 'none');   // クラスの本体は関数の外（CPython：'await' outside function）
         return;
       case 'ListComprehension': case 'SetComprehension': case 'DictComprehension': case 'GeneratorExpression':
-        walk(n.generators[0].iter, where);
+        walk(n.generators[0].iter, where, fn);
         for (const [k, v] of Object.entries(n)) {
-          if (k === 'generators') v.forEach((g, i) => { walk(g.target, n.type); if (i) walk(g.iter, n.type); walk(g.ifs, n.type); });
-          else if (k !== 'loc' && k !== 'end' && k !== 'range') walk(v, n.type);
+          if (k === 'generators') v.forEach((g, i) => { walk(g.target, n.type, fn); if (i) walk(g.iter, n.type, fn); walk(g.ifs, n.type, fn); });
+          else if (k !== 'loc' && k !== 'end' && k !== 'range') walk(v, n.type, fn);
         }
         return;
     }
-    for (const [k, v] of Object.entries(n)) if (k !== 'loc' && k !== 'end' && k !== 'range') walk(v, where);
+    for (const [k, v] of Object.entries(n)) if (k !== 'loc' && k !== 'end' && k !== 'range') walk(v, where, fn);
   };
-  walk(program.body, 'module');
+  walk(program.body, 'module', 'none');
 }

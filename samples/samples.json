@@ -122,6 +122,10 @@
           "Generators (yield)"
         ],
         [
+          "29_asyncio",
+          "Async (asyncio)"
+        ],
+        [
           "25_exceptions",
           "Exceptions (try / except)"
         ]

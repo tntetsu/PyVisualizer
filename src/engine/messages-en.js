@@ -16,6 +16,8 @@
 let runtimeLang = 'ja';
 /** @param {'ja'|'en'} lang */
 export function setRuntimeLang(lang) { runtimeLang = lang === 'en' ? 'en' : 'ja'; }
+/** 実行したときの表示言語（asyncio のプログラムの終わりの知らせに、日本語の説明を付けるか。ADR-020） */
+export const getRuntimeLang = () => runtimeLang;
 /** エンジンのメッセージの本文を、実行中の言語にする */
 export const runtimeBody = (pyType, body) => (runtimeLang === 'en' ? bodyToEnglish(pyType, body) : body);
 
@@ -36,7 +38,8 @@ const UNSUPPORTED = [
   [/^文「(.*)」$/s,                     (x) => `the statement '${x}'`],
   [/^引数「(.*)」$/s,                   (x) => `the parameter '${x}'`],
   [/^引数の型注釈$/,                     () => 'parameter type annotations'],
-  [/^async の内包表記$/,                 () => 'async comprehensions'],
+  [/^async の内包表記（内包表記の中の (await|async for)）$/, (w) => `async comprehensions (${w === 'await' ? 'await' : "'async for'"} inside a comprehension)`],
+  [/^async ジェネレーター（async def の中の yield）$/, () => "async generators ('yield' inside 'async def')"],
   [/^f 文字列の !r などの変換$/,          () => 'conversions such as !r in f-strings'],
   [/^f 文字列の入れ子の書式指定$/,        () => 'nested format specifications in f-strings'],
   [/^複素数$/,                          () => 'complex numbers'],
@@ -51,7 +54,6 @@ const UNSUPPORTED = [
   [/^集合の中の \*$/,                    () => '* inside a set'],
   [/^デコレーター「(.*)」$/s,             (x) => `the decorator '${x}'`],
   [/^パターン「(.*)」$/s,                 (x) => `the pattern '${x}'`],
-  [/^async def$/,                        () => "'async def'"],
   [/^lambda の中の (yield(?: from)?)$/,   (w) => `'${w}' inside lambda`],
 ];
 
@@ -76,6 +78,10 @@ const PATTERNS = [
   [null, /^書き方に誤りがあります$/,                       () => 'invalid syntax'],
   // yield を書ける所（ADR-018）
   [null, /^関数の外では (.+?) は使えません（yield は関数の本体に書きます）$/, (w) => `'${w}' outside function`],
+  // await・async for・async with を書ける所（ADR-020）
+  [null, /^関数の外では await は使えません（await は async def の本体に書きます）$/, () => "'await' outside function"],
+  [null, /^(.+?) は async def の関数の中でだけ使えます$/, (w) => `'${w}' outside async function`],
+  [null, /^async の内包表記（中に await のある内包表記）は async def の中でだけ使えます$/, () => 'asynchronous comprehension outside of an asynchronous function'],
   [null, /^(.+)の中では (.+?) は使えません$/s,
     (c, w) => `'${w}' inside ${{ リストの内包表記: 'list comprehension', 集合の内包表記: 'set comprehension', 辞書の内包表記: 'dict comprehension', ジェネレーター式: 'generator expression' }[c] ?? c}`],
   [null, /^0 で始まる整数は書けません（8 進数は 0o を付けます）$/,
@@ -282,6 +288,36 @@ const PATTERNS = [
     () => "can't send non-None value to a just-started generator"],
   [null, /^ジェネレーターが GeneratorExit を無視しました（close\(\) のあとに yield しています）$/, () => 'generator ignored GeneratorExit'],
   [null, /^ジェネレーターの中で StopIteration が起きました$/,   () => 'generator raised StopIteration'],
+
+  // ── async／await と asyncio（ADR-020。interpreter.js・asyncio.js） ──
+  [null, /^コルーチンは実行中です（自分自身を await しようとしました）$/, () => 'coroutine already executing'],
+  [null, /^このコルーチンはもう ?(?:await しました|終わっています)（コルーチンは 1 回だけ await できます）$/, () => 'cannot reuse already awaited coroutine'],
+  [null, /^コルーチンの中で StopIteration が起きました$/,       () => 'coroutine raised StopIteration'],
+  [null, /^(\S+) は await できません（await できるのはコルーチン・タスク・Future です）$/, (t) => `object ${t} can't be used in 'await' expression`],
+  [null, /^(\S+) は await できません（__await__ を持つ自作のクラスの await は、まだ対応していません）$/,
+    (t) => `awaiting an object with a user-defined __await__ (${t}) is not supported yet`],
+  [null, /^(\S+) は async with で使えません（__aenter__ と __aexit__ がありません）$/,
+    (t) => `'${t}' object does not support the asynchronous context manager protocol`],
+  [null, /^(\S+) は async for で使えません（__aiter__ がありません）$/, (t) => `'async for' requires an object with __aiter__ method, got ${t}`],
+  [null, /^async for の __aiter__ が返した (\S+) には __anext__ がありません$/,
+    (t) => `'async for' received an object from __aiter__ that does not implement __anext__: ${t}`],
+  [null, /^すべてのタスクが待ったままで、進められるものがありません（Python 本体では、プログラムが止まったまま終わりません）$/,
+    () => 'all tasks are waiting and none can proceed (CPython would wait here forever)'],
+  [null, /^イベントループが動いていません（asyncio\.run\(\) で動かしたコルーチンの中で使います）$/, () => 'no running event loop'],
+  [null, /^タスクにできるのはコルーチンだけです（(.*) が渡されました）$/s, (r) => `a coroutine was expected, got ${r}`],
+  [null, /^asyncio\.run\(\) にはコルーチンを渡します（(.*) が渡されました）$/s, (r) => `a coroutine was expected, got ${r}`],
+  [null, /^await できる物（コルーチン・タスク・Future）が必要です（(.*) が渡されました）$/s, () => 'An asyncio.Future, a coroutine or an awaitable is required'],
+  [null, /^asyncio\.(\w+)\(\) の時間には数を渡します（(.*) が渡されました）$/s, (f, r) => `asyncio.${f}() needs a number of seconds (got ${r})`],
+  [null, /^asyncio\.run\(\) は、動いているイベントループの中からは呼べません$/, () => 'asyncio.run() cannot be called from a running event loop'],
+  [null, /^task_done\(\) を、取り出した数より多く呼びました（task_done\(\) called too many times）$/, () => 'task_done() called too many times'],
+  [null, /^ロックを取っていないのに release\(\) を呼びました（Lock is not acquired\.）$/, () => 'Lock is not acquired.'],
+  [null, /^TaskGroup に async with で入る前に create_task\(\) を呼びました$/, () => 'TaskGroup has not been entered'],
+  [null, /^TaskGroup はもう終わっています$/,                   () => 'TaskGroup is finished'],
+  [null, /^TaskGroup は取り消しの途中です$/,                   () => 'TaskGroup is shutting down'],
+  [null, /^この TaskGroup にはもう入っています$/,               () => 'TaskGroup has already been entered'],
+  [null, /^TaskGroup はタスクの中で使います$/,                 () => 'TaskGroup cannot determine the parent task'],
+  [null, /^asyncio\.as_completed\(\) の timeout は、まだ対応していません$/, () => 'the timeout of asyncio.as_completed() is not supported yet'],
+  [null, /^Queue の maxsize には整数を渡します（(.*) が渡されました）$/s, (r) => `the maxsize of Queue must be an integer (got ${r})`],
 
   // ── math（modules.js） ──
   [null, /^math\.(\w+)\(\) には数を渡します（(\S+) が渡されました）$/, (_, t) => `must be real number, not ${t}`],

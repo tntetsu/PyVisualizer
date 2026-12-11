@@ -16,7 +16,17 @@ const ERRORS = [
   ['JS 風の波括弧', 'if (x > 1) {\n    print(x)\n}\n', 1, '{ } ではなく'],
   ['if のない else', 'else:\n    pass\n', 1, '対応する if がない else'],
   ['タブと空白の混在', 'if x:\n\ty = 1\n        z = 2\n', 3, 'タブと空白が混ざっています'],
-  ['未対応の構文', 'async def f():\n    pass\n', 1, 'async def はまだ対応していません'],
+  // async def は ADR-020 で対応した。async ジェネレーター・async の内包表記はまだ
+  ['未対応の構文', 'async def f():\n    yield 1\n', 2, 'async ジェネレーター（async def の中の yield） はまだ対応していません'],
+  ['未対応の構文（async の内包表記）', 'async def f(y):\n    return [x async for x in y]\n', 2, 'async の内包表記（内包表記の中の async for） はまだ対応していません'],
+  // await・async for・async with を書ける所（ADR-020。CPython と同じく構文エラー）
+  ['関数の外の await', 'await f()\n', 1, '関数の外では await は使えません'],
+  ['async でない関数の中の await', 'def f():\n    await g()\n', 2, 'await は async def の関数の中でだけ使えます'],
+  ['lambda の中の await', 'f = lambda: await g()\n', 1, 'await は async def の関数の中でだけ使えます'],
+  ['クラスの本体の await', 'async def f():\n    class A:\n        await g()\n', 3, '関数の外では await は使えません'],
+  ['関数の外の async for', 'async for x in y:\n    pass\n', 1, 'async for は async def の関数の中でだけ使えます'],
+  ['関数の外の async with', 'async with a:\n    pass\n', 1, 'async with は async def の関数の中でだけ使えます'],
+  ['関数の外の await のある内包表記', 'x = [await g for g in y]\n', 1, 'async の内包表記（中に await のある内包表記）は async def の中でだけ使えます'],
   ['1 行の中のタブと空白', 'if x:\n \ty = 1\n', 2, 'タブと空白が混ざっています'],
   ['def のコロン忘れ', 'def f()\n    return 1\n', 1, '行末に「:」がありません'],
   ['for のコロン忘れ', 'for i in range(3)\n    print(i)\n', 1, '行末に「:」がありません'],

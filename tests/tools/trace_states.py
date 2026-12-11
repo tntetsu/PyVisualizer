@@ -21,11 +21,29 @@ SKIP_TYPES = (types.FunctionType, types.BuiltinFunctionType, types.ModuleType, t
 BUILTIN_VALUE_TYPES = (int, float, str, bool, list, tuple, dict, set, frozenset, range, type(None))
 
 
+def future_repr(v):
+    """asyncio の Task・Future（ADR-020）：PyVisualizer と同じく、ファイルの位置・待っている物・コールバックを書かない形にする"""
+    aio = sys.modules.get('asyncio')
+    if aio is None or not isinstance(v, aio.Future):
+        return None
+    state = v._state.lower()
+    if state == 'finished':
+        exc = v._exception
+        state += f' exception={exc!r}' if exc is not None else f' result={v._result!r}'
+    if isinstance(v, aio.Task):
+        head, _, rest = state.partition(' ')
+        return f"<Task {head} name={v.get_name()!r} coro=<{v.get_coro().__qualname__}()>{' ' + rest if rest else ''}>"
+    return f'<{type(v).__name__} {state}>'
+
+
 def srepr(v):
     """repr と同じだが、集合は要素の repr を並べ替えて出す（CPython の集合の順序はハッシュ値で決まり、PyVisualizer と比べられないため）"""
     if isinstance(v, BaseException):
         return f'<{type(v).__name__}>'   # 例外は型だけを比べる（PyVisualizer がエンジンで投げる例外のメッセージは日本語）
-    if not isinstance(v, BUILTIN_VALUE_TYPES) and hasattr(v, '__dict__'):
+    fut = future_repr(v)
+    if fut is not None:
+        return fut
+    if not isinstance(v, BUILTIN_VALUE_TYPES) and hasattr(v, '__dict__') and type(v).__module__ == '__main__':
         # ユーザー定義のクラスのインスタンスは、ユーザーの __repr__ を呼ばずに属性から作る
         # （__init__ の途中などで __repr__ が失敗しうるため。PyVisualizer 側も同じ形にする）
         return f'<{type(v).__name__} {srepr(dict(vars(v)))}>'
@@ -38,7 +56,13 @@ def srepr(v):
     if isinstance(v, dict):
         return '{' + ', '.join(f'{srepr(k)}: {srepr(x)}' for k, x in v.items()) + '}'
     # map・イテレーターなどの「<… object at 0x…>」はアドレスを除く（PyVisualizer はアドレスを付けない。ADR-011）
-    return re.sub(r' at 0x[0-9a-f]+', '', repr(v))
+    return drop_waiters(re.sub(r' at 0x[0-9a-f]+', '', repr(v)))
+
+
+def drop_waiters(text):
+    """asyncio の Queue・Lock・Event の、待っているタスクの数を除く（ADR-020）。CPython はフレームが止まった後（自分が待ちの列に
+    入った後）に状態を見るが、PyVisualizer は止まる前の最後のイベントで見るので、待っている数だけは比べられない"""
+    return re.sub(r', waiters:\d+| _(?:getters|putters)\[\d+\]', '', text)
 
 
 def main():
@@ -78,7 +102,8 @@ def main():
         # ジェネレーターのフレーム（ADR-018）：再開のたびに call、yield で止まるたびに return が来る。止まっている間も前の値を覚えておき、
         # 再開で全部を出し直さない（PyVisualizer は、ジェネレーターの 1 つのフレームを最後まで 1 つとして扱う）。
         # 同じ id を別のフレームが使わないように、フレームを持っておく
-        is_gen = bool(frame.f_code.co_flags & inspect.CO_GENERATOR)
+        # コルーチン（async def。ADR-020）のフレームも、await で止まって再開するのでジェネレーターと同じに扱う
+        is_gen = bool(frame.f_code.co_flags & (inspect.CO_GENERATOR | inspect.CO_COROUTINE))
         if event == 'call':
             if not (is_gen and id(frame) in prev):
                 prev[id(frame)] = {}

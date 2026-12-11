@@ -9,7 +9,7 @@ import {
   intOp, normInt, makeSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator, clearKeys, userHash, hashKey,
-  PyGenerator, generatorResume,
+  PyGenerator, PyCoroutine, generatorResume,
 } from './values.js';
 
 import {
@@ -879,6 +879,11 @@ export function getAttr(obj, name, loc) {
     if (name === 'args' && obj.args) return obj.args;
     // StopIteration.value：ジェネレーターの return の値（ADR-018）
     if (name === 'value' && obj.args && obj.cls.mro.includes(EXCEPTIONS.StopIteration)) return obj.args[0] ?? null;
+    // ExceptionGroup の message・exceptions（ADR-020）
+    if (obj.args && obj.cls.mro.includes(EXCEPTIONS.BaseExceptionGroup)) {
+      if (name === 'message') return obj.args[0] ?? '';
+      if (name === 'exceptions') return makeTuple(Array.isArray(obj.args[1]) ? obj.args[1] : []);
+    }
     if (name === '__class__') return obj.cls;
     if (name === '__dict__') return makeDict(Object.entries(obj.attrs));
     if (cv !== undefined) return fromClass(cv, obj.cls, obj);
@@ -917,6 +922,16 @@ export function getAttr(obj, name, loc) {
     });
   }
   if (obj instanceof PyGenerator && name === '__name__') return obj.name;
+  // コルーチンの close・__name__（ADR-020）
+  if (obj instanceof PyCoroutine && name === 'close') {
+    return def('coroutine.close', (args, _k, ctx) => { argCount('close', args, 0, 0, ctx.loc); generatorResume(obj, 'close', null, ctx.loc); return null; });
+  }
+  if (obj instanceof PyCoroutine && name === '__name__') return obj.name;
+  // asyncio の Task・Future・Queue・Lock・Event・TaskGroup（ADR-020）
+  if (typeof obj?.pyGetAttr === 'function') {
+    const v = obj.pyGetAttr(name, loc);
+    if (v !== undefined) return v;
+  }
   const table = isDeque(obj) ? DEQUE_TABLE : isList(obj) ? LIST_METHODS : isStr(obj) ? STR_METHODS
     : isDict(obj) && obj.subtype === 'Counter' ? COUNTER_TABLE : isDict(obj) ? DICT_METHODS : isSet(obj) ? SET_METHODS
     : isTuple(obj) ? { index: LIST_METHODS.index, count: LIST_METHODS.count } : null;

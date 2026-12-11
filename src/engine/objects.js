@@ -121,6 +121,21 @@ export const EXCEPTIONS = {
 };
 EXCEPTIONS.ImportError = mk('ImportError', Exception);
 EXCEPTIONS.ModuleNotFoundError = mk('ModuleNotFoundError', EXCEPTIONS.ImportError);
+// async／await と asyncio（ADR-020）：asyncio.wait_for の時間切れ・async for の終わり・TaskGroup の例外のまとめ
+EXCEPTIONS.OSError = mk('OSError', Exception);
+EXCEPTIONS.TimeoutError = mk('TimeoutError', EXCEPTIONS.OSError);
+EXCEPTIONS.StopAsyncIteration = mk('StopAsyncIteration', Exception);
+EXCEPTIONS.BaseExceptionGroup = mk('BaseExceptionGroup', BaseException);
+EXCEPTIONS.ExceptionGroup = new PyClass('ExceptionGroup', [EXCEPTIONS.BaseExceptionGroup, Exception], {}, { builtin: true });
+
+/**
+ * モジュールの例外のクラス（組み込みの名前にはしない。asyncio.CancelledError など。ADR-020）。
+ * エンジンの PyError の型の名前から、例外のクラスを引くのに使う
+ */
+export const MODULE_EXCEPTIONS = {};
+
+/** 例外のまとめ（ExceptionGroup）か */
+export const isExceptionGroup = (exc) => isInstance(exc) && exc.cls.mro.includes(EXCEPTIONS.BaseExceptionGroup);
 
 export const isExceptionClass = (v) => isClass(v) && isSubclass(v, BaseException);
 export const isException = (v) => isInstance(v) && isSubclass(v.cls, BaseException);
@@ -153,7 +168,7 @@ export class PyRaise extends Error {
 export function toPyException(err) {
   if (err instanceof PyRaise) return err.exc;
   if (err instanceof PyError) {
-    const cls = EXCEPTIONS[err.pyType];
+    const cls = EXCEPTIONS[err.pyType] ?? MODULE_EXCEPTIONS[err.pyType];
     if (!cls) return null;
     // str(e) は実行したときの表示言語にする（英語表示なら CPython と同じ文面。ADR-010）
     const e = makeException(cls, [runtimeBody(err.pyType, err.pyMessage ?? err.message)]);
@@ -166,6 +181,11 @@ export function toPyException(err) {
 /** 例外の str（args が 1 つならそれ、なければ空、複数なら tuple の repr） */
 export function exceptionText(exc, strFn, reprFn) {
   const args = exc.args ?? [];
+  // ExceptionGroup('msg', [...])：「msg (2 sub-exceptions)」（CPython と同じ。ADR-020）
+  if (isExceptionGroup(exc) && args.length === 2 && Array.isArray(args[1])) {
+    const n = args[1].length;
+    return `${isStr(args[0]) ? args[0] : strFn(args[0])} (${n} sub-exception${n === 1 ? '' : 's'})`;
+  }
   if (args.length === 0) return '';
   if (args.length === 1) return isStr(args[0]) ? args[0] : strFn(args[0]);
   return reprFn(args);

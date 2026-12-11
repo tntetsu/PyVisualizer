@@ -6,7 +6,7 @@
 import { python } from '@codemirror/lang-python';
 import { PyDebugger, ExecutionError } from '../engine/py-debugger.js';
 import {
-  PyFloat, PyRange, PyIterator, PyGenerator, isTuple, isSet, isDict, num, repr, strRepr,
+  PyFloat, PyRange, PyIterator, PyGenerator, PyCoroutine, isTuple, isSet, isDict, num, repr, strRepr,
 } from '../engine/values.js';
 import { isClass, isInstance, isException } from '../engine/objects.js';
 import { messageToEnglish } from '../engine/messages-en.js';
@@ -52,6 +52,8 @@ export const pythonValueModel = {
     if (v instanceof PyRange) return 'other';
     // イテレーター・ジェネレーターは中身を見せず <zip object>・<generator object count> と書く（ADR-018）
     if (v instanceof PyIterator || v instanceof PyGenerator) return 'other';
+    // コルーチン・asyncio の Task・Queue などの写しも、中身を見せず repr で書く（ADR-020）
+    if (v instanceof PyCoroutine || v.__type__ === 'PySnapshot') return 'other';
     if (isModule(v)) return 'other';   // モジュールは中身を見せず <module 'math'> と書く（ADR-013）
     if (isClass(v)) return 'class';
     if (isInstance(v)) return 'object';
@@ -113,7 +115,7 @@ export const pythonValueModel = {
   emptyText: (v) => (isSet(v) ? 'set()' : isDict(v) && v.subtype === 'Counter' ? 'Counter()' : null),
   trailingComma: (v, count) => isTuple(v) && count === 1,
   /** ジェネレーターの実行の流れの番号（メモリのビューが、yield で止まっているジェネレーターの箱へ矢印を引く。ADR-018） */
-  flowOf: (v) => (v instanceof PyGenerator ? v.flowId : null),
+  flowOf: (v) => (v instanceof PyGenerator || v?.__type__ === 'PySnapshot' ? v.flowId : null),
 };
 
 
@@ -133,7 +135,10 @@ export const createPythonProfile = (samples, { groups, defaultSample } = {}) => 
   supportsInput: true,   // 入力欄を出し、実行時に { stdin } を渡す（input()。ADR-007）
   // ジェネレーター（種類 generator の流れ）は、メモリのビューの箱の見出しを「ジェネレーター」にし、途中まで使って
   // 終わっても「リーク」と書かない（JSVisualizer の台帳 XR-031。ADR-018）
-  generatorFlows: { word: { ja: 'ジェネレーター', en: 'generator' }, leak: false },
+  // asyncio のタスク（流れの種類 async）の箱は「タスク」（ADR-020 の決定 9。JS の async 関数と同じ口 words）
+  generatorFlows: { word: { ja: 'ジェネレーター', en: 'generator' }, words: { async: { ja: 'タスク', en: 'task' } }, leak: false },
+  // 終わったときに await で待ったままのタスクは「待ったまま終わった」（JS と同じ。ジェネレーターは途中まで使うのがふつうなので印なし）
+  flowEnd: (f) => (f.kind === 'async' && f.state === 'waiting' ? 'waiting' : null),
   samples,
   sampleGroups: groups ?? [{ label: '─ Samples ─', keys: Object.keys(samples) }],
   defaultSample: defaultSample ?? Object.keys(samples)[0],

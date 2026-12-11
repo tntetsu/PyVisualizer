@@ -81,6 +81,18 @@ export class PyGenerator {
   toString() { return `<generator object ${this.name}>`; }
 }
 
+/**
+ * コルーチン（async def の関数を呼んで作った物。ADR-020）。本体は await されるか、タスクにされるまで動かない。
+ * 作りはジェネレーター（impl の状態と駆動役）と同じで、評価器の resumeGenerator が進める。反復はできない
+ */
+export class PyCoroutine {
+  constructor(name, impl) {
+    this.name = name;
+    Object.defineProperty(this, 'impl', { value: impl, enumerable: false });
+  }
+  toString() { return `<coroutine object ${this.name}>`; }
+}
+
 /** ジェネレーターを進める（評価器が入れる。values.js から interpreter.js を import しないため） */
 let genResume = null;
 export function setGeneratorResume(fn) { genResume = fn; }
@@ -193,6 +205,12 @@ export function floatDivmod(x, y) {
  * tuple の印（__pytuple__）を保ったままクローンする。PyFloat・PyRange は不変なので既定どおり参照を保持する。
  */
 export function pyCloneHook(v, clone, seen) {
+  // asyncio の Task・Future・Queue などは、状態が変わるので、その時の状態の写しにする（ADR-020）
+  if (v !== null && typeof v === 'object' && typeof v.pySnapshot === 'function') {
+    const c = v.pySnapshot(clone);
+    seen.set(v, c);
+    return c;
+  }
   if (!Array.isArray(v)) return undefined;
   const marker = v.__pytuple__ === true ? '__pytuple__' : v.__pyset__ === true ? '__pyset__' : v.__pydeque__ === true ? '__pydeque__' : null;
   if (!marker) return undefined;
@@ -497,7 +515,9 @@ export function typeName(v) {
   if (v instanceof PyRange) return 'range';
   if (v instanceof PyIterator) return v.kind;
   if (v instanceof PyGenerator) return 'generator';
+  if (v instanceof PyCoroutine) return 'coroutine';
   if (v instanceof PyTraceback) return 'traceback';
+  if (typeof v?.pyTypeName === 'string') return v.pyTypeName;   // asyncio の Task・Future・Queue など（ADR-020）
   if (v?.__type__ === 'PyProperty') return 'property';
   if (v?.__type__ === 'PyStaticMethod') return 'staticmethod';
   if (v?.__type__ === 'PyClassMethod') return 'classmethod';
@@ -538,7 +558,8 @@ export function repr(v, seen = new Set()) {
   if (isInt(v)) return String(v);
   if (isFloat(v)) return v.toString();
   if (isStr(v)) return strRepr(v);
-  if (v instanceof PyRange || v instanceof PyIterator || v instanceof PyGenerator || v instanceof PyTraceback) return v.toString();
+  if (v instanceof PyRange || v instanceof PyIterator || v instanceof PyGenerator || v instanceof PyCoroutine || v instanceof PyTraceback) return v.toString();
+  if (typeof v?.pyRepr === 'function') return v.pyRepr(seen);   // asyncio の Task・Future・Queue など（ADR-020）
   if (typeof v === 'function') return v.isType ? `<class '${v.pyName}'>` : `<built-in function ${v.pyName ?? v.name}>`;
   if (isClass(v)) return v.builtin ? `<class '${v.moduleName ? `${v.moduleName}.` : ''}${v.name}'>` : `<class '__main__.${v.name}'>`;
   if (isInstance(v)) {

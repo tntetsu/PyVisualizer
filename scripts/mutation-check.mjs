@@ -100,7 +100,15 @@ const MUTATIONS = [
   { name: 'ジェネレーター：作った所と違う深さで進めるとき、記録の深さをずらさない', file: 'src/engine/interpreter.js',
     from: '  if (rec) rec.shift = shift.cd === 0 ? null : shift;', to: '  if (rec) rec.shift = null;', test: 'tests/debugger.test.js' },
   { name: 'ジェネレーター：中から出た StopIteration を RuntimeError にしない（PEP 479）', file: 'src/engine/interpreter.js',
-    from: "    if (exc && exc.cls === EXCEPTIONS.StopIteration) throw new PyError('RuntimeError',", to: "    if (false) throw new PyError('RuntimeError',", test: 'tests/oracle.test.js' },
+    from: '    if (exc && exc.cls === EXCEPTIONS.StopIteration) {\n      throw new', to: '    if (false) {\n      throw new', test: 'tests/oracle.test.js' },
+  // async／await と asyncio（ADR-020）
+  { name: 'asyncio：1 回りで、回りの途中で待ち行列に入った物まで動かす（CPython と順が変わる）', file: 'src/engine/asyncio.js',
+    from: '    for (let i = 0; i < n; i++) {\n      const h = this.ready.shift();', to: '    while (this.ready.length) {\n      const h = this.ready.shift();', test: 'tests/oracle.test.js' },
+  { name: 'asyncio：TaskGroup が BaseException の派生をすべて、まとめずに投げ直す（CPython は SystemExit・KeyboardInterrupt だけ）', file: 'src/engine/asyncio.js',
+    from: 'const isBaseError = (e) => e.cls.mro.includes(EXCEPTIONS.SystemExit) || e.cls.mro.includes(EXCEPTIONS.KeyboardInterrupt);',
+    to: 'const isBaseError = (e) => !e.cls.mro.includes(EXCEPTIONS.Exception);', test: 'tests/oracle.test.js' },
+  { name: 'async：止まったコルーチンを再開するとき、記録の深さのずらしを数え直す（呼び出しの記録がずれる）', file: 'src/engine/interpreter.js',
+    from: "    if (im.state === 'suspended' && im.shift !== undefined) shift = im.shift;", to: "    if (false) shift = im.shift;", test: 'tests/debugger.test.js' },
 
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',

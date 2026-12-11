@@ -45,6 +45,8 @@ function srepr(v) {
   if (isException(v)) return `<${v.cls.name}>`;   // エンジンが投げた例外のメッセージは日本語なので、型だけを比べる
   if (isInstance(v) && v.cls.builtin) return repr(v);   // date・timedelta など（CPython 側も __dict__ がないので repr。ADR-013）
   if (Array.isArray(v) && v.__pydeque__) return repr(v);   // deque（CPython 側は list ではないので repr）
+  // asyncio の Queue・Lock・Event は、待っているタスクの数を除く（見る時点が違うため。tools/trace_states.py の drop_waiters と同じ。ADR-020）
+  if (v?.__type__ === 'PySnapshot') return repr(v).replace(/, waiters:\d+| _(?:getters|putters)\[\d+\]/g, '');
   if (isInstance(v)) {   // ユーザーの __repr__ を呼ばずに属性から作る（tools/trace_states.py と同じ形）
     return `<${v.cls.name} {${Object.entries(v.attrs).map(([k, x]) => `${repr(k)}: ${srepr(x)}`).join(', ')}}>`;
   }

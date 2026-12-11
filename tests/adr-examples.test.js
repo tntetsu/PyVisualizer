@@ -169,7 +169,7 @@ test('ADR-007 例2：入力欄の行が足りないと EOFError になり、入�
 test('ADR-007 例3：import math が使え、用意していないモジュールは ModuleNotFoundError になる（使えるモジュールは ADR-013 で増やした）', () => {
   assert.deepEqual(output('import math\nfrom math import sqrt\nprint(math.floor(2.5), sqrt(2) ** 2 > 1.99)\n'), ['2 True']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string です）/);
+    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio です）/);   // asyncio は ADR-020 で足した
     return true;
   });
 });
@@ -434,7 +434,7 @@ test('ADR-013 例5：copy.copy は中のリストを共有し、copy.deepcopy �
 test('ADR-013 例6：statistics・string が使え、import できないモジュールは使えるモジュールの一覧を案内する', () => {
   assert.deepEqual(output('import statistics, string\nprint(statistics.mean([72, 88, 95]), statistics.median([3, 1, 2]), string.digits)\n'), ['85 2 0123456789']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string です/);
+    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio です/);   // asyncio は ADR-020 で足した
     return true;
   });
 });
@@ -576,4 +576,79 @@ test('ADR-018 例9（台帳 XR-040）：yield from で内側のジェネレー�
   const outerLine = (line) => dbg.trace.find(e => e.phase === 'exit' && e.nodeType === 'AssignmentExpression' && e.loc.line === line)
     .flows.find(f => f.name === 'gen: outer()').loc.line;
   assert.deepEqual([outerLine(10), outerLine(11), outerLine(12)], [6, 6, 7]);
+});
+
+// ── ADR-020：async／await と asyncio ─────────────────────────────────────────
+
+const WORK = 'import asyncio\n\nasync def work(name, n):\n    print("start", name)\n    await asyncio.sleep(n)\n    print("end", name)\n    return name * 2\n\n';
+const RUN_MAIN = '\nasyncio.run(main())\n';
+
+test('ADR-020 例1：gather で 2 つのコルーチンを同時に待つと、短い方が先に終わり、結果は渡した順のリスト', () => {
+  const src = WORK + 'async def main():\n    r = await asyncio.gather(work("b", 0.1), work("c", 0))\n    print(r)\n' + RUN_MAIN;
+  assert.deepEqual(output(src), ['start b', 'start c', 'end c', 'end b', "['bb', 'cc']"]);
+});
+
+test('ADR-020 例2：create_task で作ったタスクは、作った行ではまだ動かず、main が await で止まったときに動き始める', () => {
+  const src = WORK + 'async def main():\n    t = asyncio.create_task(work("a", 0.2))\n    print("made")\n    await t\n' + RUN_MAIN;
+  assert.deepEqual(output(src), ['made', 'start a', 'end a']);
+});
+
+test('ADR-020 例3：async 関数を呼んだだけでは本体は動かず、コルーチンができる。await で初めて動く', () => {
+  const src = WORK + 'async def main():\n    c = work("x", 0)\n    print(c)\n    await c\n' + RUN_MAIN;
+  assert.deepEqual(output(src), ['<coroutine object work>', 'start x', 'end x']);
+});
+
+test('ADR-020 例4：await で待っているタスクは、止まっている流れとして、その時の変数を持つ', () => {
+  const src = WORK + 'async def main():\n    r = await asyncio.gather(work("b", 0.1), work("c", 0))\n    print(r)\n' + RUN_MAIN;
+  const dbg = new PyDebugger(src);
+  // c が終わって「end c」を出す所（6 行目）で、b のタスクは 5 行目の await で待っている
+  const ev = dbg.trace.find(e => e.loc?.line === 6 && e.flows?.some(f => f.name === "task: work('c', 0)" && f.state === 'running') && e.callStack.at(-1)?.name === 'work');
+  const b = ev.flows.find(f => f.name === "task: work('b', 0.1)");
+  assert.equal(b.kind, 'async');
+  assert.equal(b.state, 'waiting');
+  assert.equal(b.wait, 'await');
+  assert.equal(b.loc.line, 5);
+  assert.equal(b.vars[0].name, 'b');
+  assert.equal(String(b.vars[0].n), '0.1');
+});
+
+test('ADR-020 例5：「人」の単位で進めると、await で止まる直前にも止まり、次の 1 歩は待ち行列で次に動くタスクの行になる', () => {
+  const src = WORK + 'async def main():\n    r = await asyncio.gather(work("b", 0.1), work("c", 0))\n    print(r)\n' + RUN_MAIN;
+  const dbg = new PyDebugger(src);
+  const stops = [];
+  while (!dbg.humanStep().done) {
+    const ev = dbg.getCurrentEvent();
+    const flow = ev.flows?.find(f => f.id === ev.flow);
+    stops.push(`${ev.loc.line}${flow && flow.kind === 'async' ? ` ${flow.name}` : ''}`);
+  }
+  const k = stops.indexOf("5 task: work('b', 0.1)");
+  assert.ok(k >= 0, stops.join(' / '));
+  assert.equal(stops[k + 1], "4 task: work('c', 0)");
+});
+
+test('ADR-020 例6：async でない関数の中の await は構文エラー（英語は CPython と同じ）', () => {
+  const src = 'async def g():\n    pass\n\ndef h():\n    await g()\n';
+  assert.equal(errorBox(src, 'ja'), '構文エラー（5行目）: await は async def の関数の中でだけ使えます');
+  assert.equal(errorBox(src, 'en'), "SyntaxError (line 5): 'await' outside async function");
+});
+
+test('ADR-020 例7：誰も set() しない Event を待つと、進められるものがないエラーで止まる（CPython は終わらない）', () => {
+  const src = 'import asyncio\n\nasync def main():\n    ev = asyncio.Event()\n    await ev.wait()\n' + RUN_MAIN;
+  assert.throws(() => new PyDebugger(src), (e) => {
+    assert.match(e.message, /^RuntimeError: すべてのタスクが待ったままで、進められるものがありません/);
+    return true;
+  });
+});
+
+test('ADR-020 例8：await しなかったコルーチンと、結果を取り出さなかったタスクの例外は、プログラムの終わりに CPython と同じ文で知らせる', () => {
+  const src = 'import asyncio\n\nasync def bad():\n    raise ValueError("boom")\n\nasync def main():\n    bad()\n    asyncio.create_task(bad())\n    await asyncio.sleep(0)\n' + RUN_MAIN + 'print("end")\n';
+  const logs = joinConsoleLines(new PyDebugger(src).consoleLogs);
+  assert.deepEqual(logs.filter(l => l.level !== 'warn').map(l => l.text), ['end']);
+  assert.deepEqual(logs.filter(l => l.level === 'warn').map(l => l.text), [
+    'Task exception was never retrieved',
+    "future: <Task finished name='Task-2' coro=<bad()> exception=ValueError('boom')>",
+    '（タスク Task-2 の中で起きた例外 ValueError を、await も result() もしないまま、プログラムが終わりました）',
+    "RuntimeWarning: coroutine 'bad' was never awaited",
+    '（コルーチン bad() を作りましたが、await もタスクにもしなかったので、中身は動いていません）',
+  ]);
 });

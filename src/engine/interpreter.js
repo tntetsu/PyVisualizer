@@ -17,7 +17,7 @@ import {
   makeSet, setAdd, setHas, isSet, isSeq, NOT_IMPLEMENTED,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, contains, pyCloneHook, PyTraceback,
-  PyIterator, PyGenerator, setGeneratorResume,
+  PyIterator, PyGenerator, PyCoroutine, setGeneratorResume,
 } from './values.js';
 import { BUILTINS, getAttr, setAttr, delAttr, formatValue, percentFormat } from './builtins.js';
 import {
@@ -29,6 +29,7 @@ import { missingItem, isCounter, counterBinop } from './lib/collections.js';
 // 駆動役（ADR-015）と書き込みの追跡（ADR-016）は共通コアのもの（JSInterpreter の ADR-019。台帳 XR-030）
 import { drive, Trampoline, PAUSE, TrackedMap, noteHeapWrite } from 'js-interpreter/core';
 import { PyRecorder } from './flows.js';
+import { setAsyncHooks, isFuture, emitAsyncWarnings } from './asyncio.js';
 
 export const MAX_RECURSION = 1000;
 
@@ -382,6 +383,7 @@ function* makeFunction(node, env, rt, depth, callDepth) {
     body: node.body,
     expression: !!node.expression,
     isLambda: !!node.isLambda,
+    isAsync: !!node.async,   // async def（ADR-020）
     closure: env.kind === 'class' ? env.parent : env,
     classEnv: env.kind === 'class' ? env : null,   // クラスができたら ownerClass を決める（super() のため）
     scope: node.pyScope,
@@ -473,6 +475,8 @@ function* callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env = n
   const vals = bindArgs(callee, args, kwargs, fenv, loc);
   // ジェネレーター関数は、本体を動かさずにジェネレーターを返す（最初の next() で動き始める。ADR-018）
   if (callee.scope?.isGenerator) return makeGenerator(callee, fenv, vals, rt, depth, callDepth, loc);
+  // async def の関数は、本体を動かさずにコルーチンを返す（await されるか、タスクにされると動く。ADR-020）
+  if (callee.isAsync) return makeCoroutine(callee, fenv, vals, rt, depth, callDepth, loc);
   const recorder = rt.recorder;
   if (recorder) {
     // callId：呼び出しごとの番号。組み込み関数から同じ深さで続けて呼ばれる場合（sorted の key など）も区別できる
@@ -550,6 +554,75 @@ function exceptMatches(t, exc, loc) {
 }
 
 // ── with・match（ADR-012） ─────────────────────────────────────────────────────
+
+/** 特殊メソッドを取り出して呼ぶ（自作のクラスのインスタンスも、asyncio の Lock・TaskGroup なども）。なければ undefined */
+function* callMethodG(obj, name, args, rt, d, callDepth, loc) {
+  if (!hasMethod(obj, name)) return undefined;
+  const m = isInstance(obj) ? getAttr(obj, name, loc) : obj.pyGetAttr(name, loc);
+  const r = yield callFunctionG(m, args, {}, rt, d, callDepth, loc);
+  if (r instanceof ThrowSignal) throw r.value;
+  return r;
+}
+const hasMethod = (obj, name) => (isInstance(obj) ? classLookup(obj.cls, name) !== undefined
+  : typeof obj?.pyGetAttr === 'function' && obj.pyGetAttr(name, null) !== undefined);
+
+/** async with の items[i] 以降を実行する（ADR-020）。__aenter__・__aexit__ の結果を await する */
+function* runAsyncWith(node, i, env, rt, d, callDepth) {
+  if (i === node.items.length) return yield evaluate(node.body, env, rt, d, callDepth);
+  const item = node.items[i];
+  const mgr = yield evaluate(item.context, env, rt, d, callDepth);
+  if (!hasMethod(mgr, '__aenter__') || !hasMethod(mgr, '__aexit__')) {
+    throw new PyError('TypeError', `${typeName(mgr)} は async with で使えません（__aenter__ と __aexit__ がありません）`, item.loc);
+  }
+  const value = yield awaitValue(yield callMethodG(mgr, '__aenter__', [], rt, d, callDepth, item.loc), item.loc);
+  if (item.target) {
+    const binding = { type: 'WithBinding', loc: item.loc, end: item.end };
+    yield recorded(rt, binding, env, d, callDepth, bindTarget(item.target, value, env, rt, d, callDepth));
+  }
+  let r;
+  try {
+    r = yield runAsyncWith(node, i + 1, env, rt, d, callDepth);
+  } catch (err) {
+    const exc = toPyException(err);
+    if (!exc) throw err;
+    const ex = yield callMethodG(mgr, '__aexit__', [exc.cls, exc, new PyTraceback()], rt, d, callDepth, item.loc);
+    if (truthy(yield awaitValue(ex, item.loc))) return undefined;
+    throw err;
+  }
+  yield awaitValue(yield callMethodG(mgr, '__aexit__', [null, null, null], rt, d, callDepth, item.loc), item.loc);
+  return r;
+}
+
+/** async for（ADR-020）：__aiter__ で取り出し役を作り、__anext__ の結果を await する。StopAsyncIteration で終わる */
+function* runAsyncFor(node, env, rt, d, callDepth) {
+  const src = yield evaluate(node.right, env, rt, d, callDepth);
+  if (!hasMethod(src, '__aiter__')) {
+    throw new PyError('TypeError', `${typeName(src)} は async for で使えません（__aiter__ がありません）`, node.right.loc);
+  }
+  const it = yield callMethodG(src, '__aiter__', [], rt, d, callDepth, node.right.loc);
+  if (!hasMethod(it, '__anext__')) {
+    throw new PyError('TypeError', `async for の __aiter__ が返した ${typeName(it)} には __anext__ がありません`, node.right.loc);
+  }
+  const binding = { type: 'LoopBinding', loc: node.left.loc, end: node.left.end };
+  let broke = false;
+  for (;;) {
+    let item;
+    try {
+      item = yield awaitValue(yield callMethodG(it, '__anext__', [], rt, d, callDepth, node.right.loc), node.right.loc);
+    } catch (err) {
+      const exc = toPyException(err);
+      if (exc && exc.cls.mro.includes(EXCEPTIONS.StopAsyncIteration)) break;
+      throw err;
+    }
+    yield recorded(rt, binding, env, d, callDepth, bindTarget(node.left, item, env, rt, d + 1, callDepth));
+    const r = yield evaluate(node.body, env, rt, d, callDepth);
+    if (r instanceof BreakSignal) { broke = true; break; }
+    if (r instanceof ContinueSignal) continue;
+    if (isSignal(r)) return r;
+  }
+  if (!broke && node.orelse) { const r = yield evaluate(node.orelse, env, rt, d, callDepth); if (isSignal(r)) return r; }
+  return undefined;
+}
 
 /** with の items[i] 以降を実行する（複数の項目は入れ子の with と同じ） */
 function* runWith(node, i, env, rt, d, callDepth) {
@@ -875,34 +948,100 @@ function argsText(vals) {
  */
 function makeGenerator(callee, fenv, vals, rt, depth, callDepth, loc) {
   const recorder = rt.recorder;
-  function* body() {
-    if (recorder) {
-      rt.callCount = (rt.callCount ?? 0) + 1;
-      recorder.pushFrame({ name: callee.name, loc: loc || { line: 0, column: 0 }, args: vals.map(a => cloneValue(a)), callId: rt.callCount }, fenv);
-    }
-    let result;
-    try {
-      result = yield evaluate(callee.body, fenv, rt, depth, callDepth + 1);
-    } finally {
-      if (recorder) recorder.popFrame();
-    }
-    if (result instanceof ReturnSignal) return result.value ?? null;
-    if (result instanceof ThrowSignal) throw result.value;
-    return null;
-  }
   let flow = null;
   if (recorder?.addFlow) {
-    if (!rt.mainFlow) {
-      rt.mainFlow = { id: 1, name: 'main', kind: 'main', state: 'running', wait: null };
-      rt.flowCount = 1;
-      rt.curFlow = rt.mainFlow;
-      recorder.addFlow(rt.mainFlow);
-      recorder.switchFlow(rt.mainFlow, null);
-    }
+    ensureMainFlow(rt);
     flow = { id: ++rt.flowCount, name: `gen: ${callee.name}(${argsText(vals)})`, kind: 'generator', state: 'waiting', wait: 'next', createdAt: loc ?? null };
     recorder.addFlow(flow);
   }
-  return new PyGenerator(callee.name, 'generator', { state: 'created', t: new Trampoline(body()), flow, rt, d: depth, stackAt: callDepth });
+  return new PyGenerator(callee.name, 'generator', { state: 'created', t: new Trampoline(fnBody(callee, fenv, vals, rt, depth, callDepth, loc)), flow, rt, d: depth, stackAt: callDepth });
+}
+
+/** 最初の流れを作るときに、それまでの実行を main の流れにする（ジェネレーター・タスク） */
+function ensureMainFlow(rt) {
+  if (rt.mainFlow) return;
+  rt.mainFlow = { id: 1, name: 'main', kind: 'main', state: 'running', wait: null };
+  rt.flowCount = 1;
+  rt.curFlow = rt.mainFlow;
+  rt.recorder.addFlow(rt.mainFlow);
+  rt.recorder.switchFlow(rt.mainFlow, null);
+}
+
+/** ジェネレーター関数・async 関数の本体（フレームを積んで動かし、return の値を返す） */
+function* fnBody(callee, fenv, vals, rt, depth, callDepth, loc) {
+  const recorder = rt.recorder;
+  if (recorder) {
+    rt.callCount = (rt.callCount ?? 0) + 1;
+    recorder.pushFrame({ name: callee.name, loc: loc || { line: 0, column: 0 }, args: vals.map(a => cloneValue(a)), callId: rt.callCount }, fenv);
+  }
+  let result;
+  try {
+    result = yield evaluate(callee.body, fenv, rt, depth, callDepth + 1);
+  } finally {
+    if (recorder) recorder.popFrame();
+  }
+  if (result instanceof ReturnSignal) return result.value ?? null;
+  if (result instanceof ThrowSignal) throw result.value;
+  return null;
+}
+
+// ── async／await（ADR-020） ───────────────────────────────────────────────────
+
+/**
+ * async def の関数を呼んで、コルーチンを作る。本体はまだ動かさない（await されるか、タスクにされると動き始める）。
+ * コルーチンそのものは流れにしない。タスクにしたときに、タスクの流れになる（asyncio.js）
+ */
+function makeCoroutine(callee, fenv, vals, rt, depth, callDepth, loc) {
+  const c = new PyCoroutine(callee.name, {
+    state: 'created', t: new Trampoline(fnBody(callee, fenv, vals, rt, depth, callDepth, loc)), flow: null, rt, d: depth, stackAt: callDepth,
+    kind: 'coroutine', label: `${callee.name}(${argsText(vals)})`, loc,
+  });
+  (rt.coroutines ??= []).push(c);   // プログラムの終わりに、await しなかったコルーチンを知らせる
+  return c;
+}
+
+/** asyncio の組み込みのコルーチン（asyncio.sleep など）を作る。body は評価器の駆動役で動くジェネレーター */
+function makeNativeCoroutine(rt, name, label, body) {
+  const rec = rt.recorder;
+  const c = new PyCoroutine(name, {
+    state: 'created', t: new Trampoline(body), flow: null, rt,
+    d: rec ? lastDepth(rec) + 1 - (rec.shift?.d ?? 0) : 0, stackAt: rec ? rec.callStack.length - (rec.shift?.cd ?? 0) : 0,
+    kind: 'coroutine', label, loc: null,
+  });
+  (rt.coroutines ??= []).push(c);
+  return c;
+}
+
+/**
+ * await v（評価器のジェネレーター）：コルーチンなら、その場で中に入って動かし（待ち行列を通らない。yield from と同じ）、
+ * 中が Future を待って止まったら、その合図をそのまま外へ渡す。Future（タスク）なら、決まるまで止まって、結果を返す
+ */
+function* awaitValue(v, loc) {
+  if (v instanceof PyCoroutine) {
+    if (v.impl.awaited) throw new PyError('RuntimeError', 'このコルーチンはもう await しました（コルーチンは 1 回だけ await できます）', loc);
+    v.impl.awaited = true;
+    let r = resumeGenerator(v, 'next', null, loc);
+    while (!r.done) {
+      let sent = null, thrown = null;
+      try {
+        sent = yield new YieldSignal(r.value);
+      } catch (e) {
+        thrown = e;
+      }
+      r = thrown ? resumeGenerator(v, 'throw', thrown, loc) : resumeGenerator(v, 'send', sent, loc);
+    }
+    return r.value;
+  }
+  if (isFuture(v)) {
+    if (!v.done()) {
+      yield new YieldSignal(v);   // タスクの駆動役（asyncio.js）が、v が決まったら続ける（例外は、ここへ投げ入れる）
+    }
+    return v.resultOrThrow(loc);
+  }
+  if (isInstance(v) && classLookup(v.cls, '__await__') !== undefined) {
+    throw new PyError('TypeError', `${typeName(v)} は await できません（__await__ を持つ自作のクラスの await は、まだ対応していません）`, loc);
+  }
+  throw new PyError('TypeError', `${typeName(v)} は await できません（await できるのはコルーチン・タスク・Future です）`, loc);
 }
 
 /**
@@ -912,9 +1051,21 @@ function makeGenerator(callee, fenv, vals, rt, depth, callDepth, loc) {
  */
 function resumeGenerator(g, how, val, loc) {
   const im = g.impl;
-  if (im.state === 'running') throw new PyError('ValueError', 'ジェネレーターは実行中です（自分自身を next() で進めようとしました）', loc);
-  if (im.state === 'done') return { done: true, value: null };
-  if (how === 'close') {
+  const coro = im.kind === 'coroutine';
+  if (im.state === 'running') {
+    if (coro) throw new PyError('ValueError', 'コルーチンは実行中です（自分自身を await しようとしました）', loc);
+    throw new PyError('ValueError', 'ジェネレーターは実行中です（自分自身を next() で進めようとしました）', loc);
+  }
+  if (im.state === 'done') {
+    if (coro && how !== 'close') throw new PyError('RuntimeError', 'このコルーチンはもう終わっています（コルーチンは 1 回だけ await できます）', loc);
+    return { done: true, value: null };
+  }
+  if (how === 'throw') {
+    // 止まっている await の所へ例外を投げ入れる（タスクの取り消しの CancelledError など。ADR-020）。動き始める前なら、動かさずに終わる
+    if (im.state === 'created') { finish(im); throw val; }
+    im.t.hasErr = true;
+    im.t.err = val;
+  } else if (how === 'close') {
     if (im.state === 'created') { finish(im); return { done: true, value: null }; }
     // 止まっている yield の所で GeneratorExit を起こす
     im.t.hasErr = true;
@@ -931,9 +1082,15 @@ function resumeGenerator(g, how, val, loc) {
   // 作った所と違う深さの呼び出しの中で進めるときは、記録の深さを進めている所に合わせる（ジェネレーターのフレームは、next() を
   // 呼んだ所のスタックの上につながる。ジェネレーター式は進めている所のフレームの中）。im.stackAt・im.d は作った時の評価器の側の深さ
   const shiftSaved = rec?.shift ?? null;
-  const shift = rec ? { cd: rec.callStack.length - im.stackAt, d: lastDepth(rec) + 1 - im.d } : null;
+  let shift = rec ? { cd: rec.callStack.length - im.stackAt, d: lastDepth(rec) + 1 - im.d } : null;
+  // タスクの中で await したコルーチン（流れを持たない）は、止まっている間も自分のフレームがタスクのスタックに残る。再開した時の
+  // スタックには自分のフレームが含まれるので数え直さず、最初に動いた時のずらしを使う（ADR-020）
+  if (coro && !flow && rec) {
+    if (im.state === 'suspended' && im.shift !== undefined) shift = im.shift;
+    else im.shift = shift;
+  }
   if (flow) {
-    caller.state = 'waiting'; caller.wait = 'next';
+    caller.state = 'waiting'; caller.wait = im.callerWait ?? 'next';
     flow.state = 'running'; flow.wait = null;
     rt.curFlow = flow;
     rec.switchFlow(flow, caller, 'next');
@@ -951,7 +1108,7 @@ function resumeGenerator(g, how, val, loc) {
   im.state = err || out.done ? 'done' : 'suspended';
   if (flow) {
     flow.state = im.state === 'done' ? 'done' : 'waiting';
-    flow.wait = im.state === 'done' ? null : 'next';
+    flow.wait = im.state === 'done' ? null : (im.waitWord ?? 'next');
     caller.state = 'running'; caller.wait = null;
     rt.curFlow = caller;
     rec.updateFlow();
@@ -970,7 +1127,9 @@ function resumeGenerator(g, how, val, loc) {
   if (err) {
     // ジェネレーターの中から出た StopIteration は RuntimeError にする（PEP 479。CPython 3.7〜）
     const exc = toPyException(err);
-    if (exc && exc.cls === EXCEPTIONS.StopIteration) throw new PyError('RuntimeError', 'ジェネレーターの中で StopIteration が起きました', loc);
+    if (exc && exc.cls === EXCEPTIONS.StopIteration) {
+      throw new PyError('RuntimeError', coro ? 'コルーチンの中で StopIteration が起きました' : 'ジェネレーターの中で StopIteration が起きました', loc);
+    }
     throw err;
   }
   if (out.done) return { done: true, value: out.value ?? null };
@@ -1004,6 +1163,22 @@ function* yieldFrom(src, loc, at) {
 
 setGeneratorResume(resumeGenerator);
 
+setAsyncHooks({
+  resume: resumeGenerator,
+  awaitValue,
+  pause: (v) => new YieldSignal(v),
+  makeNative: makeNativeCoroutine,
+  /** タスクの流れを足す（種類 async。名前は task: 関数名(引数)）。記録しないときは何もしない */
+  addTaskFlow(rt, coro, loc) {
+    if (!rt.recorder?.addFlow) return null;
+    ensureMainFlow(rt);
+    const flow = { id: ++rt.flowCount, name: `task: ${coro.impl.label}`, kind: 'async', state: 'waiting', wait: 'start', createdAt: loc ?? null };
+    rt.recorder.addFlow(flow);
+    coro.impl.flow = flow;
+    return flow;
+  },
+});
+
 // ── 評価 ──────────────────────────────────────────────────────────────────────
 
 const isSignal = (r) => r instanceof ReturnSignal || r instanceof BreakSignal || r instanceof ContinueSignal || r instanceof ThrowSignal;
@@ -1029,14 +1204,25 @@ function* _eval(node, env, rt, depth, callDepth) {
   const ev = (n, e = env) => evaluate(n, e, rt, d, callDepth);
 
   switch (node.type) {
-    case 'Program':
+    case 'Program': {
+      // プログラムの終わりに、await しなかったコルーチン・結果を取り出さなかったタスクの例外を知らせる（CPython の標準エラーと同じ文。ADR-020）
+      try {
+        let result;
+        for (const s of node.body) {
+          result = yield ev(s);
+          if (isSignal(result)) return result;
+        }
+        return result;
+      } finally {
+        emitAsyncWarnings(rt);
+      }
+    }
     case 'BlockStatement': {
-      let result;
       for (const s of node.body) {
-        result = yield ev(s);
+        const result = yield ev(s);
         if (isSignal(result)) return result;
       }
-      return node.type === 'Program' ? result : undefined;
+      return undefined;
     }
     case 'ExpressionStatement': return yield ev(node.expression);
     case 'EmptyStatement':
@@ -1086,8 +1272,8 @@ function* _eval(node, env, rt, depth, callDepth) {
       return undefined;
     }
 
-    case 'WithStatement':   // with 式 as 名前:（ADR-012）
-      return yield runWith(node, 0, env, rt, d, callDepth);
+    case 'WithStatement':   // with 式 as 名前:（ADR-012）。async with（ADR-020）
+      return yield (node.async ? runAsyncWith : runWith)(node, 0, env, rt, d, callDepth);
 
     case 'MatchStatement': {   // match 式: case パターン:（ADR-012）
       const subject = yield ev(node.subject);
@@ -1209,6 +1395,7 @@ function* _eval(node, env, rt, depth, callDepth) {
     }
 
     case 'ForOfStatement': {
+      if (node.await) return yield runAsyncFor(node, env, rt, d, callDepth);   // async for（ADR-020）
       const iterable = yield ev(node.right);
       // 各回のループ変数への代入を LoopBinding として記録する（humanStep が各回で止まる。phase0-report 3.2 節 f）
       const binding = { type: 'LoopBinding', loc: node.left.loc, end: node.left.end };
@@ -1377,6 +1564,8 @@ function* _eval(node, env, rt, depth, callDepth) {
       }, first));
       return new PyGenerator('<genexpr>', 'genexpr', { state: 'created', t, flow: null, rt, d, stackAt: callDepth });
     }
+    case 'AwaitExpression':   // ADR-020
+      return yield awaitValue(yield ev(node.argument), node.loc);
     case 'YieldExpression': {   // ADR-018
       if (node.delegate) return yield yieldFrom(yield ev(node.argument), node.argument.loc, node.loc);
       const v = node.argument ? yield ev(node.argument) : null;

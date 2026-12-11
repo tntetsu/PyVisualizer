@@ -1,7 +1,7 @@
 /**
  * modules.js — import できるモジュール（ADR-007・ADR-013）
  *
- * math・random・time・datetime・collections・copy・statistics・string。
+ * math・random・time・datetime・collections・copy・statistics・string・asyncio（ADR-020）。
  * モジュールは PyModule（名前と属性）。スナップショットでは参照を保持する。
  * random（乱数の状態）・time（仮の時計）は実行ごとに状態を持つので、モジュールは実行ごとに作り、
  * 同じ実行の中では同じものを返す（import を 2 回しても同じモジュール）。
@@ -9,6 +9,7 @@
 import { makeRandomModule } from './lib/random.js';
 import { makeDatetimeModule, makeTimeModule } from './lib/datetime.js';
 import { makeCollectionsModule, makeCopyModule, makeStatisticsModule, makeStringModule } from './lib/collections.js';
+import { makeAsyncioModule } from './asyncio.js';
 import {
   PyError, makeFloat, floatPow, floatToRatio, ratioToFloat, isInt, isBool, isNum, num, normInt, intOp, typeName, iterate,
 } from './values.js';
@@ -155,6 +156,7 @@ const FACTORIES = {
   copy: makeCopyModule,
   statistics: makeStatisticsModule,
   string: makeStringModule,
+  asyncio: makeAsyncioModule,   // ADR-020
 };
 export const AVAILABLE_MODULES = Object.keys(FACTORIES);
 

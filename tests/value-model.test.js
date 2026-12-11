@@ -114,3 +114,30 @@ test('hash()：ふつうのインスタンスの hash は、同じプログラ�
   const src = 'class A:\n    pass\n\n\nprint(hash(A()))\n';
   assert.deepEqual(output(src), output(src));
 });
+
+test('async のまだ対応していない使い方（as_completed の timeout・__await__ を持つ自作のクラスの await）は、TypeError で知らせる（ADR-020）', () => {
+  const src = `import asyncio
+
+class Waitable:
+    def __await__(self):
+        return iter([])
+
+
+async def main():
+    try:
+        asyncio.as_completed([], timeout=1)
+    except TypeError as e:
+        print(e)
+    try:
+        await Waitable()
+    except TypeError as e:
+        print(e)
+
+
+asyncio.run(main())
+`;
+  assert.deepEqual(output(src), [
+    'asyncio.as_completed() の timeout は、まだ対応していません',
+    'Waitable は await できません（__await__ を持つ自作のクラスの await は、まだ対応していません）',
+  ]);
+});

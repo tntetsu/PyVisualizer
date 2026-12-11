@@ -16,7 +16,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.1.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.2.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 Download `py-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/PyVisualizer/releases) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './py-interpreter-0.1.1.js';
+import { run } from './py-interpreter-0.1.2.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 `py-interpreter-cli-X.Y.Z.mjs` in the Releases (one file with the library bundled in).
 
 ```bash
-node py-interpreter-cli-0.1.1.mjs program.py                  # print the output
-node py-interpreter-cli-0.1.1.mjs program.py input.txt        # input() reads input.txt line by line
-node py-interpreter-cli-0.1.1.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
+node py-interpreter-cli-0.1.2.mjs program.py                  # print the output
+node py-interpreter-cli-0.1.2.mjs program.py input.txt        # input() reads input.txt line by line
+node py-interpreter-cli-0.1.2.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
 ```
 
 | Option | Meaning |
@@ -72,7 +72,7 @@ Only the following exports are promised. The engine's internals (the internal re
 | `repr(value)` | The same string as Python's `repr()` |
 | `typeName(value)` | The same string as Python's `type(x).__name__` |
 | `traceToJSON(trace, options?)` | Convert a whole trace into JSON-ready form (for storing learning logs) |
-| `VERSION` | The version (`'0.1.1'`) |
+| `VERSION` | The version (`'0.1.2'`) |
 | `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (tag and commit of the shared core, PyVisualizer commit) |
 
 ### run(source, options?)
@@ -140,7 +140,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `env` | Copy of the variables: an array of name → value maps, innermost scope first (the last one holds the module's variables) |
 | `value` | Result of the evaluation (`exit` only; read with `toJSON` / `repr`) |
 | `matchIdx` | Index of the matching `enter` / `exit` |
-| `flow` | Number of the generator's execution flow (only in programs with generators; 1 is the main program) |
+| `flow` | Number of the execution flow (only in programs with generators or asyncio tasks; 1 is the main program) |
 
 Other fields (`frameEnvs`, `globalBlockVars`, etc.) are for the screen and are not promised (`traceToJSON` omits them).
 
@@ -186,6 +186,7 @@ Constructs with the same meaning reuse the JavaScript (ESTree) names; Python-spe
 | `ListComprehension`, `DictComprehension`, `SetComprehension`, `GeneratorExpression` | Comprehensions and generator expressions |
 | `ArrowFunctionExpression` | `lambda` |
 | `YieldExpression` | `yield`, `yield from` |
+| `AwaitExpression` | `await` |
 | `IfStatement`, `WhileStatement`, `ForOfStatement` | `if`, `while`, `for` |
 | `BreakStatement`, `ContinueStatement`, `ReturnStatement`, `EmptyStatement` | `break`, `continue`, `return`, `pass` |
 | `FunctionDeclaration`, `ClassDeclaration`, `DecoratedStatement` | `def`, `class`, decorators |
@@ -218,6 +219,7 @@ Trace values stay in the engine's internal representation, which is not promised
 | Modules | `{"type": "module", "name": "math"}` |
 | `range` | `{"type": "range", "start": 0, "stop": 5, "step": 1}` |
 | Iterators, generators | `{"type": "generator", "repr": "<generator object gen>"}`, etc. |
+| Coroutines, asyncio tasks, etc. | `{"type": "coroutine", "repr": "<coroutine object f>"}`, `{"type": "Task", "repr": "<Task pending name='Task-2' coro=<f()>>"}`, etc. (`Task`, `Future`, `Queue`, `Lock`, `Event`, and `TaskGroup` carry the `repr` of their state at that time) |
 
 An object referenced from two or more places (including cycles) gets `"id": n` at its first occurrence and is written as `{"type": "ref", "id": n}` afterwards. `traceToJSON` numbers objects within one event (identity across events is not recorded).
 
@@ -231,7 +233,8 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 
 | What | Example | Result |
 |---|---|---|
-| Async (`async`, `await`) | `async def f(): pass` | SyntaxError (not supported) |
+| Async generators (`yield` inside `async def`) | `async def f():\n    yield 1` | SyntaxError (not supported) |
+| Async comprehensions | `async def f(y):\n    return [x async for x in y]` | SyntaxError (not supported) |
 | Complex numbers | `x = 1j` | SyntaxError (not supported) |
 | The `@` operator | `x = a @ b` | SyntaxError (not supported) |
 | `**` unpacking in dicts | `d = {**a}` | SyntaxError (not supported) |
@@ -241,7 +244,7 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | Nested format specs in f-strings | `f"{x:{w}}"` | SyntaxError (not supported) |
 | Named `%` formats | `"%(n)s" % {"n": 1}` | NotImplemented (not supported) |
 | Reading and writing files | `open("a.txt")` | NotImplemented (not supported) |
-| Modules other than these 8: `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string` | `import re` | ModuleNotFoundError |
+| Modules other than these 9: `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string`, `asyncio` | `import re` | ModuleNotFoundError |
 | `eval`, `exec`, `compile` | `eval("1")` | NameError |
 | `frozenset` | `frozenset([1])` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
@@ -270,6 +273,7 @@ The full supported range is the same as [the "Supported Python" section of the R
 | Length of execution | Stops at `maxSteps` (default 100,000 events). The whole trace is kept in memory, so raising the limit uses much memory |
 | Non-deterministic values | Unseeded `random`, `time.time()` and `datetime.now()` change on every run. For identical results, use `random.seed(integer)` (it gives the same sequence as CPython) |
 | `time.sleep()` | Does not wait; only advances the clock |
+| `asyncio` | The event loop runs on a virtual clock (`asyncio.sleep()` does not wait; it only advances the clock). The order matches CPython, but if a long computation runs in between, the order of timers can differ (in CPython the clock keeps moving during the computation). When tasks are waiting and nothing can proceed, it stops with `RuntimeError` instead of hanging like CPython. Notices about task exceptions that were never retrieved and coroutines that were never awaited (CPython's stderr text) are written to the output at the end of the program (`level` `'warn'` in `consoleLogs`). The supported range of asyncio is in [ADR-020](adr/ADR-020-async-await-asyncio.md) (Japanese) |
 | Display | Sets are shown in insertion order (CPython uses hash order). Default instance forms (`<__main__.Dog object>`) and `<generator object f>` have no address |
 | Concurrency | Execution runs synchronously to the end (`run` blocks until it returns). To keep a page responsive during long runs, call it in a Web Worker |
 
@@ -286,6 +290,7 @@ Old versions are not patched (a fix is a new PATCH). The contents behind a pinne
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.1.2 | 2026-12-11 | Added `async def`, `await`, `async for`, `async with`, and `asyncio` (`run`, `sleep`, `create_task`, `gather`, `wait_for`, `as_completed`, `Queue`, `Lock`, `Event`, `TaskGroup`, etc.). Tasks become execution flows (`flow`). Added built-in exceptions such as `TimeoutError`, `StopAsyncIteration`, and `ExceptionGroup`. [ADR-020](adr/ADR-020-async-await-asyncio.md) |
 | 0.1.1 | 2026-12-11 | Error messages now match CPython (the English message for division by zero depends on the operator and type: `7 // 0` gives `integer division or modulo by zero`, etc.; the Japanese messages also name the operator and type). The message for `b"..."` is now in English. `except*` and type parameters (`def f[T]`) are now "not supported" syntax errors (before, `except*` gave a misleading message and type parameters were ignored) |
 | 0.1.0 | 2026-12-11 | First version. Shared core `multilang-core-2026.12.08` |
 

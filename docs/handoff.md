@@ -2,7 +2,7 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-11。py-interpreter 0.1.0 を Release・公開した（ADR-019）。0.1.1（エラーの文面の抜け 4 つの直し）を push・Release・公開した。この引継ぎの直しはコミットしていない）
+## 0. 最新（2026-12-11。py-interpreter 0.1.0 を Release・公開した（ADR-019）。0.1.1（エラーの文面の抜け 4 つの直し）を push・Release・公開した。引継ぎは 2597cb4 で push 済み）
 
 ### 今の状態
 
@@ -15,8 +15,8 @@
   - 利用者「CI が通ったら Release を作ってください」：`build-lib.mjs --release` が「変更の記録に 0.1.0 の行がない」で止まった（変更の記録は `###` の見出しなのに `## ` の節として探していた。テストがなかった）。`changelogHas` に直し、テスト 1 件・わざと壊す確認（mutation）1 通りを足した。変更の記録の日付を 2026-12-11 にした。coverage:check 通過・わざと壊す確認（mutation）は 14 通りすべて見つけた。コミットして名指しの形で push した（利用者「はい、通ったらコミットして push してください」。番号と CI はこの下）
   - 直しは 4cee7c6 で push（03562dd..4cee7c6）、CI 48735901137 成功
   - **Release を作った**（利用者「CI が通ったら Release を作ってください」）：https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.0（--target 4cee7c6、配布物 py-interpreter-0.1.0.js・py-interpreter-cli-0.1.0.mjs。BUILD の commit は 4cee7c6、dirty なし）
-  - **公開を実行した**（利用者「Release ができたら公開してください」）：run 48736329001。build・deploy とも成功、「lib/ に 0.1.0 を置いた」。Pages の lib/py-interpreter-0.1.0.js・lib/py-interpreter.js・lib/example.html は 200（Access-Control-Allow-Origin: *）。Chromium で、公開の example.html が表を出す（ok・出力 9・38 行）、example.com から 0.1.0 を import して動く（BUILD 4cee7c6）ことを確かめた。この引継ぎの直しはコミットしていない（次の作業のコミットと一緒に出す。文書だけなので CI は走らない）
-- **0.1.1：見つけた抜け 4 つを直した**（利用者「4 つとも直して 0.1.1 にしてください」）。コミット dd3385e、push 済み（利用者「はい、push して Release を作り、公開してください」。4cee7c6..dd3385e）、CI 48738249375 成功。Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.1（--target dd3385e、BUILD の commit dd3385e）。公開した（run 48738457256。build・deploy とも成功、「lib/ に 0.1.1, 0.1.0 を置いた（py-interpreter.js は 0.1.1）」）。Pages の lib/ の 4 ファイルは 200、py-interpreter.js は 0.1.1。Chromium で、公開の example.html が 0.1.1 で表を出し、example.com から import すると 0.1.0 は `division by zero`、0.1.1 は `integer division or modulo by zero`（版を固定した URL の中身が変わらない）。この引継ぎの直しはコミットしていない（次の作業のコミットと一緒に出す。文書だけなので CI は走らない）
+  - **公開を実行した**（利用者「Release ができたら公開してください」）：run 48736329001。build・deploy とも成功、「lib/ に 0.1.0 を置いた」。Pages の lib/py-interpreter-0.1.0.js・lib/py-interpreter.js・lib/example.html は 200（Access-Control-Allow-Origin: *）。Chromium で、公開の example.html が表を出す（ok・出力 9・38 行）、example.com から 0.1.0 を import して動く（BUILD 4cee7c6）ことを確かめた。この引継ぎは 2597cb4 でコミット・push 済み（利用者「引継ぎをコミットしてください」「push してください」。文書だけなので CI は走らない）。そのあとのこの行の直しはコミットしていない（次の作業のコミットと一緒に出す）
+- **0.1.1：見つけた抜け 4 つを直した**（利用者「4 つとも直して 0.1.1 にしてください」）。コミット dd3385e、push 済み（利用者「はい、push して Release を作り、公開してください」。4cee7c6..dd3385e）、CI 48738249375 成功。Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.1（--target dd3385e、BUILD の commit dd3385e）。公開した（run 48738457256。build・deploy とも成功、「lib/ に 0.1.1, 0.1.0 を置いた（py-interpreter.js は 0.1.1）」）。Pages の lib/ の 4 ファイルは 200、py-interpreter.js は 0.1.1。Chromium で、公開の example.html が 0.1.1 で表を出し、example.com から import すると 0.1.0 は `division by zero`、0.1.1 は `integer division or modulo by zero`（版を固定した URL の中身が変わらない）。この引継ぎは 2597cb4 でコミット・push 済み（利用者「引継ぎをコミットしてください」「push してください」。文書だけなので CI は走らない）。そのあとのこの行の直しはコミットしていない（次の作業のコミットと一緒に出す）
   - 0 で割ったときの文面を演算と型で書き分け（interpreter.js の ZERO_DIV_MESSAGES・builtins.js の divmod・datetime.js の timedelta・messages-en.js。英語は CPython 3.12 と同じ。日本語も「（整数の切り捨て除算）」などを付ける。`7 / 0` は従来どおり）、`b"..."` の英語、`except*`・型引数（def・class の `[T]`）を「まだ対応していません」に（parse.js）
   - テスト：ADR-010 例6・7（直す前の 4cee7c6 の src/engine で失敗することを確かめた）、tests/cases/error_zero_*.py 8 本（CPython と比較）、わざと壊す確認（mutation）2 通り（96 通り）。ADR-010 に追記、ADR-019・development-plan の行を直した
   - 版を 0.1.1 に（src/lib/version.js、library.md・library.en.md の変更の記録と Known Limitations、README・example.html の URL）。`npm test` 574 件通過。重い確認 3 つとも通った（coverage:check・test:dom は 28 本・1988 件すべて同じ・わざと壊す確認（mutation）は 49 通りすべて見つけた）
@@ -25,6 +25,17 @@
 ### 次のセッションの最初にやること
 
 1. 済み：0.1.1 の Release と公開。次の作業は田中さんの指示を待つ（Java・C/C++・Go への写しは multilang-plan.md の 8 節が出発点）
+2. **JavaVisualizer への写しの計画の案を書いた**（利用者「JavaVisualizer にも同じ配布を写す計画を書いてください」）。JavaVisualizer では計画のファイルを足しただけ（別のセッションのコミットしていない docs/handoff.md には触れていない）。田中さん「はい、JavaVisualizer に置いてください」で ../JavaVisualizer/docs/library-plan.md に置き、「はい、JavaVisualizer にコミットしてください」でコミット 0e06d83（JavaVisualizer の main。push していない。push と ADR-017・実装は JavaVisualizer のセッションで行う（田中さんと合意）。docs.test は 10 件通過）。まだ決まっていないこと：3 節の決めごと（コンパイルエラーは syntax-error で error.type が CompileError・英語は誤りの欄から作る・long はいつも {type:'long'}・String に id/ref・repr(value, result)・env に宣言の型 types）でよいか。実装は JavaVisualizer で起動したセッションで行う
+3. **async／await と asyncio（ADR-020）を実装した。コミットしていない**（2026-12-11。利用者「ADR の案と対象の範囲の案を書いてください」→「5 点とも推奨の案で進めてください」：範囲 A＋B・流れはタスクごと・仮の時計・捕まえなかった例外は終わりに CPython の文面＋日本語の説明・画面の言葉「タスク」）
+   - 作ったもの：`src/engine/asyncio.js`（イベントループ・Future・Task・gather・wait_for・as_completed・sleep・Queue・Lock・Event・TaskGroup）、interpreter.js（async def・await・async for・async with・コルーチン）、parse.js（置き場所の構文エラー。async ジェネレーター・async の内包表記は「まだ対応していません」）、objects.js（ExceptionGroup など）、values.js・builtins.js・messages-en.js・modules.js・lang/python.js、サンプル `29_asyncio.py`、tests/cases/async_*.py 7 本、ADR-020 の例 1〜8（2597cb4 で失敗を確かめた）、parse.test、trace_states.py の正規化。写しの文書（README・manual・library・development-plan・CLAUDE.md）の印を ADR-020 に。版は 0.1.2（PATCH）
+   - 重い確認 1 回目（田中さん「はい、3 つとも流してください」）：test:dom は 28 本・1988 件すべて同じ（29_asyncio は新しいので比べていない）、わざと壊す確認（mutation）は 47 通りすべて見つけた、coverage:check は 56 行の抜けで落ちた
+   - 抜けを埋めた：tests/cases/async_edges.py（取り消し・gather・wait_for(…, 0)・Queue・Lock の取り消し・async with／for の誤り）、tests/cases/output_async_taskgroup_errors.py（TaskGroup の取り消し・BaseException。出力だけを比べる）、value-model.test.js にまだ対応していない使い方 1 件。interpreter.js の callMethodG の届かない行を消した
+   - その中で、TaskGroup の CPython とのずれを見つけて直した（まとめずにそのまま投げ直すのは SystemExit・KeyboardInterrupt だけ）。ADR-020 の「結果」に、見る時点の違い 2 つとこの直しを書いた
+   - わざと壊す確認（mutation）に async の 3 通りを足した（1 回りで動かす数・TaskGroup の BaseException・再開のときの深さのずらし）
+   - 2 回目：test:dom は 28 本・1988 件すべて同じ。わざと壊す確認（mutation）は「1 回りで途中で入った物まで動かす」を見逃したので、tests/cases/async_stop_order.py を足して見つけるようにした（CPython と比べて確かめた）。coverage:check 通過。3 つの印とも今のソースと合う
+   - 前からの抜けを見つけた（直していない）：値を書かない `yield`（`yield` だけ）が構文エラー（invalid syntax）になる。`SystemExit` の `.code` がない。田中さんに伝える
+   - **まだ**：コミット（田中さんの指示を待つ）・push・Release 0.1.2・公開は、その回ごとに確認を取る
+4. **ほかのセッション（JavaVisualizer から）のコミット 10d9b6d**（docs/multilang-plan.md の 8 節に Java で決めたことと気をつけることを足した。文書だけ。push していない）。このセッションのコミットではない。「compare-lib-release.mjs が大きいトレースで落ちる（PyVisualizer の道具も同じ書き方）」とあるので、PyVisualizer の道具も直すかを田中さんに尋ねる
 
 ### 利用者とのやり取りで決まっていること
 

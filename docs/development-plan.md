@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-019 -->
+<!-- 反映済み: ADR-020 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -129,6 +129,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **公開後の修正・拡張**（2026-11-25〜） | 公開（2026-11-25、https://tntetsu.github.io/PyVisualizer/）の後の修正：コード表示のオレンジを式にだけ（ADR-008）、値の表記の細部・制御フローのループの else（ADR-009）、エラーメッセージを表示言語に（英語は CPython と同じ文面。ADR-010）、入門でよく使う書き方（ADR-011）、デコレーター・with・match（ADR-012）、random などのモジュール（ADR-013）、小数の計算と not の優先順位（ADR-014）、評価器をジェネレーター＋トランポリンにして再帰を CPython と同じ 1000 段まで動かす（ADR-015。台帳 XR-018、GoVisualizer の ADR-005 の写し）、書き込みを数えて深い再帰の記録を速くする（ADR-016。台帳 XR-019、GoVisualizer の写し）、利用者の __hash__・__eq__ を dict・set のキーに使う（ADR-017）、ジェネレーター（yield・next・ジェネレーター式。ジェネレーター関数は実行の流れとして記録する。ADR-018。台帳 XR-028、GoVisualizer の ADR-008 の写し）。ファイル（open()）は見送った（2026-11-25） | `docs/adr/` | ADR ごとの例のテスト（`tests/adr-examples.test.js`）と CPython との比較が通る |
 | **ハーネス・コンテキストの層**（2026-11-30〜） | CppVisualizer・JavaVisualizer と同じ成熟度にする（hooks・権限・印・わざと壊す確認・文書のテスト・引継ぎ・正の文書）。公開をワークフローの手動の実行だけにした | [harness-plan.md](harness-plan.md)、[harness/README.md](harness/README.md) | 計画書の 6 節 |
 | **インタープリター単体の配布**（2026-12-11〜） | エンジンを画面とは別に「Python のインタープリター単体」（ライブラリ・CLI）として配る（ADR-019）。投げない `run`・`createDebugger`・値の JSON の形の表の層 `src/lib/`、共通コアと `@lezer/python` を含めた 1 つの ES モジュール、Pages の `lib/` には Release に出した版だけ、既定の言語は英語、版は 0.x。言語に依存しない手順は [multilang-plan.md](multilang-plan.md) の 8 節 | [library-plan.md](library-plan.md)・[library.md](library.md) | 配布物そのものを Node とブラウザで import するテスト（`tests/library.test.js`）が通る。0.1.0 を 2026-12-11 に Release・公開した。0.1.1 でエラーの文面の抜けを直した（ADR-010 の追記） |
+| **async／await と asyncio**（2026-12-11〜） | `async def`・`await`・`async for`・`async with` と `asyncio`（`run`・`sleep`・`create_task`・`gather`・`wait_for`・`as_completed`・`Queue`・`Lock`・`Event`・`TaskGroup`）を、自前のイベントループと仮の時計で CPython と同じ順に動かす。タスク 1 つを実行の流れ 1 本にする（ADR-020、田中さんが 5 点とも推奨の案に決めた）。サンプル 29_asyncio | [ADR-020](adr/ADR-020-async-await-asyncio.md)、`src/engine/asyncio.js` | `tests/cases/async_*.py` の 7 本とサンプルが、出力の順と変数の状態の変化まで CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 
@@ -142,7 +143,7 @@ Phase 2 と Phase 3 は並行して進められる。Phase 0 の結果、評価�
 - 文：代入（タプルのアンパック、`+=` など）、`if/elif/else`、`while`、`for ... in`、`break`/`continue`、`def`/`return`（デフォルト引数）、`pass`、`global`/`nonlocal`
 - 式：算術（`//`, `%`, `**` は Python の意味で）、連鎖比較、`and`/`or`/`not`、`in`/`not in`、`is`、添字（負の添字）、スライス、条件式
 - 組み込み：`print`（`sep`/`end`）、`len`, `range`, `abs`, `min`, `max`, `sum`, `sorted`, `str`, `int`, `float`, `list`, `append`/`pop`/`insert` など
-- 対象外（MVP）：ジェネレーター/`yield`、`async`、デコレーター、`import`（`math` など一部を後で組み込みとして用意する）
+- 対象外（MVP）：ジェネレーター/`yield`、`async`、デコレーター、`import`（`math` など一部を後で組み込みとして用意する）（ジェネレーターは ADR-018、`async` は ADR-020 で入れた）
 
 ### 4.2 スコープ
 

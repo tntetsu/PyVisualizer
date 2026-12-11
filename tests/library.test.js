@@ -18,7 +18,7 @@ import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buildLib, coreTag, libNames } from '../scripts/build-lib.mjs';
+import { buildLib, changelogHas, coreTag, libNames } from '../scripts/build-lib.mjs';
 import { sortVersions } from '../scripts/lib-releases.mjs';
 import { unreleasedNote } from '../scripts/lib/unreleased.mjs';
 import * as source from '../src/lib/py-interpreter.js';
@@ -292,6 +292,17 @@ test('ADR-019：CLI（py-interpreter-cli.mjs）は出力・エラー・トレー
 });
 
 // ── 版・Release ──
+
+test('ADR-019：Release の前に、説明の「変更の記録」（どの深さの見出しでもよい）にその版の行があるかを確かめる', () => {
+  const doc = (h) => `# t\n\n## 版と変更の記録\n\n${h} 変更の記録\n\n| 版 | 日付 | 内容 |\n|---|---|---|\n| 0.1.0 | 2026-12-11 | 最初 |\n\n## 作る人へ\n\n| 0.2.0 | x | 別の表 |\n`;
+  assert.equal(changelogHas(doc('###'), '0.1.0'), true);
+  assert.equal(changelogHas(doc('##'), '0.1.0'), true);
+  assert.equal(changelogHas(doc('###'), '0.2.0'), false, '変更の記録の外の表の行を数えた');
+  assert.equal(changelogHas(doc('###'), '0.1'), false);
+  assert.equal(changelogHas('# t\n\n| 0.1.0 | x | y |\n', '0.1.0'), false, '変更の記録の見出しがない');
+  assert.equal(changelogHas(read('docs/library.md'), VERSION), true, 'docs/library.md');
+  assert.equal(changelogHas(read('docs/library.en.md').replace('### Change log', '### 変更の記録'), VERSION), true);
+});
 
 test('ADR-019：版を新しい順に並べる。Release に出していない変更の知らせ（doctor）', () => {
   assert.deepEqual(sortVersions(['0.1.0', '0.10.0', '0.2.1', '0.2.0', '1.0.0']), ['1.0.0', '0.10.0', '0.2.1', '0.2.0', '0.1.0']);

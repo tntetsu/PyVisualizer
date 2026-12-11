@@ -287,7 +287,7 @@ Old versions are not patched (a fix is a new PATCH). The contents behind a pinne
 
 | Version | Date | Changes |
 |---|---|---|
-| 0.1.0 | (not released yet) | First version. Shared core `multilang-core-2026.12.08` |
+| 0.1.0 | 2026-12-11 | First version. Shared core `multilang-core-2026.12.08` |
 
 ## For maintainers (procedures inside this repository)
 

@@ -109,6 +109,16 @@ export async function buildLib({ outDir = join(ROOT, 'dist'), version = null } =
   return { lib, cli, build, packages };
 }
 
+/**
+ * 説明（docs/library.md）の「変更の記録」の見出し（どの深さでもよい）の下の表に、その版の行があるか
+ * @param {string} text
+ * @param {string} version
+ */
+export function changelogHas(text, version) {
+  const m = text.match(/^(#+) 変更の記録\n([\s\S]*?)(?=^#{1,6} |(?![\s\S]))/m);
+  return !!m && m[2].split('\n').some(l => l.startsWith(`| ${version} |`));
+}
+
 /** --release の前に確かめること。問題の一覧を返す（空ならそろっている） */
 export function releaseProblems() {
   const problems = [];
@@ -118,8 +128,7 @@ export function releaseProblems() {
   if (git(['diff', '--quiet', tag, 'HEAD', '--', 'src', 'package.json'], coreDir) === null) problems.push(`共通コアの作業ツリー（${coreDir}）の src・package.json が CI のタグ ${tag} と違う`);
   if (git(['status', '--porcelain', '--', 'src', 'package.json'], coreDir)) problems.push(`共通コアの作業ツリー（${coreDir}）にコミットしていない変更がある`);
   if (git(['tag', '-l', `py-interpreter-v${VERSION}`])) problems.push(`タグ py-interpreter-v${VERSION} がもうある（src/lib/version.js の版を上げる）`);
-  const log = readFileSync(join(ROOT, 'docs/library.md'), 'utf8').split(/\n## /).find(s => s.startsWith('変更の記録')) ?? '';
-  if (!log.includes(`| ${VERSION} |`)) problems.push(`docs/library.md の「変更の記録」に ${VERSION} の行がない`);
+  if (!changelogHas(readFileSync(join(ROOT, 'docs/library.md'), 'utf8'), VERSION)) problems.push(`docs/library.md の「変更の記録」に ${VERSION} の行がない`);
   return problems;
 }
 

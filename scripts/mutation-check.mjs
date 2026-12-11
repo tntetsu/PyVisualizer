@@ -238,6 +238,8 @@ const MUTATIONS = [
     from: '  installInvoker({ recorder: createRecorder(DETACHED_MAX_STEPS), stdin: [] });\n', to: '', test: 'tests/library.test.js' },
   { name: 'ライブラリ：配布物の先頭に、中に含めたパッケージのライセンスを書かない', file: 'scripts/build-lib.mjs',
     from: "    ...packages.map(p => ` *   ${p.name} (${p.license}) ${p.copyright}`),\n", to: '', test: 'tests/library.test.js' },
+  { name: 'ライブラリ：Release の前に、変更の記録に今の版の行があるかを確かめない', file: 'scripts/build-lib.mjs',
+    from: "return !!m && m[2].split('\\n').some(l => l.startsWith(`| ${version} |`));", to: 'return true;', test: 'tests/library.test.js' },
   { name: 'ライブラリ：共通コアのタグが変わっても、Release に出していない変更として知らせない', file: 'scripts/lib/unreleased.mjs',
     from: "const coreChanged = coreAt(last) !== coreAt('HEAD');", to: 'const coreChanged = false;', test: 'tests/library.test.js' },
 ];

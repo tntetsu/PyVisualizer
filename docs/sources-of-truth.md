@@ -15,6 +15,8 @@
 | 兄弟リポジトリのタグ | CLAUDE.md の「いまの最新は」 | `.github/workflows/deploy.yml` の `env` | `tests/harness.test.js` |
 | 他のリポジトリに回す課題 | 台帳 `../agentic-coding-notes/cross-repo/` | 報告書・ADR（番号で指すだけ） | `tests/docs.test.js` |
 | マニュアルの日本語版と英語版 | 日本語版 | 英語版 | 節・画像の並び、使える範囲の表のコードの並び（`tests/manual.test.js`） |
+| インタープリター単体の使い方（API・トレースの形式・値の JSON の形・Known Limitations・変更の記録） | `docs/library.md`（決定は ADR-019） | `docs/library.en.md`・README（日本語・英語）の「ライブラリとして使う」の節 | export の一覧と、Known Limitations の例が本当に扱えないこと・日英の例の並び・変更の記録の今の版（`tests/library.test.js`） |
+| インタープリター単体の配布の言語に依存しない手順 | `docs/multilang-plan.md` の 8 節 | 各言語のリポジトリの計画・ADR | 写すときに読む（機械では確かめない） |
 | Python の意味（出力・例外・変数の状態・エラーの文面） | CPython 3.12（`python3`） | エンジン | CPython と比べるテスト（`tests/oracle.test.js`・`tests/line-state.test.js`・`tests/format.test.js`・`tests/precedence.test.js`） |
 
 ## 2. ADR の写しの「反映済みの印」

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>py-interpreter example</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 1.5rem; max-width: 60rem; }
+  textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 0.9rem; }
+  table { border-collapse: collapse; margin-top: 1rem; font-size: 0.85rem; }
+  th, td { border: 1px solid #ccc; padding: 0.2rem 0.5rem; text-align: left; vertical-align: top; }
+  td code { white-space: pre-wrap; }
+  #status { font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>py-interpreter example</h1>
+<p>
+  Runs Python in the browser with <a href="https://github.com/tntetsu/PyVisualizer/blob/main/docs/library.md">py-interpreter</a>
+  and lists the trace at the stops of <code>humanStep()</code> (one row per step a person would take).
+  This page is a single HTML file: view its source to see how the library is used.
+</p>
+<textarea id="code" rows="9" spellcheck="false">def fact(n):
+    if n <= 1:
+        return 1
+    return n * fact(n - 1)
+
+total = 0
+for i in range(1, 4):
+    total += fact(i)
+print(total)
+</textarea>
+<p>input() reads: <input id="stdin" size="30" placeholder="one line per input() (use \n)"> <button id="run">Run</button></p>
+<p>Status: <span id="status">-</span> <span id="version"></span></p>
+<pre id="output"></pre>
+<table>
+  <thead><tr><th>#</th><th>event</th><th>line</th><th>node</th><th>value</th><th>call stack</th><th>local variables</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<script type="module">
+  // The same file is served next to this page (https://tntetsu.github.io/PyVisualizer/lib/).
+  // Pin a version for reproducible results: './py-interpreter-0.1.0.js'
+  import { run, createDebugger, repr, VERSION } from './py-interpreter.js';
+
+  const $ = (id) => document.getElementById(id);
+  const cell = (text) => { const td = document.createElement('td'); const c = document.createElement('code'); c.textContent = text; td.append(c); return td; };
+
+  function show() {
+    const result = run($('code').value, { stdin: $('stdin').value.replace(/\\n/g, '\n') });
+    $('status').textContent = result.status;
+    $('version').textContent = `(py-interpreter ${VERSION})`;
+    const error = result.error ? `\n${result.error.type ?? 'Error'}: ${result.error.message}${result.error.line ? ` (line ${result.error.line})` : ''}` : '';
+    $('output').textContent = result.output.join('\n') + error;
+
+    const rows = [];
+    const dbg = createDebugger(result);
+    for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
+      const ev = dbg.getCurrentEvent();
+      const vars = Object.entries(dbg.getVariables('local')).map(([k, v]) => `${k} = ${repr(v)}`).join('\n');
+      const tr = document.createElement('tr');
+      tr.append(
+        cell(String(rows.length + 1)),
+        cell(String(dbg.cursor)),
+        cell(String(ev.loc.line)),
+        cell(`${ev.phase} ${ev.nodeType}`),
+        cell(ev.phase === 'exit' && ev.value !== undefined ? repr(ev.value) : ''),
+        cell(ev.callStack.map(f => f.name).join(' > ')),
+        cell(vars),
+      );
+      rows.push(tr);
+    }
+    $('rows').replaceChildren(...rows);
+  }
+
+  $('run').addEventListener('click', show);
+  show();
+</script>
+</body>
+</html>

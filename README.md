@@ -1,6 +1,6 @@
 # PyVisualizer
 
-<!-- 反映済み: ADR-018 -->
+<!-- 反映済み: ADR-019 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — GitHub Pages でホスト中
 
@@ -127,6 +127,25 @@ CPython と表示が違うところ：
 
 ---
 
+## ライブラリとして使う（py-interpreter）
+
+画面と同じエンジンを、Python のインタープリター単体としても配っている（0.x。トレースの形式は変わりうる）。ブラウザだけで Python を実行し、実行の過程（トレース）を式の評価の単位で受け取れるので、自分の可視化・自動採点・学習ログの分析に組み込める。
+
+```js
+import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.0.js';
+
+const result = run('total = 0\nfor i in range(3):\n    total += i\nprint(total)\n');
+result.status;   // 'ok'（Python のエラーでは投げず、'runtime-error' などと error を返す）
+result.output;   // ['3']
+result.trace;    // イベントの配列（式・文の評価の始めと終わり。その時点の変数の写しを持つ）
+
+const dbg = createDebugger(result);   // 画面と同じ「人」の単位のステップ実行
+```
+
+Node の CLI（`node py-interpreter-cli-0.1.0.mjs program.py --trace out.json`）もある。API・トレースの形式・値の JSON の形・扱えないもの（Known Limitations）・版の付け方は [docs/library.md](docs/library.md)、最小の利用例は [lib/example.html](lib/example.html)。
+
+---
+
 ## サンプルコード（28 種類）
 
 | 分類 | サンプル |
@@ -163,6 +182,7 @@ PyVisualizer は、JSVisualizer のフロントエンドと JSInterpreter の共
 |------|----------|
 | Python のエンジン（構文解析・評価器・組み込み関数） | このリポジトリの [src/engine/](src/engine/) |
 | Python の言語プロファイル（エディタ・色分け・値の表示） | このリポジトリの [src/lang/python.js](src/lang/python.js) |
+| インタープリター単体の入口（ライブラリの API）と利用例 | このリポジトリの [src/lib/](src/lib/)・[lib/example.html](lib/example.html)（`node scripts/build-lib.mjs` で配布物を作る） |
 | 実行の記録・ステップ操作（共通コア `js-interpreter/core`） | [JSInterpreter](https://github.com/tntetsu/JSInterpreter) の `feature/interp-core` ブランチ |
 | 画面・12 種類のビュー | [JSVisualizer](https://github.com/tntetsu/JSVisualizer) の `feature/multilang` ブランチ |
 
@@ -241,6 +261,7 @@ GitHub Actions（[.github/workflows/deploy.yml](.github/workflows/deploy.yml)）
 - 報告書：[Phase 0](docs/phase0-report.md)・[1](docs/phase1-report.md)・[2](docs/phase2-report.md)・[3](docs/phase3-report.md)・[4](docs/phase4-report.md)・[5](docs/phase5-report.md)
 - 設計上の決定（ADR）：[docs/adr/](docs/adr/)
 - 利用者向けマニュアル：[日本語](manual/manual.html)・[English](manual/manual.en.html)
+- インタープリター単体（ライブラリ・CLI）：[docs/library.md](docs/library.md)（[ADR-019](docs/adr/ADR-019-interpreter-library.md)）
 
 ---
 

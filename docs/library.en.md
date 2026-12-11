@@ -1,0 +1,298 @@
+# py-interpreter: the Python interpreter on its own (library and CLI)
+
+> [日本語](library.md)
+
+The PyVisualizer engine, distributed on its own as a Python interpreter, separate from the visualizer screen ([ADR-019](adr/ADR-019-interpreter-library.md), in Japanese). It runs Python programs **in the browser alone** and returns the execution process (the trace) **at the granularity of each expression evaluation**, so you can build it into your own visualizations, automatic grading, or learning-log analysis.
+
+- Pyodide and Skulpt run Python in the browser but do not expose the execution process. Python Tutor needs CPython on a server, records line by line, and cannot be embedded as a library
+- It is the same engine as the PyVisualizer screen (tested against CPython 3.12 for output, exceptions, and the sequence of variable states). The stops of the human-sized step are the same as on the screen
+- **In 0.x versions the trace format may change.** To reproduce research results, use a URL pinned to a version
+
+## Usage
+
+### Browser
+
+A single ES module with no other dependencies (the shared core and `@lezer/python` are bundled in).
+
+```html
+<script type="module">
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.0.js';
+
+  const result = run('x = 1 + 2 * 3\nprint(x)\n');
+  console.log(result.status);        // 'ok'
+  console.log(result.output);        // ['7']
+  console.log(result.trace.length);  // 24 (events, one per start/end of each evaluation)
+</script>
+```
+
+| URL | Contents |
+|---|---|
+| `https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-X.Y.Z.js` | That version (never changes; use this for research) |
+| `https://tntetsu.github.io/PyVisualizer/lib/py-interpreter.js` | The latest released version (changes when a new version is released) |
+| `https://tntetsu.github.io/PyVisualizer/lib/example.html` | A minimal example (write code, run it, and show the trace as a table; one HTML file) |
+
+### Node
+
+Download `py-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/PyVisualizer/releases) and import it (not on npm yet; Node 22 or later).
+
+```js
+import { run } from './py-interpreter-0.1.0.js';
+const { status, output, error } = run(source, { stdin: '3\n4\n' });
+```
+
+### CLI
+
+`py-interpreter-cli-X.Y.Z.mjs` in the Releases (one file with the library bundled in).
+
+```bash
+node py-interpreter-cli-0.1.0.mjs program.py                  # print the output
+node py-interpreter-cli-0.1.0.mjs program.py input.txt        # input() reads input.txt line by line
+node py-interpreter-cli-0.1.0.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
+```
+
+| Option | Meaning |
+|---|---|
+| `--lang en\|ja` | Language of error messages (default `en`) |
+| `--max-steps N` | Maximum number of events to record (default 2,000,000) |
+| `--trace FILE` | Write `{ version, status, output, error, trace }` as JSON |
+| `--no-env` | With `--trace`, omit the variables (`env`) of each event |
+| `--version` | Print the version |
+
+Without an input file, `program.stdin` is read if it exists. The program's output goes to standard output; the error and the number of events go to standard error. Exit code 0 means success, 1 a Python error or the step limit, 2 a usage error. Inside the repository, `node scripts/run.mjs` is the same program.
+
+## API
+
+Only the following exports are promised. The engine's internals (the internal representation of values, the contents of the AST, names starting with `_`) are not.
+
+| Export | Description |
+|---|---|
+| `run(source, options?)` | Run a program and return the result. **Does not throw on Python errors** |
+| `createDebugger(result)` | Make a stepping tool from the result of `run` (also works for a trace that stopped with an error) |
+| `toJSON(value)` | Convert a trace value into a fixed JSON form (see "JSON form of values" below) |
+| `repr(value)` | The same string as Python's `repr()` |
+| `typeName(value)` | The same string as Python's `type(x).__name__` |
+| `traceToJSON(trace, options?)` | Convert a whole trace into JSON-ready form (for storing learning logs) |
+| `VERSION` | The version (`'0.1.0'`) |
+| `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (tag and commit of the shared core, PyVisualizer commit) |
+
+### run(source, options?)
+
+| Option | Default | Meaning |
+|---|---|---|
+| `maxSteps` | 100,000 | Maximum number of events to record (a stopped trace has exactly the limit or one more). Beyond it, execution stops with `status: 'step-limit'` (guards against infinite loops) |
+| `stdin` | `''` | Text that `input()` reads line by line (`EOFError` when it runs out). Each line read also appears in the output, as when typed in a terminal (it shows in `output`) |
+| `lang` | `'en'` | Language of error messages. `'en'` gives the same wording as CPython; `'ja'` gives explanations in Japanese for beginners. `str(e)` of exceptions caught with `except` follows this language too |
+
+The result `{ status, source, trace, output, consoleLogs, error }`:
+
+| Field | Description |
+|---|---|
+| `status` | `'ok'`, `'syntax-error'`, `'runtime-error'` (uncaught exception), `'step-limit'`, or `'internal-error'` (a bug in the engine; please report it) |
+| `trace` | Array of events (see "Trace format" below). On errors, the events up to where execution stopped. Empty for syntax errors |
+| `output` | Array of output lines (fragments from `print(..., end="")` are joined into lines) |
+| `consoleLogs` | Output fragments `{ atIndex, text, eol }`. `atIndex` is the index of the event that printed; `eol: false` marks a fragment that ends mid-line |
+| `error` | `null`, or `{ type, message, line, column }`. `type` is the Python exception name (`'ZeroDivisionError'`, `'SyntaxError'`, or the name of a user-defined exception class); `null` for `step-limit` and `internal-error`. `message` is the body only (without the type and line; wording may change between versions). Indentation errors are also `'SyntaxError'` (CPython says `IndentationError`) |
+
+`exit()` and `quit()` end the program normally at that point (`status: 'ok'`). Only usage errors (`source` not a string, an unknown `lang`) throw a `TypeError`.
+
+### createDebugger(result)
+
+A tool to walk the result of `run` forwards and backwards (the trace already exists, so stepping back is instant).
+
+| Operation | Description |
+|---|---|
+| `stepIn()`, `stepBack()` | Move one event forward / back |
+| `stepOver()`, `stepOut()` | Skip the inside of the current node / run until the current function returns |
+| `humanStep()`, `humanStepBack()` | Move by the steps a person reads (assignments, conditions, each loop iteration, function calls and returns). Stops at the same places as the step buttons of the PyVisualizer screen. The stops may change between versions |
+| `continue(breakpoints)` | Run until a line such as `[{ line: 3 }]` |
+| `getCurrentEvent()` | The current event (`null` at the end) |
+| `getVariables('local' \| 'all')` | Current variables (name → value; read values with `toJSON` / `repr`) |
+| `getCallStack()` | The current call stack |
+| `getConsoleOutput()` | Output fragments so far |
+| `isDone()` | Whether the end has been reached |
+| `cursor`, `trace` | The current position and the trace (read only) |
+
+```js
+const dbg = createDebugger(run('total = 0\nfor i in range(3):\n    total += i\n'));
+for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
+  const ev = dbg.getCurrentEvent();
+  console.log(ev.loc.line, repr(dbg.getVariables('all').total));
+}
+// 1 0 → 2 0 → 3 0 → 2 0 → 3 1 → 2 1 → 3 3 (stops at each iteration of the for loop)
+```
+
+### repr and typeName
+
+`repr` calls `__repr__` of user classes. Calling it does not change the recorded execution (`trace`, `output`): it runs on a throwaway recorder. If `__repr__` raises or does not finish within 10,000 steps, the default form (`<__main__.P object>`) is returned.
+
+## Trace format
+
+`trace` is an array of events. One event is recorded when the evaluation of an expression or statement starts (`enter`) and one when it finishes (`exit`). Each event holds a copy (snapshot) of the variables at that point, so you can go back to any point (omniscient debugging).
+
+| Field | Description |
+|---|---|
+| `phase` | `'enter'` (evaluation starts) or `'exit'` (finishes) |
+| `nodeType` | The kind of node (table below) |
+| `loc`, `end` | Source position `{ line, column }` (both 1-based; `end` includes the last character). `end` is set only for expression nodes and is `null` for statements. Cut the source from `loc` to `end` to get the node's text |
+| `depth` | Nesting depth of the node |
+| `callDepth` | Depth of function calls |
+| `callStack` | Call stack `[{ name, loc, args, callId }]` (`callId` is a serial number per call, to tell calls of the same function apart) |
+| `env` | Copy of the variables: an array of name → value maps, innermost scope first (the last one holds the module's variables) |
+| `value` | Result of the evaluation (`exit` only; read with `toJSON` / `repr`) |
+| `matchIdx` | Index of the matching `enter` / `exit` |
+| `flow` | Number of the generator's execution flow (only in programs with generators; 1 is the main program) |
+
+Other fields (`frameEnvs`, `globalBlockVars`, etc.) are for the screen and are not promised (`traceToJSON` omits them).
+
+### Example: `x = 1 + 2 * 3`
+
+This becomes 16 events.
+
+| Index | phase | nodeType | value |
+|---|---|---|---|
+| 0 | enter | Program | |
+| 1 | enter | ExpressionStatement | |
+| 2 | enter | AssignmentExpression | |
+| 3 | enter | BinaryExpression (`1 + 2 * 3`) | |
+| 4 | enter | Literal | |
+| 5 | exit | Literal | `1` |
+| 6 | enter | BinaryExpression (`2 * 3`) | |
+| 7 | enter | Literal | |
+| 8 | exit | Literal | `2` |
+| 9 | enter | Literal | |
+| 10 | exit | Literal | `3` |
+| 11 | exit | BinaryExpression | `6` |
+| 12 | exit | BinaryExpression | `7` |
+| 13 | exit | AssignmentExpression | `7` |
+| 14 | exit | ExpressionStatement | `7` |
+| 15 | exit | Program | `7` |
+
+### Node types
+
+Constructs with the same meaning reuse the JavaScript (ESTree) names; Python-specific constructs get new names.
+
+| nodeType | Python |
+|---|---|
+| `Program` | The whole program |
+| `ExpressionStatement` | Expression statements and the outside of assignment statements |
+| `AssignmentExpression` | Assignment (`=`, `+=`, etc.; also unpacking and chained assignment) |
+| `NamedExpression` | `:=` |
+| `Identifier`, `Literal`, `TemplateLiteral` | Names, literals, f-strings |
+| `BinaryExpression`, `UnaryExpression`, `LogicalExpression` | Binary operators, unary operators, `and` / `or` |
+| `CompareChain` | Comparison chains (`1 < x <= 3`) |
+| `ConditionalExpression` | Conditional expressions (`a if c else b`) |
+| `CallExpression`, `MemberExpression` | Calls; attributes, subscripts and slices |
+| `ArrayExpression`, `TupleExpression`, `DictExpression`, `SetExpression` | list, tuple, dict and set displays |
+| `ListComprehension`, `DictComprehension`, `SetComprehension`, `GeneratorExpression` | Comprehensions and generator expressions |
+| `ArrowFunctionExpression` | `lambda` |
+| `YieldExpression` | `yield`, `yield from` |
+| `IfStatement`, `WhileStatement`, `ForOfStatement` | `if`, `while`, `for` |
+| `BreakStatement`, `ContinueStatement`, `ReturnStatement`, `EmptyStatement` | `break`, `continue`, `return`, `pass` |
+| `FunctionDeclaration`, `ClassDeclaration`, `DecoratedStatement` | `def`, `class`, decorators |
+| `BlockStatement` | Function bodies |
+| `TryStatement`, `RaiseStatement`, `AssertStatement` | `try`, `raise`, `assert` |
+| `WithStatement`, `MatchStatement`, `DeleteStatement`, `GlobalStatement` | `with`, `match`, `del`, `global` / `nonlocal` |
+| `ImportStatement`, `ImportFromStatement` | `import`, `from … import` |
+| `LoopBinding` | Assignment to the loop variable at each iteration of `for` and comprehensions (not in the AST; created only when recording) |
+| `ExceptBinding` | Where `except` catches an exception |
+| `CaseTest`, `CaseBinding` | Where a `case` of `match` is tried / matches |
+| `WithBinding` | The assignment of `with … as` |
+
+## JSON form of values
+
+Trace values stay in the engine's internal representation, which is not promised. Read them through `toJSON` / `traceToJSON`, which give the following form (this form is promised).
+
+| Python | JSON |
+|---|---|
+| `int` (within ±(2^53−1)) | A number (`3`) |
+| `int` (larger) | `{"type": "int", "value": "1180591620717411303424"}` |
+| `float` | `{"type": "float", "value": 2.5}` (`inf`, `-inf`, `nan` as strings) |
+| `str`, `bool`, `None` | A string, a boolean, `null` |
+| `list`, `tuple`, `set`, `deque` | `{"type": "list", "items": [...]}` (only `type` differs; `deque` also has `maxlen`) |
+| `dict`, `Counter`, `defaultdict` | `{"type": "dict", "entries": [[key, value], ...]}` (`Counter` etc. add `"subtype": "Counter"`) |
+| Instances | `{"type": "object", "class": "Dog", "attrs": {...}}` (`datetime` etc. add `"module"`) |
+| Exception instances | `{"type": "exception", "class": "ValueError", "args": [...], "attrs": {...}}` |
+| Functions, `lambda` | `{"type": "function", "name": "f"}` (`lambda` is `"<lambda>"`) |
+| Built-in functions | `{"type": "builtin_function", "name": "len"}` |
+| Classes (including built-in types such as `int`) | `{"type": "class", "name": "Dog"}` |
+| Modules | `{"type": "module", "name": "math"}` |
+| `range` | `{"type": "range", "start": 0, "stop": 5, "step": 1}` |
+| Iterators, generators | `{"type": "generator", "repr": "<generator object gen>"}`, etc. |
+
+An object referenced from two or more places (including cycles) gets `"id": n` at its first occurrence and is written as `{"type": "ref", "id": n}` afterwards. `traceToJSON` numbers objects within one event (identity across events is not recorded).
+
+`traceToJSON(trace, { env: false })` omits `env` from each event. With `env`, the size grows with the number of events times the amount of data in variables (100,000 events can reach hundreds of MB).
+
+## Known Limitations
+
+### Syntax, built-in functions, modules
+
+The following examples produce errors (`tests/library.test.js` checks that the examples here really are unsupported; when one becomes supported, remove it from this table).
+
+| What | Example | Result |
+|---|---|---|
+| Async (`async`, `await`) | `async def f(): pass` | SyntaxError (not supported) |
+| Complex numbers | `x = 1j` | SyntaxError (not supported) |
+| The `@` operator | `x = a @ b` | SyntaxError (not supported) |
+| `**` unpacking in dicts | `d = {**a}` | SyntaxError (not supported) |
+| Module names with dots | `import os.path` | SyntaxError (not supported) |
+| `metaclass` | `class A(metaclass=M): pass` | SyntaxError (not supported) |
+| The `type` statement | `type X = int` | SyntaxError (not supported) |
+| Nested format specs in f-strings | `f"{x:{w}}"` | SyntaxError (not supported) |
+| Named `%` formats | `"%(n)s" % {"n": 1}` | NotImplemented (not supported) |
+| Reading and writing files | `open("a.txt")` | NotImplemented (not supported) |
+| Modules other than these 8: `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string` | `import re` | ModuleNotFoundError |
+| `eval`, `exec`, `compile` | `eval("1")` | NameError |
+| `frozenset` | `frozenset([1])` | NameError |
+| `complex` | `complex(1, 2)` | NameError |
+| `bytes` literals, `bytearray`, `memoryview` | `bytearray(2)` | NameError (`b"..."` is a SyntaxError) |
+| `dir`, `vars`, `globals`, `locals` | `dir()` | NameError |
+| `slice` | `slice(0, 1)` | NameError |
+| `ascii` | `ascii("a")` | NameError |
+| `aiter`, `anext` | `anext(it)` | NameError |
+
+Interactive built-ins such as `breakpoint` and `help` are also missing.
+
+Behaviour that differs from CPython (existing gaps in the engine; fixes will be listed in the change log):
+
+- The syntax error message for `b"..."` stays in Japanese even with `lang: 'en'`
+- `except*` gives an error with a misleading message (`SpreadElement cannot be evaluated yet`)
+- Type parameters in `def f[T](x):` are ignored without an error
+- The English message for integer `//` and `%` by zero is `division by zero` (CPython says `integer division or modulo by zero` and `integer modulo by zero`)
+- Lines read by `input()` appear in the output (they do not when CPython reads piped standard input; when comparing with CPython's output for grading, remove the lines read)
+
+The full supported range is the same as [the "Supported Python" section of the README](../README.en.md#supported-python).
+
+### Execution
+
+| Topic | Description |
+|---|---|
+| Call depth | `RecursionError` at 1000 levels, as in CPython. However, recursion through functions passed to built-ins (`map`, `sorted`, etc.) or through special methods (`__str__`, etc.) stops at the host JavaScript stack (about 500 levels in Node) |
+| Length of execution | Stops at `maxSteps` (default 100,000 events). The whole trace is kept in memory, so raising the limit uses much memory |
+| Non-deterministic values | Unseeded `random`, `time.time()` and `datetime.now()` change on every run. For identical results, use `random.seed(integer)` (it gives the same sequence as CPython) |
+| `time.sleep()` | Does not wait; only advances the clock |
+| Display | Sets are shown in insertion order (CPython uses hash order). Default instance forms (`<__main__.Dog object>`) and `<generator object f>` have no address |
+| Concurrency | Execution runs synchronously to the end (`run` blocks until it returns). To keep a page responsive during long runs, call it in a Web Worker |
+
+## Versions and change log
+
+Versions are `0.MINOR.PATCH`, counted separately from releases of the PyVisualizer screen.
+
+- **MINOR**: an incompatible change to the promised API, the trace fields, or the JSON form of values
+- **PATCH**: the same form, but the contents of the trace for the same program change (stops, error wording, newly supported syntax), including updates of the shared core
+
+Old versions are not patched (a fix is a new PATCH). The contents behind a pinned URL never change.
+
+### Change log
+
+| Version | Date | Changes |
+|---|---|---|
+| 0.1.0 | (not released yet) | First version. Shared core `multilang-core-2026.12.08` |
+
+## For maintainers (procedures inside this repository)
+
+- Build: `node scripts/build-lib.mjs` (writes `py-interpreter.js` and `py-interpreter-cli.mjs` from the current source to `dist/`). The site build (`scripts/build.mjs`) also places them in `web/lib/` for local checks
+- Release: update the version in `src/lib/version.js` and the change log in this document, commit, then `node scripts/build-lib.mjs --release` (checks a clean working tree, that the shared core's worktree matches the CI tag, and that the tag does not exist yet). See differences from the previous version with `node scripts/compare-lib-release.mjs`. Creating the Release (tag `py-interpreter-vX.Y.Z`) requires the maintainer's confirmation each time
+- Publishing: the publish workflow replaces `lib/` on Pages with the released versions only (`scripts/lib-releases.mjs`)
+- `npm run doctor` reports changes not yet released
+- Plan and background: [library-plan.md](library-plan.md) (Japanese); decision: [ADR-019](adr/ADR-019-interpreter-library.md) (Japanese)

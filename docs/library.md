@@ -1,0 +1,298 @@
+# py-interpreter：Python のインタープリター単体（ライブラリ・CLI）
+
+> [English](library.en.md)
+
+PyVisualizer のエンジンを、画面とは別に「Python のインタープリター単体」として配るもの（[ADR-019](adr/ADR-019-interpreter-library.md)）。Python のプログラムを**ブラウザだけで**実行し、実行の過程（トレース）を**式の評価の単位で**返す。自分の可視化・自動採点・学習ログの分析に組み込める。
+
+- Pyodide・Skulpt はブラウザで Python を動かすが、実行の過程を出さない。Python Tutor はサーバーの CPython が要り、記録は行ごとで、ライブラリとして組み込めない
+- 中身は PyVisualizer の画面と同じエンジン（CPython 3.12 と出力・例外・変数の状態の変化を比べるテストで確かめている）。ステップ実行の「人」の単位の止まる所も画面と同じ
+- **0.x の版では、トレースの形式は変わりうる**。研究で結果を再現したいときは、版を固定した URL を使う
+
+## 使い方
+
+### ブラウザ
+
+1 つの ES モジュールで、ほかに何も要らない（共通コアと `@lezer/python` を中に含めている）。
+
+```html
+<script type="module">
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.0.js';
+
+  const result = run('x = 1 + 2 * 3\nprint(x)\n');
+  console.log(result.status);        // 'ok'
+  console.log(result.output);        // ['7']
+  console.log(result.trace.length);  // 24（式の評価の単位のイベント）
+</script>
+```
+
+| URL | 中身 |
+|---|---|
+| `https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-X.Y.Z.js` | その版（変わらない。研究にはこちら） |
+| `https://tntetsu.github.io/PyVisualizer/lib/py-interpreter.js` | 出した最新の版（版を上げると中身が変わる） |
+| `https://tntetsu.github.io/PyVisualizer/lib/example.html` | 最小の利用例（コードを書いて実行し、トレースを表にする。HTML 1 枚） |
+
+### Node
+
+[GitHub の Release](https://github.com/tntetsu/PyVisualizer/releases) から `py-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
+
+```js
+import { run } from './py-interpreter-0.1.0.js';
+const { status, output, error } = run(source, { stdin: '3\n4\n' });
+```
+
+### CLI
+
+Release の `py-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
+
+```bash
+node py-interpreter-cli-0.1.0.mjs program.py                  # 出力を表示する
+node py-interpreter-cli-0.1.0.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
+node py-interpreter-cli-0.1.0.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
+```
+
+| 選択肢 | 意味 |
+|---|---|
+| `--lang en\|ja` | エラーメッセージの言語（既定 `en`） |
+| `--max-steps N` | 記録するイベントの数の上限（既定 2,000,000） |
+| `--trace FILE` | `{ version, status, output, error, trace }` を JSON で書く |
+| `--no-env` | `--trace` で、各イベントの変数（`env`）を省く |
+| `--version` | 版を表示する |
+
+入力のファイルを省くと、`program.stdin` があれば読む。プログラムの出力は標準出力、エラーとイベントの数は標準エラーに出す。終了コードは、0 が正常、1 が Python のエラー・上限、2 が使い方の誤り。リポジトリの中では `node scripts/run.mjs` が同じもの。
+
+## API
+
+約束するのは、次の export だけ。エンジンの内部（値の内部の表現・AST の中身・`_` で始まるもの）は約束しない。
+
+| export | 内容 |
+|---|---|
+| `run(source, options?)` | 実行して結果を返す。**Python のエラーでは投げない** |
+| `createDebugger(result)` | `run` の結果からステップ実行の道具を作る（エラーで止まったトレースでも作れる） |
+| `toJSON(value)` | トレースの値を、JSON にできる決まった形にする（下の「値の JSON の形」） |
+| `repr(value)` | Python の `repr()` と同じ文字列 |
+| `typeName(value)` | Python の `type(x).__name__` と同じ文字列 |
+| `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
+| `VERSION` | 版（`'0.1.0'`） |
+| `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、PyVisualizer のコミット） |
+
+### run(source, options?)
+
+| 選択肢 | 既定 | 意味 |
+|---|---|---|
+| `maxSteps` | 100,000 | 記録するイベントの数の上限（止まったときのトレースは、ちょうど上限か 1 つ多い）。超えたら `status: 'step-limit'` で止まる（無限ループの対策） |
+| `stdin` | `''` | `input()` が 1 行ずつ読む文字列（足りなければ `EOFError`）。読んだ行は、端末で打ったときと同じく出力にも入る（`output` に出る） |
+| `lang` | `'en'` | エラーメッセージの言語。`'en'` は CPython と同じ文面、`'ja'` は初学者向けの日本語の説明。`except` で捕まえた例外の `str(e)` もこの言語になる |
+
+結果 `{ status, source, trace, output, consoleLogs, error }`：
+
+| 欄 | 内容 |
+|---|---|
+| `status` | `'ok'`・`'syntax-error'`・`'runtime-error'`（捕まえられなかった例外）・`'step-limit'`・`'internal-error'`（エンジンの誤り。見つけたら知らせてほしい） |
+| `trace` | イベントの配列（下の「トレースの形式」）。エラーのときも止まるまでのものを返す。構文エラーでは空 |
+| `output` | 出力の行の配列（`print(..., end="")` の断片は行にまとめる） |
+| `consoleLogs` | 出力の断片 `{ atIndex, text, eol }`。`atIndex` は出力したイベントの位置、`eol: false` は行の途中で終わる断片 |
+| `error` | `null`、または `{ type, message, line, column }`。`type` は Python の例外の名前（`'ZeroDivisionError'`・`'SyntaxError'`・利用者が定義した例外のクラスの名前）。`step-limit`・`internal-error` では `null`。`message` は本文だけ（型と行を含まない。文面は版で変わりうる）。インデントの誤りも `'SyntaxError'` になる（CPython は `IndentationError`） |
+
+`exit()`・`quit()` は、その時点で正常に終わる（`status: 'ok'`）。使い方の誤り（`source` が文字列でない、`lang` が違う）だけは `TypeError` を投げる。
+
+### createDebugger(result)
+
+`run` の結果を、前にも後ろにも 1 つずつたどる道具（トレースはもうできているので、戻るのも一瞬）。
+
+| 操作 | 内容 |
+|---|---|
+| `stepIn()`・`stepBack()` | イベントを 1 つ進む・戻る |
+| `stepOver()`・`stepOut()` | 今のノードの中を飛ばす・今の関数を出るまで進む |
+| `humanStep()`・`humanStepBack()` | 「人」が読む単位（代入・条件・ループの各回・関数の呼び出しと戻り）で進む・戻る。PyVisualizer の画面のステップのボタンと同じ所で止まる。止まる所は版で変わりうる |
+| `continue(breakpoints)` | `[{ line: 3 }]` のような行に当たるまで進む |
+| `getCurrentEvent()` | 今のイベント（終わっていれば `null`） |
+| `getVariables('local' \| 'all')` | 今の変数（名前 → 値。値は `toJSON`・`repr` で読む） |
+| `getCallStack()` | 今のコールスタック |
+| `getConsoleOutput()` | 今までの出力の断片 |
+| `isDone()` | 最後まで進んだか |
+| `cursor`・`trace` | 今の位置・トレース（読むだけ） |
+
+```js
+const dbg = createDebugger(run('total = 0\nfor i in range(3):\n    total += i\n'));
+for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
+  const ev = dbg.getCurrentEvent();
+  console.log(ev.loc.line, repr(dbg.getVariables('all').total));
+}
+// 1 0 → 2 0 → 3 0 → 2 0 → 3 1 → 2 1 → 3 3（for の各回で止まる）
+```
+
+### repr・typeName
+
+`repr` は、利用者のクラスの `__repr__` を呼ぶ。呼んでも、実行の記録（`trace`・`output`）は変わらない（使い捨ての記録器の上で呼ぶ）。`__repr__` が例外を投げた・10,000 ステップで終わらないときは、既定の表示（`<__main__.P object>`）を返す。
+
+## トレースの形式
+
+`trace` はイベントの配列。式や文の評価を始めるとき（`enter`）と終えたとき（`exit`）に 1 つずつ記録する。各イベントは、その時点の変数の写し（スナップショット）を持つので、どの時点にも戻れる（オムニシェント・デバッグ）。
+
+| 欄 | 内容 |
+|---|---|
+| `phase` | `'enter'`（評価を始める）・`'exit'`（終える） |
+| `nodeType` | ノードの種類（下の表） |
+| `loc`・`end` | ソースの位置 `{ line, column }`（どちらも 1 始まり。`end` は最後の文字を含む）。`end` は式のノードだけで、文では `null`。ノードの文字列は、ソースを `loc` から `end` まで切り出す |
+| `depth` | ノードの入れ子の深さ |
+| `callDepth` | 関数の呼び出しの深さ |
+| `callStack` | コールスタック `[{ name, loc, args, callId }]`（`callId` は呼び出しごとの通し番号。同じ関数の呼び出しを区別する） |
+| `env` | 変数の写し。内側のスコープから順の、名前 → 値の配列（最後がモジュールの変数） |
+| `value` | 評価の結果（`exit` のときだけ。値は `toJSON`・`repr` で読む） |
+| `matchIdx` | 対になる `enter`／`exit` の位置 |
+| `flow` | ジェネレーターの実行の流れの番号（ジェネレーターのあるプログラムだけ。1 がプログラムの本体） |
+
+ほかの欄（`frameEnvs`・`globalBlockVars` など）は画面の都合のもので、約束しない（`traceToJSON` は書かない）。
+
+### 例：`x = 1 + 2 * 3`
+
+16 個のイベントになる。
+
+| 位置 | phase | nodeType | value |
+|---|---|---|---|
+| 0 | enter | Program | |
+| 1 | enter | ExpressionStatement | |
+| 2 | enter | AssignmentExpression | |
+| 3 | enter | BinaryExpression（`1 + 2 * 3`） | |
+| 4 | enter | Literal | |
+| 5 | exit | Literal | `1` |
+| 6 | enter | BinaryExpression（`2 * 3`） | |
+| 7 | enter | Literal | |
+| 8 | exit | Literal | `2` |
+| 9 | enter | Literal | |
+| 10 | exit | Literal | `3` |
+| 11 | exit | BinaryExpression | `6` |
+| 12 | exit | BinaryExpression | `7` |
+| 13 | exit | AssignmentExpression | `7` |
+| 14 | exit | ExpressionStatement | `7` |
+| 15 | exit | Program | `7` |
+
+### ノードの種類
+
+意味が同じ構文には JavaScript（ESTree）の名前を流用し、Python 固有の構文には新しい名前を足している。
+
+| nodeType | Python |
+|---|---|
+| `Program` | プログラム全体 |
+| `ExpressionStatement` | 式文・代入文の外側 |
+| `AssignmentExpression` | 代入（`=`・`+=` など。アンパック・連続代入も） |
+| `NamedExpression` | `:=` |
+| `Identifier`・`Literal`・`TemplateLiteral` | 名前・リテラル・f 文字列 |
+| `BinaryExpression`・`UnaryExpression`・`LogicalExpression` | 二項演算・単項演算・`and`／`or` |
+| `CompareChain` | 比較の連鎖（`1 < x <= 3`） |
+| `ConditionalExpression` | 条件式（`a if c else b`） |
+| `CallExpression`・`MemberExpression` | 呼び出し・属性と添字とスライス |
+| `ArrayExpression`・`TupleExpression`・`DictExpression`・`SetExpression` | list・tuple・dict・set の表示 |
+| `ListComprehension`・`DictComprehension`・`SetComprehension`・`GeneratorExpression` | 内包表記・ジェネレーター式 |
+| `ArrowFunctionExpression` | `lambda` |
+| `YieldExpression` | `yield`・`yield from` |
+| `IfStatement`・`WhileStatement`・`ForOfStatement` | `if`・`while`・`for` |
+| `BreakStatement`・`ContinueStatement`・`ReturnStatement`・`EmptyStatement` | `break`・`continue`・`return`・`pass` |
+| `FunctionDeclaration`・`ClassDeclaration`・`DecoratedStatement` | `def`・`class`・デコレーター |
+| `BlockStatement` | 関数の本体 |
+| `TryStatement`・`RaiseStatement`・`AssertStatement` | `try`・`raise`・`assert` |
+| `WithStatement`・`MatchStatement`・`DeleteStatement`・`GlobalStatement` | `with`・`match`・`del`・`global`／`nonlocal` |
+| `ImportStatement`・`ImportFromStatement` | `import`・`from … import` |
+| `LoopBinding` | `for`・内包表記の各回のループ変数への代入（AST にはなく、記録するときだけ作る。[ADR-003](adr/ADR-003-python-trace-additions.md)） |
+| `ExceptBinding` | `except` で例外を捕まえたところ（[ADR-006](adr/ADR-006-classes-and-exceptions.md)） |
+| `CaseTest`・`CaseBinding` | `match` の `case` を試すところ・当てはまったところ（[ADR-012](adr/ADR-012-decorators-with-match.md)） |
+| `WithBinding` | `with … as` の代入 |
+
+## 値の JSON の形
+
+トレースの値はエンジンの内部の表現のままで、それは約束しない。`toJSON`・`traceToJSON` で、次の形にして読む（この形は約束する）。
+
+| Python | JSON |
+|---|---|
+| `int`（±(2^53−1) の範囲） | 数（`3`） |
+| `int`（それより大きい） | `{"type": "int", "value": "1180591620717411303424"}` |
+| `float` | `{"type": "float", "value": 2.5}`（`inf`・`-inf`・`nan` は文字列） |
+| `str`・`bool`・`None` | 文字列・真偽値・`null` |
+| `list`・`tuple`・`set`・`deque` | `{"type": "list", "items": [...]}`（`type` だけ違う。`deque` は `maxlen` も） |
+| `dict`・`Counter`・`defaultdict` | `{"type": "dict", "entries": [[key, value], ...]}`（`Counter` などは `"subtype": "Counter"`） |
+| インスタンス | `{"type": "object", "class": "Dog", "attrs": {...}}`（`datetime` などは `"module"` も） |
+| 例外のインスタンス | `{"type": "exception", "class": "ValueError", "args": [...], "attrs": {...}}` |
+| 関数・`lambda` | `{"type": "function", "name": "f"}`（`lambda` は `"<lambda>"`） |
+| 組み込み関数 | `{"type": "builtin_function", "name": "len"}` |
+| クラス（`int` などの組み込みの型も） | `{"type": "class", "name": "Dog"}` |
+| モジュール | `{"type": "module", "name": "math"}` |
+| `range` | `{"type": "range", "start": 0, "stop": 5, "step": 1}` |
+| イテレーター・ジェネレーター | `{"type": "generator", "repr": "<generator object gen>"}` など |
+
+同じオブジェクトを 2 か所から指す所（循環を含む）は、初めの所に `"id": n` を付け、2 回目からは `{"type": "ref", "id": n}` と書く。`traceToJSON` では、1 つのイベントの中で番号をそろえる（イベントをまたいだ同じオブジェクトは書かない）。
+
+`traceToJSON(trace, { env: false })` は各イベントの `env` を省く。`env` を含めると、イベントの数 × 変数の量だけ大きくなる（10 万イベントなら数百 MB になりうる）。
+
+## 扱えないもの（Known Limitations）
+
+### 構文・組み込み関数・モジュール
+
+次の例は、エラーになる（`tests/library.test.js` が、ここの例が本当に扱えないことを確かめる。扱えるようにしたら、この表から外す）。
+
+| もの | 例 | 結果 |
+|---|---|---|
+| 非同期（`async`・`await`） | `async def f(): pass` | SyntaxError（not supported） |
+| 複素数 | `x = 1j` | SyntaxError（not supported） |
+| `@` 演算子 | `x = a @ b` | SyntaxError（not supported） |
+| 辞書の `**` 展開 | `d = {**a}` | SyntaxError（not supported） |
+| ドットを含むモジュール名 | `import os.path` | SyntaxError（not supported） |
+| `metaclass` | `class A(metaclass=M): pass` | SyntaxError（not supported） |
+| `type` 文 | `type X = int` | SyntaxError（not supported） |
+| f 文字列の入れ子の書式指定 | `f"{x:{w}}"` | SyntaxError（not supported） |
+| `%` 書式の名前付きの形 | `"%(n)s" % {"n": 1}` | NotImplemented（not supported） |
+| ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
+| 次の 8 つ以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string` | `import re` | ModuleNotFoundError |
+| `eval`・`exec`・`compile` | `eval("1")` | NameError |
+| `frozenset` | `frozenset([1])` | NameError |
+| `complex` | `complex(1, 2)` | NameError |
+| `bytes` のリテラル・`bytearray`・`memoryview` | `bytearray(2)` | NameError（`b"..."` は SyntaxError） |
+| `dir`・`vars`・`globals`・`locals` | `dir()` | NameError |
+| `slice` | `slice(0, 1)` | NameError |
+| `ascii` | `ascii("a")` | NameError |
+| `aiter`・`anext` | `anext(it)` | NameError |
+
+ほかに、`breakpoint`・`help` などの対話用の組み込み関数もない。
+
+扱いが CPython と違うもの（エンジンの前からの抜け。直したら変更の記録に書く）：
+
+- `b"..."` の構文エラーの文面は、`lang: 'en'` でも日本語のまま
+- `except*` は、正しくない文面のエラー（`SpreadElement cannot be evaluated yet`）になる
+- `def f[T](x):` の型引数は、エラーにならず無視する
+- 整数の `//`・`%` を 0 でしたときの英語の文面は `division by zero`（CPython は `integer division or modulo by zero`・`integer modulo by zero`）
+- `input()` で読んだ行が出力に入る（CPython に標準入力をパイプで渡したときは入らない。自動採点で CPython の出力と比べるときは、読んだ行を除く）
+
+使える範囲の全体は [README の「使える Python の範囲」](../README.md#使える-python-の範囲) と同じ。
+
+### 実行
+
+| 事柄 | 内容 |
+|---|---|
+| 呼び出しの深さ | CPython と同じ 1000 段で `RecursionError`。ただし、組み込み関数（`map`・`sorted` など）に渡した関数や特殊メソッド（`__str__` など）の中から呼び出しを重ねる再帰は、ホストの JavaScript のスタックで止まる（Node で約 500 段） |
+| 実行の長さ | `maxSteps`（既定 100,000 イベント）で止まる。トレースはすべてメモリに持つので、大きくすると多くのメモリを使う |
+| 決まらない値 | 種のない `random`、`time.time()`・`datetime.now()` は実行ごとに変わる。同じ結果がほしいときは `random.seed(整数)` を使う（CPython と同じ乱数の列になる） |
+| `time.sleep()` | 待たずに、時刻だけを進める |
+| 表示 | 集合は入れた順に表示する（CPython はハッシュ値の順）。インスタンスの既定の表示（`<__main__.Dog object>`）・`<generator object f>` にアドレスを付けない |
+| 実行の並行 | 実行は同期的に最後まで行う（`run` は返るまで止まる）。長い実行で画面を止めたくないときは、Web Worker の中で呼ぶ |
+
+## 版と変更の記録
+
+版は `0.MINOR.PATCH`。PyVisualizer の画面の公開とは別に数える。
+
+- **MINOR**：約束した API・トレースの欄・値の JSON の形を、前と合わない形に変えたとき
+- **PATCH**：形は同じで、同じプログラムのトレースの中身（止まる所・エラーの文面・新しく扱える構文）が変わるとき（共通コアを新しくしたときを含む）
+
+古い版は直さない（バグを直したら新しい PATCH を出す）。版を固定した URL の中身は変わらない。
+
+### 変更の記録
+
+| 版 | 日付 | 内容 |
+|---|---|---|
+| 0.1.0 | （未公開） | 最初の版。共通コア `multilang-core-2026.12.08` |
+
+## 作る人へ（このリポジトリの中の手順）
+
+- 配布物を作る：`node scripts/build-lib.mjs`（`dist/` に今のソースの `py-interpreter.js`・`py-interpreter-cli.mjs`）。サイトのビルド（`scripts/build.mjs`）も `web/lib/` に置く（手元の確認用）
+- 版を出す：`src/lib/version.js` の版と、この文書の変更の記録を書き、コミットしてから `node scripts/build-lib.mjs --release`（作業ツリーがきれい・共通コアの作業ツリーが CI のタグと同じ・タグがまだない、を確かめる）。前の版との違いは `node scripts/compare-lib-release.mjs` で見る。Release の作成（タグ `py-interpreter-vX.Y.Z`）は、田中さんの確認を取ってから
+- 公開：公開のワークフローが、Pages の `lib/` を Release に出した版だけに置き換える（`scripts/lib-releases.mjs`）
+- Release に出していない変更があると、`npm run doctor` が知らせる
+- 計画と経緯は [library-plan.md](library-plan.md)、決定は [ADR-019](adr/ADR-019-interpreter-library.md)

@@ -1,33 +1,73 @@
 /**
- * run.mjs — Python のファイルを PyVisualizer のエンジンで実行し、出力を表示する（確認用。JavaVisualizer の同名の道具の写し）
+ * run.mjs — Python のファイルを実行し、出力を表示する。インタープリター単体の CLI（py-interpreter-cli.mjs）の元（ADR-019）
  *
- *   node scripts/run.mjs program.py [入力のファイル] [--en]   # 入力のファイルは input() が読む（画面の入力欄の内容）
+ *   node scripts/run.mjs program.py [入力のファイル] [--lang en|ja] [--max-steps N] [--trace out.json] [--no-env]
  *
- * 標準出力にプログラムの出力、標準エラーに例外とトレースの長さを出す。
- * 例外で終わったときは、CPython の最後の行と同じ形（型: メッセージ）を標準エラーに出す。--en で英語のメッセージ（ADR-010）。
- * 入力のファイルを省いても、program.py と同じ名前の program.stdin があれば読む（tests/oracle.test.js と同じ）。
+ * 公開用の層（src/lib/py-interpreter.js）の run() を使う。scripts/build-lib.mjs が、ライブラリを中に含めた 1 ファイルにする。
+ * - 標準出力にプログラムの出力、標準エラーにエラーとイベントの数を出す。エラーのときは CPython の最後の行と同じ形（型: メッセージ）
+ * - 入力のファイルは input() が読む。省いても program.py と同じ名前の program.stdin があれば読む（tests/oracle.test.js と同じ）
+ * - --lang：エラーメッセージの言語（既定 en。ja は初学者向けの日本語の説明）。--en は --lang en と同じ（前からの書き方）
+ * - --max-steps：記録するイベントの数の上限（既定 2,000,000）
+ * - --trace：トレースを JSON（traceToJSON の形）でファイルに書く。--no-env で各イベントの変数を省く
+ * - 終了コード：0 正常、1 Python のエラー・上限、2 使い方の誤り
  */
-import { runPython } from '../src/engine/py-debugger.js';
-import { messageToEnglish } from '../src/engine/messages-en.js';
-import { joinConsoleLines } from 'js-interpreter/core';
-import { existsSync, readFileSync } from 'node:fs';
+import { run, traceToJSON, VERSION } from '../src/lib/py-interpreter.js';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
-const args = process.argv.slice(2).filter(a => a !== '--en');
-const lang = process.argv.includes('--en') ? 'en' : 'ja';
-if (!args[0]) {
-  console.error('使い方：node scripts/run.mjs program.py [入力のファイル] [--en]');
-  process.exit(2);
+const USAGE = 'usage: py-interpreter program.py [stdin-file] [--lang en|ja] [--max-steps N] [--trace out.json] [--no-env]';
+
+/**
+ * 引数を読む
+ * @param {string[]} argv
+ */
+function parseArgs(argv) {
+  const opts = { lang: 'en', maxSteps: 2_000_000, trace: null, env: true, files: [], version: false };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--en') opts.lang = 'en';
+    else if (a === '--lang') opts.lang = argv[++i];
+    else if (a === '--max-steps') opts.maxSteps = Number(argv[++i]);
+    else if (a === '--trace') opts.trace = argv[++i];
+    else if (a === '--no-env') opts.env = false;
+    else if (a === '--version') opts.version = true;
+    else if (a.startsWith('--')) return { error: `unknown option: ${a}` };
+    else opts.files.push(a);
+  }
+  if (opts.version) return opts;
+  if (!opts.files[0]) return { error: 'no program file' };
+  if (!['en', 'ja'].includes(opts.lang)) return { error: `--lang must be en or ja: ${opts.lang}` };
+  if (!Number.isInteger(opts.maxSteps) || opts.maxSteps <= 0) return { error: '--max-steps must be a positive integer' };
+  if (opts.trace === undefined) return { error: '--trace needs a file name' };
+  return opts;
 }
-const lines = (logs) => joinConsoleLines(logs).map(l => l.text);
-const src = readFileSync(args[0], 'utf8');
-const stdinFile = args[1] ?? args[0].replace(/\.py$/, '.stdin');
-const stdin = existsSync(stdinFile) && stdinFile !== args[0] ? readFileSync(stdinFile, 'utf8') : '';
-try {
-  const { trace, consoleLogs } = runPython(src, { maxSteps: 2_000_000, stdin, lang });
-  for (const l of lines(consoleLogs)) process.stdout.write(l + '\n');
-  console.error(`[trace ${trace.length}]`);
-} catch (e) {
-  if (e.partialConsoleLogs) for (const l of lines(e.partialConsoleLogs)) process.stdout.write(l + '\n');
-  console.error(lang === 'en' ? (messageToEnglish(e.message) ?? e.message) : e.message);
-  process.exitCode = 1;
+
+function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  if (opts.error) {
+    console.error(`${opts.error}\n${USAGE}`);
+    process.exit(2);
+  }
+  if (opts.version) {
+    console.log(VERSION);
+    return;
+  }
+  const [file, stdinArg] = opts.files;
+  if (!existsSync(file)) {
+    console.error(`no such file: ${file}\n${USAGE}`);
+    process.exit(2);
+  }
+  const src = readFileSync(file, 'utf8');
+  const stdinFile = stdinArg ?? file.replace(/\.py$/, '.stdin');
+  const stdin = existsSync(stdinFile) && stdinFile !== file ? readFileSync(stdinFile, 'utf8') : '';
+  const r = run(src, { maxSteps: opts.maxSteps, stdin, lang: opts.lang });
+  for (const l of r.output) process.stdout.write(l + '\n');
+  if (opts.trace) writeFileSync(opts.trace, JSON.stringify({ version: VERSION, status: r.status, output: r.output, error: r.error, trace: traceToJSON(r.trace, { env: opts.env }) }));
+  if (r.error) {
+    const e = r.error;
+    console.error(e.type ? `${e.type}${e.message ? `: ${e.message}` : ''}${e.line ? (opts.lang === 'ja' ? `（${e.line}行目）` : ` (line ${e.line})`) : ''}` : e.message);
+  }
+  console.error(`[trace ${r.trace.length}]`);
+  if (r.status !== 'ok') process.exitCode = 1;
 }
+
+main();

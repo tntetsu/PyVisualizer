@@ -189,3 +189,31 @@ JS の Lezer 化を学期後にするのは、授業の JS 版に影響しうる
 | 7 | 変数の状態の比較の方法 | Java は JDI／`jdb`、C・C++ は `gdb`、Go は Delve（`dlv`） | 各リポジトリの Phase 0 で調べる |
 | 8 | GoVisualizer を始める時期 | 学期中に C/C++ と並べて／学期中に C/C++ の後／学期後 | **決定（2026-11-26）：学期中に、C/C++ の後に始める**（ポインタ・構造体の画面を CppVisualizer で先に作れるため） |
 | 9 | Go のゴルーチンとチャネルの範囲 | 入門の範囲（逐次）だけ／決まった順序で動かして見せる | **決定（2026-11-26）：逐次の範囲で Phase 2 を終え、ゴルーチンとチャネルは Phase 5 で足す** |
+
+## 8. インタープリター単体の配布（各言語の共通の手順。2026-12-11）
+
+PyVisualizer で、エンジンを画面とは別に「インタープリター単体」として配った（PyVisualizer の [ADR-019](adr/ADR-019-interpreter-library.md)・[library.md](library.md)・[library-plan.md](library-plan.md)）。Java・C/C++・Go のリポジトリで同じことをするときは、この節を出発点にする（`<言語>` は `java`・`c`・`cpp`・`go` など）。言語に固有のこと（扱えないもの・値の種類・ノードの種類）だけを、各リポジトリで決める。
+
+**決めごと（言語で同じにする）**
+
+| # | 事柄 | 決めごと |
+|---|---|---|
+| 1 | 置き場所 | 各言語のリポジトリの中。配布物を 1 つ足す（別のリポジトリは作らない）。共通コアが npm に出る（学期後）までは npm に出さない |
+| 2 | 表の層 | エンジンの内部は公開せず、`src/lib/<言語>-interpreter.js` から次の同じ名前だけを export し、約束する：`run`（**投げない**。`{ status, source, trace, output, consoleLogs, error }`）・`createDebugger(result)`・`toJSON`・`repr`（その言語の値の表示）・`typeName`・`traceToJSON`・`VERSION`・`BUILD`。`status` は `ok`・`syntax-error`（C/C++・Java・Go はコンパイルエラーもここ）・`runtime-error`・`step-limit`・`internal-error`。`error` は `{ type, message, line, column }` |
+| 3 | 値の JSON の形 | `type` で種類を表す同じ形（数はそのまま、64 ビットを超える整数は `{type: 'int', value: '…'}`、浮動小数点は `{type: 'float', value}`、入れ物は `items`・`entries`、オブジェクトは `class`・`attrs`、2 か所から指す所は `id` と `ref`）。言語に固有の型は `type` を足す（Java の `int[]`、C のポインタ・構造体など） |
+| 4 | トレースの欄 | `phase`・`nodeType`・`loc`・`end`・`depth`・`callDepth`・`callStack`・`env`・`value`・`matchIdx`・`flow` は言語で同じ。言語で足した `nodeType` は各言語の `docs/library.md` に書く |
+| 5 | 利用者のコードを呼ぶ表示 | `repr`（Java の `toString()` など）は、使い捨ての記録器（ステップ数に上限）の上で呼び、実行の記録を変えない |
+| 6 | 配布物 | `<言語>-interpreter.js`（ES モジュール 1 つ、先頭にライセンスの表示）・`<言語>-interpreter-cli.mjs`（`scripts/run.mjs` が元）・`lib/example.html`。`scripts/build-lib.mjs` が作る |
+| 7 | 置き場所（公開） | Pages の `lib/` には Release に出した版だけ（`lib/<言語>-interpreter-X.Y.Z.js` と、最新の写し `lib/<言語>-interpreter.js`）。公開のワークフローが Release の添付を取ってくる（`scripts/lib-releases.mjs`）。タグは `<言語>-interpreter-vX.Y.Z` |
+| 8 | 既定の言語 | エラーメッセージの既定は英語（`lang: 'en'`。その言語の本物の処理系と同じ文面） |
+| 9 | 版の付け方 | `0.MINOR.PATCH`。形を変えたら MINOR、同じプログラムのトレースの中身が変わったら PATCH（共通コアの更新を含む）。古い版は直さない。`docs/library.md` に変更の記録 |
+| 10 | 変わったとき | 前の Release の配布物と約束した形（`traceToJSON`）で比べる道具（`scripts/compare-lib-release.mjs`）、Release に出していない変更を知らせる点検（`npm run doctor`）。Release の作成は毎回利用者の確認を取る |
+
+**手順**
+
+1. 計画と ADR を書く（PyVisualizer の [library-plan.md](library-plan.md) と ADR-019 を写し、言語に固有の所を直す）
+2. 表の層（`src/lib/`）・`scripts/build-lib.mjs`・`scripts/run.mjs`・`scripts/lib-releases.mjs`・`scripts/compare-lib-release.mjs`・doctor の知らせを写す
+3. テスト `tests/library.test.js` を写す：配布物そのものを Node とブラウザで import する、export の一覧を固定する、結果の形・ステップ実行・値の JSON の形・CLI・利用例、説明の Known Limitations の例が本当に扱えないこと
+4. `docs/library.md`（日本語）・`docs/library.en.md`（英語）と README の 1 節を書く。Known Limitations は、エンジンが出す「まだ対応していません」の一覧と、本物の処理系の組み込みの一覧（Python では `dir(builtins)`）と比べて作る
+5. ワークフロー：公開のとき、ビルドのあと・アップロードの前に `lib-releases.mjs fetch web/lib`（`GH_TOKEN` に `github.token`）
+6. いつものハーネスの確認。push・公開・Release の作成は、そのたびに利用者の確認を取る

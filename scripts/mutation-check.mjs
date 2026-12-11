@@ -224,6 +224,22 @@ const MUTATIONS = [
     ['as の別名を名前と読む', 'const name = part.trim().split(' + '/\\s+as\\s+/)[0];', 'const name = part.trim().split(/\\s+/).pop();'],
     ['入れ子のディレクトリを見ない', 'if (e.isDirectory()) ' + 'walk(join(d, e.name));', 'if (e.isDirectory()) continue;'],
   ].map(([name, from, to]) => ({ name: `ビルド：JS のエンジンの代わりで、${name}`, file: 'scripts/build.mjs', from, to, test: 'tests/harness.test.js' })),
+
+  // インタープリター単体（ADR-019）：約束した API と配布物
+  { name: 'ライブラリ：エラーメッセージの既定の言語を日本語にする（ADR-019 決定 4）', file: 'src/lib/py-interpreter.js',
+    from: "lang = 'en' } = {}) {", to: "lang = 'ja' } = {}) {", test: 'tests/library.test.js' },
+  { name: 'ライブラリ：上限で止まったのを step-limit にしない（runtime-error などになる）', file: 'src/lib/py-interpreter.js',
+    from: 'if (cause instanceof RangeError && MAX_STEPS_MESSAGE.test(cause.message)) {', to: 'if (false) {', test: 'tests/library.test.js' },
+  { name: 'ライブラリ：大きな整数を JSON の数にする（桁が丸められる）', file: 'src/lib/to-json.js',
+    from: "if (typeof v === 'bigint') return { type: 'int', value: String(v) };", to: "if (typeof v === 'bigint') return Number(v);", test: 'tests/library.test.js' },
+  { name: 'ライブラリ：2 か所から指される入れ物に id を付けない（ref の行き先が分からない）', file: 'src/lib/to-json.js',
+    from: 'if (seen.get(v) > 1) { ids.set(v, ids.size + 1); out.id = ids.get(v); }', to: 'if (seen.get(v) > 1) { ids.set(v, ids.size + 1); }', test: 'tests/library.test.js' },
+  { name: 'ライブラリ：repr で利用者の __repr__ を実行の記録器の上で呼ぶ（トレースにイベントが足される）', file: 'src/lib/to-json.js',
+    from: '  installInvoker({ recorder: createRecorder(DETACHED_MAX_STEPS), stdin: [] });\n', to: '', test: 'tests/library.test.js' },
+  { name: 'ライブラリ：配布物の先頭に、中に含めたパッケージのライセンスを書かない', file: 'scripts/build-lib.mjs',
+    from: "    ...packages.map(p => ` *   ${p.name} (${p.license}) ${p.copyright}`),\n", to: '', test: 'tests/library.test.js' },
+  { name: 'ライブラリ：共通コアのタグが変わっても、Release に出していない変更として知らせない', file: 'scripts/lib/unreleased.mjs',
+    from: "const coreChanged = coreAt(last) !== coreAt('HEAD');", to: 'const coreChanged = false;', test: 'tests/library.test.js' },
 ];
 
 // 表はテストからも読む（壊す場所がソースにあるかを、全体を流す前に確かめる。tests/harness.test.js。HAR-010、Cpp-HAR-031）

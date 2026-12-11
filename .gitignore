@@ -10,3 +10,6 @@ web/
 # 作業用の一時ファイル
 *.tmp.mjs
 .harness/
+
+# インタープリター単体の配布物（scripts/build-lib.mjs。Release に付ける。ADR-019）
+dist/

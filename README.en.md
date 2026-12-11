@@ -1,6 +1,6 @@
 # PyVisualizer
 
-<!-- 反映済み: ADR-018 -->
+<!-- 反映済み: ADR-019 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — Hosted on GitHub Pages
 
@@ -127,6 +127,25 @@ Differences from CPython:
 
 ---
 
+## Using it as a library (py-interpreter)
+
+The same engine as the screen is also distributed as a standalone Python interpreter (0.x; the trace format may change). It runs Python in the browser alone and returns the execution process (the trace) at the granularity of each expression evaluation, so you can build it into your own visualizations, automatic grading, or learning-log analysis.
+
+```js
+import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.0.js';
+
+const result = run('total = 0\nfor i in range(3):\n    total += i\nprint(total)\n');
+result.status;   // 'ok' (does not throw on Python errors; returns 'runtime-error' etc. with error)
+result.output;   // ['3']
+result.trace;    // array of events (start and end of each evaluation, each with a snapshot of the variables)
+
+const dbg = createDebugger(result);   // human-sized stepping, the same as the screen
+```
+
+There is also a Node CLI (`node py-interpreter-cli-0.1.0.mjs program.py --trace out.json`). See [docs/library.en.md](docs/library.en.md) for the API, the trace format, the JSON form of values, Known Limitations, and versioning; [lib/example.html](lib/example.html) is a minimal example.
+
+---
+
 ## Sample programs (28)
 
 | Category | Samples |
@@ -163,6 +182,7 @@ PyVisualizer uses the JSVisualizer frontend and the JSInterpreter shared core, a
 |------|----------|
 | Python engine (parser, evaluator, built-ins) | [src/engine/](src/engine/) in this repository |
 | Python language profile (editor, syntax colors, value display) | [src/lang/python.js](src/lang/python.js) in this repository |
+| Entry point of the standalone interpreter (library API) and the example | [src/lib/](src/lib/) and [lib/example.html](lib/example.html) in this repository (`node scripts/build-lib.mjs` builds the files to distribute) |
 | Execution recording and stepping (shared core `js-interpreter/core`) | `feature/interp-core` branch of [JSInterpreter](https://github.com/tntetsu/JSInterpreter) |
 | Screen and the 12 views | `feature/multilang` branch of [JSVisualizer](https://github.com/tntetsu/JSVisualizer) |
 
@@ -243,6 +263,7 @@ The design documents are written in Japanese.
 - Reports: [Phase 0](docs/phase0-report.md), [1](docs/phase1-report.md), [2](docs/phase2-report.md), [3](docs/phase3-report.md), [4](docs/phase4-report.md), [5](docs/phase5-report.md)
 - Architecture Decision Records: [docs/adr/](docs/adr/)
 - User manual: [English](manual/manual.en.html), [日本語](manual/manual.html)
+- The interpreter on its own (library and CLI): [docs/library.en.md](docs/library.en.md) (in English)
 
 ---
 

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- 反映済み: ADR-018 -->
+<!-- 反映済み: ADR-019 -->
 
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
@@ -59,6 +59,8 @@ PyVisualizer/
 │   ├── lib/                  # math 以外のモジュール：random.js（CPython と同じ MT19937）・datetime.js（datetime・time）・collections.js（collections・copy・statistics・string）。ADR-013
 │   ├── messages-en.js        # エラーメッセージの英語化（日本語の文型 → CPython と同じ英語。ADR-010）
 │   └── py-debugger.js        # PyDebugger（TraceDebugger の派生、PY_NODE_CATEGORIES。流れのあるトレースの「人」の停止点を足す（ADR-018）。debugger-adapter.js が使う名前でも export）
+├── src/lib/                  # インタープリター単体（py-interpreter）の入口（ADR-019）：py-interpreter.js（約束する export だけ。投げない run・createDebugger・traceToJSON）・to-json.js（値の JSON の形・切り離した repr）・version.js（版）
+├── lib/example.html          # インタープリター単体の最小の利用例（ビルドが web/lib/ にコピーする）
 ├── samples/                  # Python のサンプル 28 本（JSVisualizer の組み込みサンプルに対応）と samples.json（表示名・分類・既定。ビルドが食い違いを検出する）
 ├── manual/                   # 利用者向けマニュアル（manual.html・manual.en.html と ja/・en/ のスクリーンショット）。ビルドが web/ にコピーする
 ├── .github/workflows/deploy.yml  # CI（push・PR で coverage:check とビルド）と GitHub Pages への公開（手動の実行だけ）。兄弟リポジトリはタグで固定して clone
@@ -80,6 +82,7 @@ PyVisualizer/
 │   ├── harness.test.js       # hooks・設定・CI のタグ・画面の取り込みの部品のテスト
 │   ├── docs.test.js          # 文書の約束（ADR の例のテスト・リンク・HAR の索引・反映済みの印・引継ぎの大きさ・台帳の番号）
 │   ├── manual.test.js        # マニュアルの画像・リンク、日英の節・画像・使える範囲の表のコードの並び
+│   ├── library.test.js       # インタープリター単体の配布物そのものを Node とブラウザで import する（export の一覧・結果の形・値の JSON・CLI・利用例・Known Limitations の例。ADR-019）
 │   ├── coverage-allowlist.json  # テストが通っていない行と、届かない理由（npm run coverage:check）
 │   ├── tools/trace_states.py # CPython で sys.settrace を使い、変数の状態の変化の列を JSON で出す
 │   └── cases/                # 意味論・例外の比較用の Python プログラム
@@ -90,6 +93,7 @@ PyVisualizer/
 │   ├── compare-js-core.mjs   # JSInterpreter の master と作業ブランチで JS のトレースを 1 件ずつ比べる
 │   ├── capture-js-dom.mjs    # JSVisualizer（JS 版）の全サンプル・全タブの画面の状態を記録し、2 つのビルドを比べる（Phase 3）
 │   ├── capture-dom.mjs       # 画面の回帰テスト（npm run test:dom）。HEAD と作業中のソースで、全サンプル × 5 位置 × 全タブの表示を比べる
+│   ├── build-lib.mjs・lib-releases.mjs・compare-lib-release.mjs  # インタープリター単体：配布物を作る（--release）・Release に出した版を Pages の lib/ に取ってくる・前の Release とトレースを比べる（ADR-019）
 │   ├── compare-traces.mjs    # 全サンプル・テストケースのトレースを控えて、前と後で比べる（土台を替えるとき。CppVisualizer の写し）
 │   ├── coverage-check.mjs・mutation-check.mjs・harness-stamp.mjs  # カバレッジの抜け・わざと壊す確認（mutation）・確認の印
 │   ├── doctor.mjs・shot.mjs・run.mjs  # 環境の点検・1 つの場面の撮影・エンジンだけで実行
@@ -109,6 +113,8 @@ PyVisualizer/
 │   ├── harness/              # ハーネスの記録（ルール → 仕組み → テストの表、HAR-001〜）
 │   ├── handoff.md            # 引継ぎ（今の状態だけ。古い分は handoff-history.md）
 │   ├── sources-of-truth.md   # 事柄ごとの正の文書と写し
+│   ├── library.md・library.en.md  # インタープリター単体の使い方（API・トレースの形式・値の JSON の形・Known Limitations・変更の記録）
+│   ├── library-plan.md       # インタープリター単体の配布の計画（エンジン・共通コアが変わったときの手順は 7 節）
 │   └── adr/                  # Architecture Decision Records（ADR-001〜）
 ├── CLAUDE.md                 # このファイル
 ├── README.md / README.en.md
@@ -126,7 +132,9 @@ node scripts/capture-dom.mjs --base-visualizer <画面のタグ>   # 比べる�
 node scripts/capture-dom.mjs --base-core <共通コアのタグ>   # 比べる相手だけ古い共通コアでビルドする（共通コアのタグを上げるとき）
 npm run mutation:check                 # わざと壊す確認（mutation）：表の壊し方をテストが見つけるか（前に通ってから壊すファイル・テストのファイル・壊し方が変わった通りだけ。-- --all で全部（約 3 分））
 npm run doctor                         # 開発環境の点検（python3・兄弟の worktree のタグ・Chromium・hooks）
-node scripts/run.mjs program.py [--en] # エンジンだけで実行（出力と例外を表示。同じ名前の .stdin を input() が読む）
+node scripts/run.mjs program.py [--lang ja] [--trace out.json]   # エンジンだけで実行（インタープリター単体の CLI の元。既定は英語。同じ名前の .stdin を input() が読む）
+node scripts/build-lib.mjs [--release] # インタープリター単体の配布物を dist/ に作る（--release は版の付いた名前。Release の作成は確認を取ってから。docs/library.md）
+node scripts/compare-lib-release.mjs   # 前に Release に出した配布物と今のソースで、全サンプル・テストケースのトレースを比べる（約 75 秒。版を出す前）
 node scripts/shot.mjs 14_binary_tree --human 6 --tab memory -o <出力.png>   # 1 つの場面の撮影
 node scripts/harness-stamp.mjs check coverage｜test-dom   # 印が今のソースと合うか（わざと壊す確認は node scripts/mutation-check.mjs --status [ファイル…]）
 node scripts/build.mjs --serve         # http://127.0.0.1:8123/ で確認（ふさがっていれば次のポート）

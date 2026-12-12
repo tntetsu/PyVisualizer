@@ -239,7 +239,7 @@ JavaVisualizer で配った（[ADR-017](../../JavaVisualizer/docs/adr/ADR-017-in
 
 **言語に固有の例（C・C++。2026-12-12）**
 
-CppVisualizer で配った（[ADR-028](../../CppVisualizer/docs/adr/ADR-028-interpreter-library.md)・[library.md](../../CppVisualizer/docs/library.md)。0.1.0・0.1.1）。上の決めごとはそのまま使い、次を C・C++ で決めた。
+CppVisualizer で配った（[ADR-028](../../CppVisualizer/docs/adr/ADR-028-interpreter-library.md)・[library.md](../../CppVisualizer/docs/library.md)。0.1.0〜0.1.2）。上の決めごとはそのまま使い、次を C・C++ で決めた。
 
 | 事柄 | C・C++ で決めたこと |
 |---|---|
@@ -250,6 +250,7 @@ CppVisualizer で配った（[ADR-028](../../CppVisualizer/docs/adr/ADR-028-inte
 | ポインタ | `{type: 'pointer', target: 箱, offset, path}`。箱の `id` は、実行を通して同じ番号（イベントをまたいで同じ `malloc` の領域を追える）。2 度目からは決めごと 3 と同じ `ref` |
 | 値だけでは型の決まらない数 | `int` と `double`、`long` と `long long` は、エンジンが値で区別しないので数のまま書き、`typeName` は `null` を返す。宣言の型は Java と同じ `types` で分かる。8 バイトの整数はいつも `{type: 'int64'}` |
 | 扱えないものを数える | 本物の処理系から名前を取り出してエンジンに 1 つずつ渡し、返る文面で振り分けて、JSON に固定した（C は `gcc -aux-info`、C++ のメンバーは gdb の `ptype`）。テストが、今のエンジンの振り分けと説明の中の数が合うことを確かめる |
+| 言語に固有の仕組みを、新しい形を作らずに表す | 可変長引数（0.1.2。[ADR-031](../../CppVisualizer/docs/adr/ADR-031-variadic-functions.md)）は、呼ばれた関数のフレームの変数 `...`（渡された値の配列）と、その次の要素を指すポインタの `va_list` で表した。値の JSON の形は変えないので、版は PATCH で済んだ。`typeName` だけ `'va_list'` を返す |
 
 **気をつけること（C・C++ で分かったこと。各言語で確かめる）**
 

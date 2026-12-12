@@ -101,6 +101,13 @@ const MUTATIONS = [
     from: '  if (rec) rec.shift = shift.cd === 0 ? null : shift;', to: '  if (rec) rec.shift = null;', test: 'tests/debugger.test.js' },
   { name: 'ジェネレーター：中から出た StopIteration を RuntimeError にしない（PEP 479）', file: 'src/engine/interpreter.js',
     from: '    if (exc && exc.cls === EXCEPTIONS.StopIteration) {\n      throw new', to: '    if (false) {\n      throw new', test: 'tests/oracle.test.js' },
+  { name: 'yield：文の値のない yield（yield だけの行）を構文エラーにする（ADR-018 の追記）', file: 'src/engine/parse.js',
+    from: "    if (n.type.isError && n.from === n.to && n.node.parent?.name === 'YieldStatement' && src.slice(n.node.parent.from, n.node.parent.to) === 'yield') return;\n",
+    to: '', test: 'tests/oracle.test.js' },
+  { name: 'SystemExit：code を args のタプルのまま返す（引数が 1 つのとき CPython はその値）', file: 'src/engine/builtins.js',
+    from: '      return a.length === 0 ? null : a.length === 1 ? a[0] : obj.args;', to: '      return a.length === 0 ? null : obj.args;', test: 'tests/oracle.test.js' },
+  { name: 'ライブラリ：前の Release と比べる道具が、トレース全体を 1 つの文字列にしてハッシュを取る（台帳 XR-058）', file: 'scripts/compare-lib-release.mjs',
+    from: "  for (const ev of trace) h.update(JSON.stringify(lib.traceToJSON([ev])[0]) + '\\n');", to: '  h.update(JSON.stringify(lib.traceToJSON(trace)));', test: 'tests/library.test.js' },
   // async／await と asyncio（ADR-020）
   { name: 'asyncio：1 回りで、回りの途中で待ち行列に入った物まで動かす（CPython と順が変わる）', file: 'src/engine/asyncio.js',
     from: '    for (let i = 0; i < n; i++) {\n      const h = this.ready.shift();', to: '    while (this.ready.length) {\n      const h = this.ready.shift();', test: 'tests/oracle.test.js' },

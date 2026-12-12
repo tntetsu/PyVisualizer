@@ -879,6 +879,11 @@ export function getAttr(obj, name, loc) {
     if (name === 'args' && obj.args) return obj.args;
     // StopIteration.value：ジェネレーターの return の値（ADR-018）
     if (name === 'value' && obj.args && obj.cls.mro.includes(EXCEPTIONS.StopIteration)) return obj.args[0] ?? null;
+    // SystemExit.code：引数がなければ None、1 つならその値、2 つ以上なら args のタプル（CPython と同じ）
+    if (name === 'code' && obj.args && obj.cls.mro.includes(EXCEPTIONS.SystemExit)) {
+      const a = [...iterate(obj.args, loc)];
+      return a.length === 0 ? null : a.length === 1 ? a[0] : obj.args;
+    }
     // ExceptionGroup の message・exceptions（ADR-020）
     if (obj.args && obj.cls.mro.includes(EXCEPTIONS.BaseExceptionGroup)) {
       if (name === 'message') return obj.args[0] ?? '';

@@ -232,8 +232,9 @@ export function parse(src) {
   tree.iterate({ enter: n => {
     // Lezer は「case str():」「case []:」の空の中身に幅 0 のエラーノードを作る（書き方は正しい）ので、誤りとみなさない（ADR-012）
     if (n.type.isError && n.from === n.to && n.node.parent?.name === 'LiteralPattern') return;
-    // 値のない yield（x = yield）も、幅 0 のエラーノードを中身に作る（ADR-018）
+    // 値のない yield（x = yield）も、幅 0 のエラーノードを中身に作る（ADR-018）。文の yield（yield だけの行）も同じ
     if (n.type.isError && n.from === n.to && n.node.parent?.name === 'YieldExpression') return;
+    if (n.type.isError && n.from === n.to && n.node.parent?.name === 'YieldStatement' && src.slice(n.node.parent.from, n.node.parent.to) === 'yield') return;
     if (n.type.isError && !firstErr) firstErr = n.from;
   } });
   if (firstErr !== null) {

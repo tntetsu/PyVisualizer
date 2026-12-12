@@ -4,7 +4,7 @@
  * ここから export するものだけを約束する（docs/library.md）。エンジンの内部（runPython・PyDebugger・値のクラス）は
  * 直接は公開しない。画面（PyVisualizer）は今までどおりエンジンを直接使う。
  *
- *   import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.2.js';
+ *   import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.3.js';
  *   const result = run('x = 1 + 2\nprint(x)\n');
  *   result.status   // 'ok'
  *   result.output   // ['3']

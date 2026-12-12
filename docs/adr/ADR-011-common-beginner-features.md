@@ -64,3 +64,7 @@
 ## 追記（2026-12-05）：map は値を取り出すときに関数を呼ぶ（ADR-018）
 
 [ADR-018](ADR-018-generators-as-flows.md) で、`map`・`filter`・`zip`・`enumerate` を、値を取り出すときに進める形にした（CPython と同じ）。別の関数の中で取り出したときの呼び出しの深さのずれは、記録器が進めている所に合わせてずらして直した。例 5 は、`made` の後に `call 1`・`call 2` が出る形に変えた（テスト名に「ADR-018 で変えた」）。
+
+## 追記（2026-12-12）：SystemExit の code
+
+`SystemExit` の `code` を読めるようにした（CPython と同じく、引数がなければ `None`、1 つならその値、2 つ以上なら `args` のタプル）。前は AttributeError になっていた。テストは `tests/cases/exit_code.py`（CPython と比べる）

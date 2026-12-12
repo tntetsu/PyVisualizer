@@ -49,3 +49,7 @@ GoVisualizer の ADR-008（2026-12-04）は、ゴルーチンとジェネレー�
     画面の比較（CppVisualizer の `check-siblings.mjs --all`、比べる相手 `multilang-2026.12.05`）：Python 版は `28_generators` の 4 件だけが変わった（意図どおり）。JS 版・Java 版はすべて同じ。GoVisualizer の `test:dom` もすべて同じ（iter.Pull の箱は「コルーチン」のまま）
 - ジェネレーター式・遅延の `map` などは、別の関数の中で取り出されると、その関数のフレームの中の式として見える（自分のフレームを持たないため）
 - 文書（README・マニュアル）の「CPython と違うところ」から、ジェネレーター式と `map` の 2 行を外した
+
+## 追記（2026-12-12）：値を書かない文の yield
+
+`x = yield`（式の中の値のない yield）は扱えていたが、`yield` だけの行（文の yield）は構文エラー（invalid syntax）になっていた。Lezer は文の `yield` にも幅 0 のエラーノードを作るので、式のときと同じく誤りとみなさないようにした（`src/engine/parse.js`）。テストは `tests/cases/generator_bare_yield.py`（CPython と比べる。直す前は構文エラーで失敗した）

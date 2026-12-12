@@ -133,7 +133,7 @@ Differences from CPython:
 The same engine as the screen is also distributed as a standalone Python interpreter (0.x; the trace format may change). It runs Python in the browser alone and returns the execution process (the trace) at the granularity of each expression evaluation, so you can build it into your own visualizations, automatic grading, or learning-log analysis.
 
 ```js
-import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.2.js';
+import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.3.js';
 
 const result = run('total = 0\nfor i in range(3):\n    total += i\nprint(total)\n');
 result.status;   // 'ok' (does not throw on Python errors; returns 'runtime-error' etc. with error)
@@ -143,7 +143,7 @@ result.trace;    // array of events (start and end of each evaluation, each with
 const dbg = createDebugger(result);   // human-sized stepping, the same as the screen
 ```
 
-There is also a Node CLI (`node py-interpreter-cli-0.1.2.mjs program.py --trace out.json`). See [docs/library.en.md](docs/library.en.md) for the API, the trace format, the JSON form of values, Known Limitations, and versioning; [lib/example.html](lib/example.html) is a minimal example.
+There is also a Node CLI (`node py-interpreter-cli-0.1.3.mjs program.py --trace out.json`). See [docs/library.en.md](docs/library.en.md) for the API, the trace format, the JSON form of values, Known Limitations, and versioning; [lib/example.html](lib/example.html) is a minimal example.
 
 ---
 

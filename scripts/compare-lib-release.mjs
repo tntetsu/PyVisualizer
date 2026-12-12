@@ -31,8 +31,18 @@ export function summarize(lib, { src, stdin }, lang) {
     error: r.error,
     events: r.trace.length,
     stops,
-    trace: createHash('sha256').update(JSON.stringify(lib.traceToJSON(r.trace))).digest('hex').slice(0, 16),
+    trace: traceHash(lib, r.trace),
   };
+}
+
+/**
+ * traceToJSON の形のトレースのハッシュ。イベントごとに足す（トレース全体を 1 つの文字列にすると、大きいトレースで
+ * JS の文字列の上限を超えて落ちる。台帳 XR-058、JavaVisualizer の 0.1.1 と同じ形）
+ */
+export function traceHash(lib, trace) {
+  const h = createHash('sha256');
+  for (const ev of trace) h.update(JSON.stringify(lib.traceToJSON([ev])[0]) + '\n');
+  return h.digest('hex').slice(0, 16);
 }
 
 /** 2 つの配布物（またはソース）で、全部のプログラムを比べる。違いの一覧を返す */

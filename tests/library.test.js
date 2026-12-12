@@ -20,6 +20,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildLib, changelogHas, coreTag, libNames } from '../scripts/build-lib.mjs';
 import { sortVersions } from '../scripts/lib-releases.mjs';
+import { traceHash } from '../scripts/compare-lib-release.mjs';
 import { unreleasedNote } from '../scripts/lib/unreleased.mjs';
 import * as source from '../src/lib/py-interpreter.js';
 import { VERSION } from '../src/lib/version.js';
@@ -402,4 +403,16 @@ test('ADR-019：サイトのビルドは web/lib/ に利用例と配布物を置
   // git に入らない（Release に付ける）
   assert.match(read('.gitignore'), /^dist\/$/m);
   assert.equal(execFileSync('git', ['-C', ROOT, 'check-ignore', 'dist/py-interpreter.js'], { encoding: 'utf8' }).trim(), 'dist/py-interpreter.js');
+});
+
+test('ADR-019：前の Release と比べる道具は、トレースをイベントごとにハッシュへ足す（全体を 1 つの文字列にしない。台帳 XR-058）', () => {
+  const r = source.run('xs = []\nfor i in range(3):\n    xs.append(i)\nprint(xs)\n');
+  const calls = [];
+  const lib = { traceToJSON: (t) => { calls.push(t.length); return source.traceToJSON(t); } };
+  const h = traceHash(lib, r.trace);
+  assert.match(h, /^[0-9a-f]{16}$/);
+  assert.ok(calls.length === r.trace.length && calls.every(n => n === 1), `traceToJSON に渡した長さ：${calls}`);
+  assert.equal(traceHash(source, r.trace), h);
+  const other = source.run('xs = []\nfor i in range(3):\n    xs.append(i * 2)\nprint(xs)\n');
+  assert.notEqual(traceHash(source, other.trace), h);
 });

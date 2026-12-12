@@ -16,7 +16,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.2.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.3.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 Download `py-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/PyVisualizer/releases) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './py-interpreter-0.1.2.js';
+import { run } from './py-interpreter-0.1.3.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 `py-interpreter-cli-X.Y.Z.mjs` in the Releases (one file with the library bundled in).
 
 ```bash
-node py-interpreter-cli-0.1.2.mjs program.py                  # print the output
-node py-interpreter-cli-0.1.2.mjs program.py input.txt        # input() reads input.txt line by line
-node py-interpreter-cli-0.1.2.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
+node py-interpreter-cli-0.1.3.mjs program.py                  # print the output
+node py-interpreter-cli-0.1.3.mjs program.py input.txt        # input() reads input.txt line by line
+node py-interpreter-cli-0.1.3.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
 ```
 
 | Option | Meaning |
@@ -72,7 +72,7 @@ Only the following exports are promised. The engine's internals (the internal re
 | `repr(value)` | The same string as Python's `repr()` |
 | `typeName(value)` | The same string as Python's `type(x).__name__` |
 | `traceToJSON(trace, options?)` | Convert a whole trace into JSON-ready form (for storing learning logs) |
-| `VERSION` | The version (`'0.1.2'`) |
+| `VERSION` | The version (`'0.1.3'`) |
 | `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (tag and commit of the shared core, PyVisualizer commit) |
 
 ### run(source, options?)
@@ -290,6 +290,7 @@ Old versions are not patched (a fix is a new PATCH). The contents behind a pinne
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.1.3 | 2026-12-12 | A `yield` statement without a value (a line with just `yield`) now works (before, a syntax error; addendum to [ADR-018](adr/ADR-018-generators-as-flows.md)). `SystemExit.code` can now be read (before, AttributeError; addendum to [ADR-011](adr/ADR-011-common-beginner-features.md)). The trace format is unchanged from 0.1.2 |
 | 0.1.2 | 2026-12-11 | Added `async def`, `await`, `async for`, `async with`, and `asyncio` (`run`, `sleep`, `create_task`, `gather`, `wait_for`, `as_completed`, `Queue`, `Lock`, `Event`, `TaskGroup`, etc.). Tasks become execution flows (`flow`). Added built-in exceptions such as `TimeoutError`, `StopAsyncIteration`, and `ExceptionGroup`. [ADR-020](adr/ADR-020-async-await-asyncio.md) |
 | 0.1.1 | 2026-12-11 | Error messages now match CPython (the English message for division by zero depends on the operator and type: `7 // 0` gives `integer division or modulo by zero`, etc.; the Japanese messages also name the operator and type). The message for `b"..."` is now in English. `except*` and type parameters (`def f[T]`) are now "not supported" syntax errors (before, `except*` gave a misleading message and type parameters were ignored) |
 | 0.1.0 | 2026-12-11 | First version. Shared core `multilang-core-2026.12.08` |

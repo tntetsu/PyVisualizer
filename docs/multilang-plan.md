@@ -258,3 +258,25 @@ CppVisualizer で配った（[ADR-028](../../CppVisualizer/docs/adr/ADR-028-inte
 - **扱えないものを数えると、エンジンの「誤解を招く文面」が見つかる**：本物にある関数を「宣言されていません」、`auto it = v.begin()` を「型の誤り」と言っていた（C で 171 個、C++ で 22 個）。学習者は自分の誤りだと思ってしまう。0.1.1 で、本物にある名前の一覧をエンジンに持たせ、呼んだら「まだ対応していません」と言うようにした（ADR-030）。数えるときは、`unsupported`・`undeclared`・`internal-error` に分けて数を出す
 - **`unknown` が出る所は Java と同じ**：組み込みの関数（JS の関数）と `break`・`continue` の値（評価器の中の印）が出ていた。最初から、全部の題材とテストのプログラム（C・C++ で 391 本）で `unknown` と内部の漏れがないことをテストにした
 - **配布物のテストで、ビルドが並んで走る**：サイトのビルドが `lib/` も作るようにしたら、テストの中で並んで走るビルドが、同じファイルを先に消して落ちた。後片付けで消すファイルは、ないことを許す（`force`）
+
+**言語に固有の例（Go。2026-12-12）**
+
+GoVisualizer で配った（[ADR-012](../../GoVisualizer/docs/adr/ADR-012-interpreter-library.md)・[library.md](../../GoVisualizer/docs/library.md)。0.1.0）。上の決めごとはそのまま使い、次を Go で決めた。
+
+| 事柄 | Go で決めたこと |
+|---|---|
+| 実行の流れ（ゴルーチン） | 流れが 2 つ以上のプログラムでは、イベントに `flow`（動いている流れの番号）と並べて `flows`（その時点の全部の流れ：`id`・`name`・`kind`・`state`・`wait`・`createdAt`・`loc`・`callStack`）を書く。チャネルの受け渡しは `comm`（`{flow, step}`）。流れが 1 つなら書かない。`traceToJSON(trace, { flows: false })` で `flows` を省ける。`createDebugger` の `getCallStack()`・`getVariables()` は、今のイベントで動いている流れのもの。ジェネレーター・コルーチンを持つ言語も、同じ欄で表せる |
+| 結果の欄を足す | `exitCode`（`os.Exit`）・`stderr`（`print`・`println` の行）・`races`（データ競合のおそれ。`{variable, write, loc, flow, prev, atIndex}`）。C/C++ の `leaks` と同じく、決めごと 2 の欄に言語に要る欄を足した |
+| 学習者の誤りと、ツールが扱えないものを分ける | C/C++ と同じ考え方で、`error.type` を本物の `runtime.Error` に沿って分けた：`RuntimeError:<種類>`（`index`・`nil`・`nil-map`・`div-zero`・`conversion`・`chan`・`slice` など）、利用者の `panic` は `Panic`（値は `error.value` に `toJSON` の形で）、止まり方そのものの誤りは `Deadlock`・`FatalError`・`StackOverflow`、まだ扱えないものは `Unsupported`（実行中に見つけたものも、そこまでのトレースを付けて `runtime-error` の `Unsupported`）。エンジンの中で `other` にまとめていた種類を分け直した（画面は変えない） |
+| 英語の文面 | `go build`・`go run` の文面。panic は標準エラーの 1 行目から `panic: ` を除いたもの |
+| インターフェースの値 | いつも `{type: 'interface', dynamicType, value}`（`value` が `null` なら型つきの nil）。値だけでは型の決まらない言語で、動的な型を JSON から読めるようにした |
+| 値だけでは型の決まらない数・nil | C/C++ と同じく数のまま書き、`typeName` は `null`。nil はどの種類も `null` で、宣言の型は `types` で分かる |
+| スライス・ポインタ | スライスは `{type: 'slice', len, cap, offset, array: 元の配列の箱}`。ポインタは C/C++ と同じ `target`・`path`（`''`・`'[1]'`・`'.X'`）か、変数を指すときは `variable`・`frame`。`new(int)` の箱は `{type: 'cell', value}`。箱の置き場所は `region`（`heap`・`stack`） |
+| 文字列 | 正しい UTF-8 なら JSON の文字列、そうでなければ `{type: 'string', bytes}`（Go の文字列はバイトの列なので） |
+| 扱えないものを数える | `go list std`（標準パッケージ）と `go/doc`（各パッケージの公開された名前）で本物から取り出し、`go build` で本物で通ることを確かめてから、エンジンに 1 つずつ渡して振り分けた |
+
+**気をつけること（Go で分かったこと。各言語で確かめる）**
+
+- **扱えないものを数えると、「誤解を招く文面」が見つかるのは 2 つ目の言語**：Go でも、本物にある名前を「ない」と言っていた（`undefined: strings.Cut` など。使えるパッケージの関数・型・定数・変数で 717 個、メソッドで 72 個）。C/C++ に続いて 2 つ目なので、**どの言語も最初から数え上げをして、`unsupported`・`undeclared`・`internal-error` に分けて数を出す**。数えると、ゼロ値のレシーバでのエンジンの内部エラーのような、題材では出ない誤りも見つかる
+- **`unknown` が出る所の候補は Java・C/C++ と同じ**に加えて、評価器の中の印のクラス（Go では `break`・`continue`・`fallthrough` の印）。「普通のオブジェクトでないもの」をまとめて値として書かないようにした
+- **わざと壊す確認（mutation）に、結果の変わらない壊し方が混ざる**：`repr` が利用者の `String()` を呼ばないことを、受け皿の関数を消す形で壊したら、もともと呼ばない道を通るだけで結果が同じだった。結果が変わる壊し方（受け皿が文字列を返す）にした

@@ -95,4 +95,5 @@ CPython 3.12 で確かめたこと（2026-12-11）：
 - 始まる前に取り消したコルーチン（`create_task` の直後の `cancel()`・`wait_for(…, 0)`）は、PyVisualizer では一度も実行しない。CPython は例外を投げ入れるときにフレームを作るので、変数の状態の比較では引数が 1 回見える。テストケース `async_edges.py` は、その場面に引数のないコルーチンを使う
 - TaskGroup が `__aexit__` で止まっている間の状態（`<TaskGroup tasks=1 cancelling>`）も、同じ理由で変数の状態の比較が合わない。TaskGroup の取り消しの場面は、出力だけを比べるテストケース `output_async_taskgroup_errors.py` に分けた
 - カバレッジの抜けを埋めるテストで、TaskGroup が CPython と違うことを見つけて直した：ExceptionGroup にまとめずにそのまま投げ直すのは SystemExit・KeyboardInterrupt だけ（CPython 3.12 の `_is_base_error`）。前は BaseException の派生をすべてそのまま投げ直していた
+- `as_completed` にコルーチンを渡したとき、CPython 3.12 は集合（set）に入れてからタスクにするので、タスクが始まる順はメモリの番地しだいで決まらない（手元の 3.12.3 と CI の 3.12 で変わり、CI が落ちた）。PyVisualizer は渡した順に始める。テストケースは先にタスクにして渡す形にした
 - 限界：`await` で入れ子にした再帰（`return 1 + await f(n - 1)`）の上限は、CPython より少し深い。CPython は asyncio の中の関数（`run`・`_run_once`・タスクの 1 歩など）のフレームも数えるので `f(990)` の次あたりで `RecursionError` になるが、こちらは数えないので `f(998)` まで動く（Node で確かめた。入れ子のコルーチン 1 段ごとにホストの JavaScript の呼び出しが重なるが、1000 段ではあふれなかった）

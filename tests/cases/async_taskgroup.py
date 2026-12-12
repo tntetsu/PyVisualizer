@@ -24,7 +24,9 @@ async def main():
             tg.create_task(job("d", 0.3))
     except ExceptionGroup as eg:
         print("group", len(eg.exceptions), type(eg.exceptions[0]).__name__)
-    for coro in asyncio.as_completed([job("e", 0.3), job("f", 0.1), job("g", 0.2)]):
+    # コルーチンをそのまま渡すと、CPython はタスクにする順が決まらない（集合に入れてから作る）。先にタスクにして渡す
+    jobs = [asyncio.create_task(job("e", 0.3)), asyncio.create_task(job("f", 0.1)), asyncio.create_task(job("g", 0.2))]
+    for coro in asyncio.as_completed(jobs):
         r = await coro
         print("first", r)
 

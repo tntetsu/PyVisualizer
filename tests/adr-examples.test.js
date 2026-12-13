@@ -839,3 +839,19 @@ test('ADR-027 例3：引数のない vars() とクラスを渡す vars() は「�
   assert.equal(errorBox('x = 1\nprint(vars())\n', 'en'), 'NotImplemented: vars() without an argument is not supported yet (line 2)');
   assert.equal(errorBox('class A:\n    pass\nprint(vars(A))\n', 'en'), 'NotImplemented: vars() of a class is not supported yet (line 3)');
 });
+
+// ── ADR-028：itertools.tee ─────────────
+test('ADR-028 例1：tee で分けた 2 つのイテレーターは、それぞれ先頭から全部の値を読める', () => {
+  const src = 'from itertools import tee\na, b = tee(iter([1, 2, 3]))\nprint(next(a), list(b), list(a))\n';
+  assert.deepEqual(output(src), ['1 [1, 2, 3] [2, 3]']);
+});
+
+test('ADR-028 例2：元のジェネレーターは、どちらかが初めて読む値のところで 1 回だけ進む', () => {
+  const src = 'from itertools import tee\ndef gen():\n    for k in range(2):\n        print("make", k)\n        yield k\na, b = tee(gen())\nprint(list(a))\nprint(list(b))\n';
+  assert.deepEqual(output(src), ['make 0', 'make 1', '[0, 1]', '[0, 1]']);
+});
+
+test('ADR-028 例3：組み込みの型の __name__ はモジュールの名前を除く（type(chain(...)).__name__ は chain）', () => {
+  const src = 'import itertools, functools\nprint(type(itertools.tee([1])[0]).__name__, type(itertools.chain([1])).__name__, type(functools.partial(print)).__name__)\n';
+  assert.deepEqual(output(src), ['_tee chain partial']);
+});

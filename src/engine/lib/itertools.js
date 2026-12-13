@@ -116,6 +116,36 @@ function groupby(args, kwargs, ctx) {
   })());
 }
 
+/**
+ * tee(iterable, n=2)：元のイテレーターを 1 つにして、n 個のイテレーターに分ける（ADR-028）。元から取り出した値は、
+ * 共有の控え（buffer）に入れ、それぞれのイテレーターは自分の位置から読む。いちばん遅いイテレーターが読んだ所より前は捨てる
+ */
+function tee(args, _k, ctx) {
+  count('tee', args, 1, 2, ctx.loc);
+  const n = args.length > 1 ? args[1] : 2;
+  if (!(isInt(n) || isBool(n))) throw new PyError('TypeError', `tee() の n には整数が必要です（${typeName(n)} が渡されました）`, ctx.loc);
+  if (num(n) < 0) throw new PyError('ValueError', 'tee() の n は 0 以上の整数です', ctx.loc);
+  const src = iterate(args[0], ctx.loc);
+  const shared = { buffer: [], start: 0, done: false };   // buffer[0] は、元から start 番目に取り出した値
+  const pos = new Array(num(n)).fill(0);
+  const child = (i) => new PyIterator('itertools._tee', [], (function* () {
+    for (;;) {
+      if (pos[i] - shared.start >= shared.buffer.length) {
+        if (shared.done) return;
+        const r = src.next();
+        if (r.done) { shared.done = true; return; }
+        shared.buffer.push(r.value);
+      }
+      const v = shared.buffer[pos[i] - shared.start];
+      pos[i]++;
+      const low = Math.min(...pos);
+      if (low > shared.start) { shared.buffer.splice(0, low - shared.start); shared.start = low; }
+      yield v;
+    }
+  })());
+  return makeTuple(pos.map((_, i) => child(i)));
+}
+
 const chainOf = (sources, ctx) => iterOf('chain', (function* () { for (const s of sources) yield* iterate(s, ctx.loc); })());
 
 const chain = def('chain', (args, _k, ctx) => chainOf(args, ctx));
@@ -220,6 +250,7 @@ export const makeItertoolsModule = () => ({
     return iterOf('filterfalse', (function* () { for (const v of src) if (!truthy(args[0] === null ? v : ctx.call(args[0], [v]))) yield v; })());
   }),
   groupby: def('groupby', groupby),
+  tee: def('tee', tee),
   islice: def('islice', (args, _k, ctx) => {
     count('islice', args, 2, 4, ctx.loc);
     let start = 0, stop, step = 1;

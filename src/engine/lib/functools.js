@@ -114,7 +114,7 @@ export class PyPartial {
  */
 export class PyCachedProperty {
   constructor(fn) { this.fn = fn; }
-  get pyTypeName() { return 'cached_property'; }
+  get pyTypeName() { return 'functools.cached_property'; }
   pyRepr() { return '<functools.cached_property object>'; }
   toString() { return this.pyRepr(); }
   pySnapshot() { return snapshotOf(this.pyTypeName, this.pyRepr()); }

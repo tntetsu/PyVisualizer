@@ -1019,7 +1019,10 @@ export function getAttr(obj, name, loc) {
   }
   // 組み込みの関数の属性（itertools.chain.from_iterable など。ADR-022）
   if (typeof obj === 'function' && obj.pyAttrs && Object.prototype.hasOwnProperty.call(obj.pyAttrs, name)) return obj.pyAttrs[name];
-  if (typeof obj === 'function' && name === '__name__') return obj.pyName ?? obj.name;
+  if (typeof obj === 'function' && name === '__name__') {
+    const n = obj.pyName ?? obj.name;
+    return obj.isType ? n.slice(n.lastIndexOf('.') + 1) : n;   // 型の __name__ はモジュールの名前を除く（itertools.chain → chain。repr・エラーの文面は付けたまま。ADR-028）
+  }
   if (obj?.__type__ === 'JSFunction' && name === '__name__') return obj.wrappedName ?? obj.name;   // 自作の関数の名前（デコレーターでよく使う。ADR-012。functools.wraps で写した名前。ADR-022）
   if (obj?.__type__ === 'JSFunction' && name === '__wrapped__' && obj.wrapped !== undefined) return obj.wrapped;
   // ジェネレーターの send・close（ADR-018）

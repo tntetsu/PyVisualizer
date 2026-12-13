@@ -37,4 +37,4 @@
 - CPython との比較テスト（出力・英語の文面・変数の状態の変化）が、上の 3 本で一致する
 - 画面：サンプルは変わらない（test:dom で確かめる）
 - ライブラリ：トレースの形・値の JSON の形は変わらない（クラスの属性の `cached_property` は、asyncio の値と同じく repr の写しで入る）
-- 気づいたこと（前からある。この ADR では直さない）：`type(partial(f)).__name__` が `functools.partial` になる（CPython は `partial`）。`vars()` がない（→ [ADR-027](ADR-027-vars-instance-dict.md) で入れた）
+- 気づいたこと（前からある。この ADR では直さない）：`type(partial(f)).__name__` が `functools.partial` になる（CPython は `partial`。→ [ADR-028](ADR-028-itertools-tee.md) で直した）。`vars()` がない（→ [ADR-027](ADR-027-vars-instance-dict.md) で入れた）

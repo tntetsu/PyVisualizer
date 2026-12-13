@@ -208,6 +208,7 @@ const PATTERNS = [
   [null, /^引数のない vars\(\) はまだ対応していません$/,         () => 'vars() without an argument is not supported yet'],
   [null, /^vars\(\) に(クラス|モジュール|列挙型のメンバー)を渡す形はまだ対応していません$/, (w) => `vars() of a ${{'クラス': 'class', 'モジュール': 'module', '列挙型のメンバー': 'enum member'}[w]} is not supported yet`],
   [null, /^__dict__ に文字列でないキー（(.*)）を入れる形はまだ対応していません$/s, (k) => `non-string key ${k} in __dict__ is not supported yet`],
+  [null, /^tee\(\) の n は 0 以上の整数です$/,                  () => 'n must be >= 0'],   // ADR-028
   [null, /^NaN は分数にできません$/,                         () => 'cannot convert NaN to integer ratio'],   // ADR-025
   [null, /^無限大は分数にできません$/,                       () => 'cannot convert Infinity to integer ratio'],
   [null, /^モジュール '(.*)' に (.*) はありません$/s,         (m, n) => `module '${m}' has no attribute '${n}'`],

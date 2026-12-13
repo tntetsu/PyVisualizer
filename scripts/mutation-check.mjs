@@ -188,6 +188,14 @@ const MUTATIONS = [
   { name: '__dict__：インスタンスを書き換えても辞書を作り直さない（d = vars(p) の後の p.x = 10 が d に出ない）', file: 'src/engine/values.js',
     from: '  const d = obj.dictView;\n  if (!d) return;', to: '  const d = obj.dictView;\n  return;', test: 'tests/oracle.test.js' },
 
+  // itertools.tee（ADR-028）
+  { name: 'tee：控えを共有せず、読んだ値を次のイテレーターに残さない（list(b) が先に読んだ分を欠く）', file: 'src/engine/lib/itertools.js',
+    from: '        shared.buffer.push(r.value);', to: '        shared.buffer.push(r.value); pos.fill(pos[i]);', test: 'tests/oracle.test.js' },
+  { name: 'tee：いちばん遅いものより前の値を捨てるときに、遅いものの位置を見ない（読めない値が出る）', file: 'src/engine/lib/itertools.js',
+    from: '      const low = Math.min(...pos);', to: '      const low = pos[i];', test: 'tests/oracle.test.js' },
+  { name: '型の __name__ にモジュールの名前を付けたまま返す（type(chain(...)).__name__ が itertools.chain）', file: 'src/engine/builtins.js',
+    from: "    return obj.isType ? n.slice(n.lastIndexOf('.') + 1) : n;", to: '    return n;', test: 'tests/oracle.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

@@ -796,3 +796,19 @@ test('ADR-024 例3：IntEnum のメンバーに整数にできない値を書く
   const src = 'from enum import IntEnum\nclass Size(IntEnum):\n    SMALL = "s"\n';
   assert.equal(errorBox(src, 'en'), "ValueError: invalid literal for int() with base 10: 's' (line 2)");
 });
+
+// ── ADR-025：int・float のメソッドと属性 ─────────────
+test('ADR-025 例1：int の bit_length()・bit_count() と、属性 real・numerator・denominator が使える', () => {
+  const src = 'n = 13\nprint(n.bit_length(), n.bit_count(), (2 ** 100).bit_length(), n.real, n.numerator, n.denominator)\n';
+  assert.deepEqual(output(src), ['4 3 101 13 13 1']);
+});
+
+test('ADR-025 例2：float の is_integer() と as_integer_ratio()（ちょうどの分数）', () => {
+  const src = 'print((2.0).is_integer(), (2.5).is_integer(), (0.75).as_integer_ratio(), (0.1).as_integer_ratio())\n';
+  assert.deepEqual(output(src), ['True False (3, 4) (3602879701896397, 36028797018963968)']);
+});
+
+test('ADR-025 例3：int のメソッドに引数を渡すと TypeError（CPython と同じ文面）', () => {
+  const src = 'n = 5\nprint(n.bit_length(2))\n';
+  assert.equal(errorBox(src, 'en'), 'TypeError: int.bit_length() takes no arguments (1 given) (line 2)');
+});

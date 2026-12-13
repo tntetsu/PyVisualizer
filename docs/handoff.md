@@ -29,8 +29,9 @@
 
 ### 次にやること
 
-1. **0.1.9 の版の書き換え**：コミットした（push していない）。compare-lib-release：0.1.8 との違いは新しい 3 本 × 日英の 6 件だけ。重い確認は通った（coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ）。coverage:check が parse.js のデコレーターの行を「古い登録」と出した（測り方のぶれ。前にも出た。失敗ではないので登録はそのまま）。次は push・Release py-interpreter-v0.1.9・公開を、それぞれ田中さんに尋ねてから
-2. 残りの候補：`itertools.tee`・`functools.cached_property`、int のメソッド（`bit_length()` など）。agentic-coding-notes の 4 つのコミット（6df110e・b2ec94d・393fd16・f6e5633）の push は許可を取ってから
+1. **0.1.9**：コミット cdc2147（push 済み、CI 49117135304 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.9 （手元の配布物と同じ sha256。CLI で IntEnum・StrEnum が CPython と同じ出力）。compare-lib-release：0.1.8 との違いは新しい 3 本 × 日英の 6 件だけ。公開 run 49117410508 成功（Pages の lib/py-interpreter.js は手元の 0.1.9 と同じ sha256、IntEnum が動く）。この引継ぎの更新は文書だけなのでコミットしていない（HAR-008）。メモ：`class C(int, Enum)` は「まだ対応していません」ではなく `TypeError: bases must be classes`、`(5).bit_length()` は AttributeError（Release の本文にそう書いた）
+2. **int・float のメソッド（ADR-025。田中さん「int のメソッドを進めてください」）**：builtins.js に INT_METHODS・FLOAT_METHODS（bit_length・bit_count・as_integer_ratio・is_integer・conjugate）と INT_PROPS・FLOAT_PROPS（real・imag・numerator・denominator）。引数を渡すと CPython と同じ TypeError。messages-en に 4 つ。tests/cases に 6 本、ADR-025 例1〜3（cdc2147 のエンジンで 3 件とも失敗）、わざと壊す確認（mutation）3 通り。写し 6 つの印を ADR-025 に、ADR-024 に「ADR-025 で入れた」。npm test 817 件通過。重い確認 3 つは通った（coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）35 通りすべて検出）。田中さん「流してコミットしてください」「push してください」でコミット・push。次：0.1.10（int・float のメソッド）の Release・公開は尋ねてから
+3. 残りの候補：`itertools.tee`・`functools.cached_property`、`class C(int, Enum)` を「まだ対応していません」にそろえる（今は TypeError: bases must be classes）。agentic-coding-notes の 4 つのコミット（6df110e・b2ec94d・393fd16・f6e5633）の push は許可を取ってから
 
 ### 利用者とのやり取りで決まっていること
 

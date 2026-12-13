@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 反映済み: ADR-024 -->
+<!-- 反映済み: ADR-025 -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -206,7 +206,7 @@
       <table>
         <thead><tr><th></th><th>Supported</th></tr></thead>
         <tbody>
-          <tr><td>Values</td><td>Integers (big integers are computed exactly), floats, strings, <code>True</code>/<code>False</code>, <code>None</code>, lists, tuples, dicts, sets (<code>set</code>), <code>range</code></td></tr>
+          <tr><td>Values</td><td>Integers (big integers are computed exactly; methods such as <code>bit_length()</code> and <code>bit_count()</code>), floats (<code>is_integer()</code>, <code>as_integer_ratio()</code>), strings, <code>True</code>/<code>False</code>, <code>None</code>, lists, tuples, dicts, sets (<code>set</code>), <code>range</code></td></tr>
           <tr><td>Statements</td><td>Assignment (unpacking such as <code>a, b = b, a</code> and <code>first, *rest = xs</code>, <code>+=</code> etc., <code>a = b = 0</code>, slice assignment, annotated assignment <code>x: int = 1</code>), <code>del</code>, <code>if</code>/<code>elif</code>/<code>else</code>, <code>while</code>, <code>for</code> (both can have <code>else</code>), <code>break</code>/<code>continue</code>, <code>def</code>/<code>return</code> (with type annotations), <code>yield</code>/<code>yield from</code> (generators), <code>async def</code>/<code>await</code>/<code>async for</code>/<code>async with</code>, <code>pass</code>, <code>global</code>/<code>nonlocal</code>, <code>class</code>, decorators (your own, <code>@property</code>, <code>@staticmethod</code>, <code>@classmethod</code>), <code>try</code>/<code>except</code>/<code>else</code>/<code>finally</code>, <code>raise</code>, <code>assert</code>, <code>with</code> (your own context managers), <code>match</code>/<code>case</code>, <code>import</code>/<code>from … import …</code></td></tr>
           <tr><td>Expressions</td><td>Arithmetic (<code>//</code>, <code>%</code> and <code>**</code> behave as in Python), chained comparisons such as <code>1 &lt; x &lt; 10</code>, <code>and</code>/<code>or</code>/<code>not</code>, <code>in</code>, <code>is</code>, negative indices, slices, conditional expressions, <code>lambda</code>, <code>:=</code>, <code>[*a, *b]</code>, f-strings (<code>f"{x=}"</code>, <code>{x!r}</code>, format specs such as <code>{x:08.3f}</code>), <code>"{}".format()</code>, <code>%</code> string formatting, comprehensions (list, dict, set), generator expressions</td></tr>
           <tr><td>Function arguments</td><td>Default and keyword arguments, <code>*args</code>/<code>**kwargs</code>, keyword-only arguments, <code>f(*xs, **d)</code> in calls</td></tr>

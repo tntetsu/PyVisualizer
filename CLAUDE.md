@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- 反映済み: ADR-024 -->
+<!-- 反映済み: ADR-025 -->
 
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
@@ -51,7 +51,7 @@ PyVisualizer/
 ├── src/engine/               # Python エンジン（Phase 0 のスパイクで作成、Phase 2 の土台）
 │   ├── parse.js              # Lezer の木 → AST、インデントの検査、構文エラーの日本語説明
 │   ├── interpreter.js        # 評価器（LEGB スコープ・Python の演算）。ジェネレーター関数で、js-interpreter/core の Recorder・Scope、駆動役 drive()（ADR-015）・書き込みの追跡 TrackingRecorder（ADR-016）を使う。中身を書き換えたら noteHeapWrite()（台帳 XR-030）
-│   ├── builtins.js           # 組み込み関数・list/str/dict のメソッド・f 文字列の書式指定
+│   ├── builtins.js           # 組み込み関数・list/str/dict・int/float（ADR-025）のメソッド・f 文字列の書式指定
 │   ├── values.js             # 値の表現（int の number/BigInt・PyFloat・tuple・set・PyDict・PyRange。ADR-002・005）、repr/str、比較、反復
 │   ├── objects.js            # クラス（PyClass・C3 の MRO）・インスタンス・例外のクラスの階層・特殊メソッドの呼び出し（ADR-006）
 │   ├── flows.js              # 記録器 PyRecorder：共通コアの FlowRecorder（ジェネレーター関数を実行の流れ flow・flows として記録する。ADR-018、台帳 XR-026）の派生。記録の深さのずらしだけを足す

@@ -179,6 +179,8 @@ const PATTERNS = [
 
   // ── クラス・例外 ──
   [null, /^__init__\(\) は None を返さなければなりません$/,  () => '__init__() should return None'],
+  [null, /^(\S+)\(\) はキーワード引数を受け取りません$/,       (c) => `${c}() takes no keyword arguments`],   // ADR-025
+  [null, /^(\S+)\(\) は引数を受け取りません（(\d+) 個渡されました）$/, (c, n) => `${c}() takes no arguments (${n} given)`],   // int・float のメソッド（ADR-025）
   [null, /^(.*)\(\) は引数を受け取りません$/s,               (c) => `${c}() takes no arguments`],
   [null, /^except の後ろには例外のクラスを書きます$/,
     () => 'catching classes that do not inherit from BaseException is not allowed'],
@@ -202,6 +204,8 @@ const PATTERNS = [
   [null, /^(\S+) に (.*) という属性はありません$/s,           (t, n) => `'${t}' object has no attribute '${n}'`],
   [null, /^(\S+) には属性を追加できません$/,                  (t) => `cannot set attributes on '${t}' objects`],
   ['ImportError', /^モジュール '(.*)' に (.*) はありません$/s, (m, n) => `cannot import name '${n}' from '${m}'`],
+  [null, /^NaN は分数にできません$/,                         () => 'cannot convert NaN to integer ratio'],   // ADR-025
+  [null, /^無限大は分数にできません$/,                       () => 'cannot convert Infinity to integer ratio'],
   [null, /^モジュール '(.*)' に (.*) はありません$/s,         (m, n) => `module '${m}' has no attribute '${n}'`],
   [null, /^モジュール '(.*)' は使えません（PyVisualizer で import できるのは (.*) です）$/s,
     (m, list) => `No module named '${m}' (PyVisualizer can import only ${list.split('・').join(', ')})`],

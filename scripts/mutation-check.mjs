@@ -168,6 +168,14 @@ const MUTATIONS = [
   { name: 'StrEnum：auto() を名前の小文字にしない（整数になる）', file: 'src/engine/lib/classlib.js',
     from: "raw.cls === AutoClass && cls.enumMixin === 'str') {", to: "raw.cls === AutoClass && false) {", test: 'tests/oracle.test.js' },
 
+  // int・float のメソッドと属性（ADR-025）
+  { name: 'int：bit_length() で負の数の絶対値を取らない（(-13).bit_length() が 5 になる）', file: 'src/engine/builtins.js',
+    from: "return b < 0n ? -b : b; };", to: "return b; };", test: 'tests/oracle.test.js' },
+  { name: 'float：NaN の as_integer_ratio() を ValueError にしない（OverflowError になる）', file: 'src/engine/builtins.js',
+    from: "  if (Number.isNaN(x)) throw new PyError('ValueError'", to: "  if (false) throw new PyError('ValueError'", test: 'tests/oracle.test.js' },
+  { name: 'int：メソッドに渡した引数を黙って捨てる（n.bit_length(2) が TypeError にならない）', file: 'src/engine/builtins.js',
+    from: '    if (noArgs && args.length) throw', to: '    if (false) throw', test: 'tests/oracle.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

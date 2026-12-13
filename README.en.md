@@ -1,6 +1,6 @@
 # PyVisualizer
 
-<!-- 反映済み: ADR-024 -->
+<!-- 反映済み: ADR-025 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — Hosted on GitHub Pages
 
@@ -108,7 +108,7 @@ Syntax errors show the offending line and an explanation of common causes (a mis
 
 | | Supported |
 |---|---|
-| Values | `int` (arbitrary precision), `float`, `str`, `bool`, `None`, `list`, `tuple`, `dict`, `set`, `range` |
+| Values | `int` (arbitrary precision; methods such as `bit_length()` and `bit_count()`), `float` (`is_integer()`, `as_integer_ratio()`), `str`, `bool`, `None`, `list`, `tuple`, `dict`, `set`, `range` |
 | Statements | assignment (unpacking, `first, *rest = xs`, `+=` etc., `a = b = 0`, slice assignment, annotated assignment), `del`, `if`/`elif`/`else`, `while`, `for` (both with optional `else`), `break`/`continue`, `def`/`return` (type annotations allowed), `yield`/`yield from`, `async def`/`await`/`async for`/`async with`, `pass`, `global`/`nonlocal`, `class`, decorators (your own, `@property`, `@staticmethod`, `@classmethod`), `try`/`except`/`else`/`finally`, `raise`, `assert`, `with` (your own context managers), `match`/`case`, `import`/`from … import …` |
 | Expressions | arithmetic (`//`, `%`, `**` with Python semantics), chained comparisons, `and`/`or`/`not`, `in`, `is`, negative indices, slices, conditional expressions, `lambda`, `:=`, `[*a, *b]`, f-strings (`{x=}`, `!r`, format specs), `"{}".format()`, `%` formatting, comprehensions (list / dict / set), generator expressions |
 | Arguments | default arguments, keyword arguments, `*args`/`**kwargs`, keyword-only arguments, `f(*xs, **d)` |

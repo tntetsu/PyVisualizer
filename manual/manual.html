@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 反映済み: ADR-024 -->
+<!-- 反映済み: ADR-025 -->
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
@@ -206,7 +206,7 @@
       <table>
         <thead><tr><th></th><th>内容</th></tr></thead>
         <tbody>
-          <tr><td>値</td><td>整数（大きな整数も正確に計算できます）、小数、文字列、<code>True</code>／<code>False</code>、<code>None</code>、リスト、タプル、辞書、集合（<code>set</code>）、<code>range</code></td></tr>
+          <tr><td>値</td><td>整数（大きな整数も正確に計算できます。<code>bit_length()</code>・<code>bit_count()</code> などのメソッドも使えます）、小数（<code>is_integer()</code>・<code>as_integer_ratio()</code>）、文字列、<code>True</code>／<code>False</code>、<code>None</code>、リスト、タプル、辞書、集合（<code>set</code>）、<code>range</code></td></tr>
           <tr><td>文</td><td>代入（<code>a, b = b, a</code> や <code>first, *rest = xs</code> のようなアンパック、<code>+=</code> など、<code>a = b = 0</code>、スライスへの代入、型注釈付きの代入 <code>x: int = 1</code>）、<code>del</code>、<code>if</code>／<code>elif</code>／<code>else</code>、<code>while</code>、<code>for</code>（どちらも <code>else</code> を付けられます）、<code>break</code>／<code>continue</code>、<code>def</code>／<code>return</code>（型注釈も書けます）、<code>yield</code>／<code>yield from</code>（ジェネレーター）、<code>async def</code>／<code>await</code>／<code>async for</code>／<code>async with</code>、<code>pass</code>、<code>global</code>／<code>nonlocal</code>、<code>class</code>、デコレーター（自作のもの、<code>@property</code>・<code>@staticmethod</code>・<code>@classmethod</code>）、<code>try</code>／<code>except</code>／<code>else</code>／<code>finally</code>、<code>raise</code>、<code>assert</code>、<code>with</code>（自作のコンテキストマネージャー）、<code>match</code>／<code>case</code>、<code>import</code>／<code>from … import …</code></td></tr>
           <tr><td>式</td><td>算術（<code>//</code>・<code>%</code>・<code>**</code> も Python と同じ意味）、<code>1 &lt; x &lt; 10</code> のような比較の連鎖、<code>and</code>／<code>or</code>／<code>not</code>、<code>in</code>、<code>is</code>、負の添字、スライス、条件式、<code>lambda</code>、<code>:=</code>、<code>[*a, *b]</code>、f 文字列（<code>f"{x=}"</code>・<code>{x!r}</code>・<code>{x:08.3f}</code> などの書式指定）、<code>"{}".format()</code>、文字列の <code>%</code> 書式、内包表記（リスト・辞書・集合）、ジェネレーター式</td></tr>
           <tr><td>関数の引数</td><td>デフォルト引数、キーワード引数、<code>*args</code>／<code>**kwargs</code>、キーワード専用引数、呼び出しでの <code>f(*xs, **d)</code></td></tr>

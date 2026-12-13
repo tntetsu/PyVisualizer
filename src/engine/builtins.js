@@ -847,6 +847,36 @@ const SET_METHODS = {
 function escRe(s) { return s.replace(/[\]\\^-]/g, '\\$&'); }
 
 // collections の型のメソッド（ADR-013）
+// int・float のメソッドと属性（ADR-025）。bool は int と同じ（結果は int）
+const absBig = (v) => { const b = BigInt(isBool(v) ? (v ? 1 : 0) : v); return b < 0n ? -b : b; };
+const asInt = (v) => (isBool(v) ? (v ? 1 : 0) : v);
+
+/** float の値をちょうどの分数（分母は 2 の累乗の既約分数）にする。CPython の float.as_integer_ratio と同じ */
+function floatRatio(x, loc) {
+  if (Number.isNaN(x)) throw new PyError('ValueError', 'NaN は分数にできません', loc);
+  if (!Number.isFinite(x)) throw new PyError('OverflowError', '無限大は分数にできません', loc);
+  let k = 0;
+  // 小数の部分があるのは |x| < 2**52 のときだけなので、2 倍してもちょうど。初めて整数になった値は奇数なので、すでに既約
+  while (!Number.isInteger(x)) { x *= 2; k++; }
+  return makeTuple([normInt(BigInt(x)), normInt(1n << BigInt(k))]);
+}
+
+const INT_METHODS = {
+  bit_length: (v) => (absBig(v) === 0n ? 0 : absBig(v).toString(2).length),
+  bit_count: (v) => absBig(v).toString(2).replace(/0/g, '').length,
+  as_integer_ratio: (v) => makeTuple([asInt(v), 1]),
+  is_integer: () => true,
+  conjugate: (v) => asInt(v),
+};
+const INT_PROPS = { real: asInt, imag: () => 0, numerator: asInt, denominator: () => 1 };
+const FLOAT_METHODS = {
+  is_integer: (f) => Number.isInteger(f.v),
+  as_integer_ratio: (f, _a, _k, ctx) => floatRatio(f.v, ctx.loc),
+  conjugate: (f) => f,
+};
+const FLOAT_PROPS = { real: (f) => f, imag: () => makeFloat(0) };
+const NO_ARG_METHODS = new Set(Object.keys({ ...INT_METHODS, ...FLOAT_METHODS }));
+
 const DEQUE_TABLE = { ...LIST_METHODS, ...DEQUE_METHODS };
 const COUNTER_TABLE = { ...DICT_METHODS, ...COUNTER_METHODS };
 
@@ -994,10 +1024,21 @@ export function getAttr(obj, name, loc) {
     const v = obj.pyGetAttr(name, loc);
     if (v !== undefined) return v;
   }
+  // int・float の属性 real・imag など（ADR-025）
+  const props = isInt(obj) || isBool(obj) ? INT_PROPS : isFloat(obj) ? FLOAT_PROPS : null;
+  if (props && Object.prototype.hasOwnProperty.call(props, name)) return props[name](obj);
   const table = isDeque(obj) ? DEQUE_TABLE : isList(obj) ? LIST_METHODS : isStr(obj) ? STR_METHODS
     : isDict(obj) && obj.subtype === 'Counter' ? COUNTER_TABLE : isDict(obj) ? DICT_METHODS : isSet(obj) ? SET_METHODS
-    : isTuple(obj) ? { index: LIST_METHODS.index, count: LIST_METHODS.count } : null;
+    : isTuple(obj) ? { index: LIST_METHODS.index, count: LIST_METHODS.count }
+    : isInt(obj) || isBool(obj) ? INT_METHODS : isFloat(obj) ? FLOAT_METHODS : null;
   const m = table && Object.prototype.hasOwnProperty.call(table, name) ? table[name] : null;
   if (!m) throw new PyError('AttributeError', `${typeName(obj)} に ${name} という属性はありません`, loc);
-  return def(`${typeName(obj)}.${name}`, (args, kwargs, ctx) => m(obj, args, kwargs, ctx));
+  // int・float のメソッドは引数を取らない（CPython：int.bit_length() takes no arguments (1 given)。ADR-025）
+  const noArgs = (table === INT_METHODS || table === FLOAT_METHODS) && NO_ARG_METHODS.has(name);
+  const owner = isBool(obj) ? 'int' : typeName(obj);
+  return def(`${typeName(obj)}.${name}`, (args, kwargs, ctx) => {
+    if (noArgs && Object.keys(kwargs ?? {}).length) throw new PyError('TypeError', `${owner}.${name}() はキーワード引数を受け取りません`, ctx.loc);
+    if (noArgs && args.length) throw new PyError('TypeError', `${owner}.${name}() は引数を受け取りません（${args.length} 個渡されました）`, ctx.loc);
+    return m(obj, args, kwargs, ctx);
+  });
 }

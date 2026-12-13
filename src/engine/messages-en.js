@@ -218,6 +218,7 @@ const PATTERNS = [
   [null, /^(.*) は (\d+) 進数の整数に変換できません$/s,          (r, b) => `invalid literal for int() with base ${b}: ${r}`],
   [null, /^書式の名前 (.*) に対応する引数がありません$/s,         (k) => k],   // KeyError の str はキーの repr
   [null, /^書式の \{\} に対して引数が足りません$/,              () => 'Replacement index out of range for positional args tuple'],
+  [null, /^__iter__\(\) が返した (\S+) はイテレーターではありません$/, (t) => `iter() returned non-iterator of type '${t}'`],
   [null, /^(\S+) はイテレーターではありません$/,                 (t) => `'${t}' object is not an iterator`],
   [null, /^pow\(\) の 3 番目の引数に 0 は使えません$/,           () => 'pow() 3rd argument cannot be 0'],
   [null, /^pow\(\) の底が、法に対して逆元を持ちません$/,         () => 'base is not invertible for the given modulus'],

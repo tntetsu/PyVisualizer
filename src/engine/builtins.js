@@ -9,7 +9,7 @@ import {
   intOp, normInt, makeSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED, ELLIPSIS,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator, clearKeys, userHash, hashKey,
-  PyGenerator, PyCoroutine, generatorResume,
+  PyGenerator, PyCoroutine, generatorResume, checkIterResult, instanceNext,
 } from './values.js';
 
 import {
@@ -605,6 +605,9 @@ export const BUILTINS = {
   iter: def('iter', (args, _k, ctx) => {
     argCount('iter', args, 1, 1, ctx.loc);
     if (args[0] instanceof PyIterator || args[0] instanceof PyGenerator) return args[0];
+    // 自作のクラス：__iter__ の結果をそのまま返す。__getitem__ だけなら添字で取り出すイテレーター（台帳 XR-048）
+    if (isInstance(args[0]) && classLookup(args[0].cls, '__iter__') !== undefined) return checkIterResult(callSpecial(args[0], '__iter__'), ctx.loc);
+    if (isInstance(args[0]) && classLookup(args[0].cls, '__getitem__') !== undefined) return new PyIterator('iterator', [], iterate(args[0], ctx.loc));
     const kind = isList(args[0]) ? 'list_iterator' : isTuple(args[0]) ? 'tuple_iterator' : isStr(args[0]) ? 'str_ascii_iterator'
       : isDict(args[0]) ? 'dict_keyiterator' : isSet(args[0]) ? 'set_iterator' : args[0] instanceof PyRange ? 'range_iterator' : 'iterator';
     return new PyIterator(kind, [...iterate(args[0], ctx.loc)]);
@@ -612,6 +615,11 @@ export const BUILTINS = {
   next: def('next', (args, _k, ctx) => {
     argCount('next', args, 1, 2, ctx.loc);
     const it = args[0];
+    if (isInstance(it) && classLookup(it.cls, '__next__') !== undefined) {   // 自作のイテレーター（台帳 XR-048）
+      if (args.length === 1) return callSpecial(it, '__next__');   // StopIteration は、利用者が投げた物のまま
+      const r = instanceNext(it);
+      return r.done ? args[1] : r.value;
+    }
     if (!(it instanceof PyIterator) && !(it instanceof PyGenerator)) throw new PyError('TypeError', `${typeName(it)} はイテレーターではありません`, ctx.loc);
     const r = it instanceof PyGenerator ? generatorResume(it, 'next', null, ctx.loc) : it.step();
     if (!r.done) return r.value;

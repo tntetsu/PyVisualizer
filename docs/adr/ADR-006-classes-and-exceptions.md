@@ -59,3 +59,17 @@ Phase 5 で次を入れる。
 - `sorted` が `__lt__` を呼ぶ順序・回数は CPython と違う（並べ替えのアルゴリズムが違う）。結果は同じ。そのため、この比較は出力だけで行う（`tests/cases/output_sort_objects.py`。`output_` で始まるテストケースは、変数の状態の比較の対象外）
 - コールスタックの見出しでは、引数のインスタンスが `{…}` と表示される（クラス名ではない。JS 版の表示と同じ部品を使うため）
 - 対象外：クラスメソッド・静的メソッド（`@classmethod`・`@staticmethod`。デコレーター全般）、プロパティ、`__slots__`、メタクラス、例外の連鎖（`raise … from …` の `from` は評価するが記録しない）
+
+## 追記（2026-12-13）：__iter__・__next__（イテレーターのプロトコル）
+
+自作のクラスを `for` で回せるようにする書き方（`__iter__`・`__next__`）を足した（台帳 XR-048 の Python の分）。前は `TypeError: 'R' object is not iterable` になっていた。テストは `tests/adr-examples.test.js`（ADR-006 例6・7。2 件とも、足す前のコード（975ba21）で失敗することを確かめた）。
+
+6. `__iter__`（`return self`）と `__next__`（終わりで `raise StopIteration`）を書いた `Countdown(3)` を `for` で回すと `3`・`2`・`1` が出る。`list(Countdown(2))` は `[2, 1]`、`sum(Countdown(4))` は `10`。`next(it, "end")` は、終わったイテレーターで `"end"` を返す
+7. `for x in Countdown(1):` をステップ実行すると、「人」のステップは `__iter__` の行、`__next__` の中の行に止まり、`for` の行に戻ってから本体に進む。最後の回は `raise StopIteration` の行に止まって、ループが終わる
+
+- **決定**：`__iter__`・`__next__` は、ほかの特殊メソッドと同じく利用者のコードとして実行する（トレースに記録され、ステップ実行で中に入れる）。反復を使うところ（`for`・内包表記・`list()`・`sum()`・`zip()`・`in`・`*` の展開・分割代入など）はすべて同じ入口（`values.js` の `iterate`）を通るので、どこでも使える
+- `__iter__` は、反復を始める時にすぐ呼ぶ（`zip(a, b)` は `a`・`b` の `__iter__` を両方呼んでから `__next__` を呼ぶ。CPython と同じ順）。`__iter__` はイテレーター（`__next__` のある物・`iter(リスト)`・ジェネレーター）を返さなければならず、そうでなければ `TypeError: iter() returned non-iterator of type 'list'`。`__iter__` をジェネレーター関数（`yield`）で書く形も使える
+- `__iter__` がなく `__getitem__` があるクラスは、CPython と同じく添字 0, 1, 2, … で取り出し、`IndexError` で終わる
+- `next(it)` は自作の `__next__` を呼び、利用者の `StopIteration` をそのまま通す。`__next__` のないインスタンスは `TypeError: 'R' object is not an iterator`
+- CPython との比較テストに `semantics_iter_protocol.py`（呼ばれる順を含む。出力と変数の状態の変化）と、例外で終わる 4 本（`__iter__` がリストを返す・`__next__` のないものへの `next()`・最後の `next()` の `StopIteration`・反復できないインスタンス）を足した
+- 見つけたこと（今回の変更とは関係ない）：ループの変数と同じ名前を、後の内包表記で使うと（`for v in xs:` の後に `[v * 2 for v in ys]`）、変数の状態の変化の列が CPython 3.12 と食い違う（CPython 3.12 は内包表記をその場に展開するので、その影響と思われる）。比較テストでは名前を分けた

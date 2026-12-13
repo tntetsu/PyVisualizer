@@ -135,6 +135,15 @@ const MUTATIONS = [
   { name: 'sorted：reverse=True で並べる前に逆にしない（同じ値の要素の順が逆になる）', file: 'src/engine/builtins.js',
     from: '  if (rev) keyed.reverse();\n  keyed.sort(', to: '  keyed.sort(', test: 'tests/oracle.test.js' },
 
+  // 自作のクラスの反復（ADR-006 の追記、台帳 XR-048）
+  { name: '反復：自作の __iter__ を、最初に取り出す時まで遅らせる（zip が __iter__ と __next__ を CPython と違う順に呼ぶ）', file: 'src/engine/values.js',
+    from: "  if (isInstance(v) && classLookup(v.cls, '__iter__') !== undefined) return iterateIterator(callSpecial(v, '__iter__'), loc);\n",
+    to: "  if (isInstance(v) && classLookup(v.cls, '__iter__') !== undefined) return (function* () { yield* iterateIterator(callSpecial(v, '__iter__'), loc); })();\n", test: 'tests/oracle.test.js' },
+  { name: '反復：__iter__ がイテレーターでない物（リストなど）を返しても TypeError にしない', file: 'src/engine/values.js',
+    from: '  if (!isIterator(it)) throw', to: '  if (false) throw', test: 'tests/oracle.test.js' },
+  { name: '反復：next(it, 既定値) で、自作のイテレーターが終わっても既定値を返さない', file: 'src/engine/builtins.js',
+    from: '      return r.done ? args[1] : r.value;', to: '      return r.value;', test: 'tests/oracle.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

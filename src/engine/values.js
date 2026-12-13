@@ -242,7 +242,7 @@ export const isDict  = (v) => v !== null && typeof v === 'object' && v.__type__ 
 export const isFunc  = (v) => (v && v.__type__ === 'JSFunction') || typeof v === 'function';
 
 import {
-  isInstance, isClass, isException, callSpecial, exceptionText, classLookup,
+  isInstance, isClass, isException, callSpecial, exceptionText, classLookup, toPyException, EXCEPTIONS,
 } from './objects.js';
 
 /** 数値を JS の number として取り出す（bool は 0/1、BigInt は近似）。float の計算に使う */
@@ -688,7 +688,16 @@ export function pyCmp(a, b, op, loc) {
 // ── 反復 ──────────────────────────────────────────────────────────────────────
 
 /** for 文や list() などで使う反復。list は Python と同じく、反復中の変更を反映する */
-export function* iterate(v, loc) {
+/**
+ * v の要素を 1 つずつ出す JS のイテレーター。自作のクラスの __iter__ は、ここを呼んだ時にすぐ呼ぶ（CPython の iter() と同じ時。
+ * zip(a, b) は a・b の __iter__ を両方呼んでから __next__ を呼ぶ。台帳 XR-048）
+ */
+export function iterate(v, loc) {
+  if (isInstance(v) && classLookup(v.cls, '__iter__') !== undefined) return iterateIterator(callSpecial(v, '__iter__'), loc);
+  return iterateValue(v, loc);
+}
+
+function* iterateValue(v, loc) {
   if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) yield v[i]; return; }
   if (isStr(v)) { yield* v; return; }
   if (v instanceof PyRange) { for (let i = 0; i < v.length; i++) yield v.at(i); return; }
@@ -698,7 +707,39 @@ export function* iterate(v, loc) {
   // ジェネレーターは 1 つずつ進める（for の本体・list() などと交互に動く。ADR-018）
   if (v instanceof PyGenerator) { for (let r = generatorNext(v, loc); !r.done; r = generatorNext(v, loc)) yield r.value; return; }
   if (isClass(v) && v.enumMembers) { yield* [...v.enumMembers]; return; }   // 列挙型のメンバー（別名を除く。ADR-021）
+  if (isInstance(v) && classLookup(v.cls, '__getitem__') !== undefined) {
+    // __iter__ がなく __getitem__ があれば、0 から順に添字で取り出し、IndexError（か StopIteration）で終わる（CPython と同じ）
+    for (let i = 0; ; i++) {
+      let x;
+      try { x = callSpecial(v, '__getitem__', [i]); } catch (e) { if (raised(e, 'IndexError') || raised(e, 'StopIteration')) return; throw e; }
+      yield x;
+    }
+  }
   throw new PyError('TypeError', `${typeName(v)} は繰り返し（for など）に使えません`, loc);
+}
+
+/** e が Python の例外 name（かその派生）か */
+const raised = (e, name) => toPyException(e)?.cls.mro.includes(EXCEPTIONS[name]) ?? false;
+
+/** __next__ を持つ物（組み込みのイテレーター・ジェネレーター・__next__ のある自作のクラスのインスタンス。台帳 XR-048） */
+export const isIterator = (v) => v instanceof PyIterator || v instanceof PyGenerator || (isInstance(v) && classLookup(v.cls, '__next__') !== undefined);
+
+/** __iter__ が返した物か確かめる（イテレーターでなければ TypeError。CPython の iter() returned non-iterator） */
+export function checkIterResult(it, loc) {
+  if (!isIterator(it)) throw new PyError('TypeError', `__iter__() が返した ${typeName(it)} はイテレーターではありません`, loc);
+  return it;
+}
+
+/** 自作のクラスの __next__ を 1 回呼ぶ（StopIteration なら { done: true }） */
+export function instanceNext(it) {
+  try { return { done: false, value: callSpecial(it, '__next__') }; } catch (e) { if (raised(e, 'StopIteration')) return { done: true, value: undefined }; throw e; }
+}
+
+/** イテレーターを最後まで進める（自作のクラスなら StopIteration が出るまで __next__ を呼ぶ。台帳 XR-048） */
+function iterateIterator(it, loc) {
+  checkIterResult(it, loc);
+  if (!isInstance(it)) return iterateValue(it, loc);
+  return (function* () { for (let r = instanceNext(it); !r.done; r = instanceNext(it)) yield r.value; })();
 }
 
 export function contains(container, item, loc) {

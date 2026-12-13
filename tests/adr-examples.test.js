@@ -142,6 +142,26 @@ test('ADR-006 例5：インスタンスは、画面ではクラス名と属性�
   assert.equal(formatValue(d).replace(/<[^>]+>/g, ''), "Dog{name: 'Rex'}");   // ADR-009 でクラス名を付けた
 });
 
+const COUNTDOWN = 'class Countdown:\n    def __init__(self, n):\n        self.n = n\n    def __iter__(self):\n        return self\n'
+  + '    def __next__(self):\n        if self.n == 0:\n            raise StopIteration\n        self.n -= 1\n        return self.n + 1\n';
+
+test('ADR-006 例6（追記）：__iter__ と __next__ を書いたクラスは、for・list()・sum()・next() で使える', () => {
+  assert.deepEqual(output(COUNTDOWN + 'for x in Countdown(3):\n    print(x)\nprint(list(Countdown(2)), sum(Countdown(4)))\nit = iter(Countdown(1))\nprint(next(it), next(it, "end"))\n'),
+    ['3', '2', '1', '[2, 1] 10', '1 end']);
+});
+
+test('ADR-006 例7（追記）：for の各回で、「人」のステップは __next__ の中の行に止まり、また for の行に戻る', () => {
+  const dbg = new PyDebugger(COUNTDOWN + 'for x in Countdown(1):\n    print(x)\n');
+  const stops = [];
+  while (!dbg.humanStep().done) {
+    const ev = dbg.getCurrentEvent();
+    const top = ev.callStack?.at(-1)?.name ?? '';
+    if (ev.loc.line >= 4) stops.push(`${ev.loc.line}行目${top ? ` ${top}` : ''}`);
+  }
+  // 最初の 2 つの 11 行目は、Countdown(1) を作る前と後（間の __init__ の 3 行目は数えない）
+  assert.deepEqual(stops, ['11行目', '11行目', '5行目 __iter__', '7行目 __next__', '9行目 __next__', '10行目 __next__', '11行目', '12行目', '7行目 __next__', '8行目 __next__']);
+});
+
 // ── ADR-007：import math と input() ─────────────────────────────────────────────
 import { DebuggerAdapter } from 'js-visualizer/src/core/debugger-adapter.js';
 

@@ -16,7 +16,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.7.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.8.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 [GitHub の Release](https://github.com/tntetsu/PyVisualizer/releases) から `py-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './py-interpreter-0.1.7.js';
+import { run } from './py-interpreter-0.1.8.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 Release の `py-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node py-interpreter-cli-0.1.7.mjs program.py                  # 出力を表示する
-node py-interpreter-cli-0.1.7.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
-node py-interpreter-cli-0.1.7.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
+node py-interpreter-cli-0.1.8.mjs program.py                  # 出力を表示する
+node py-interpreter-cli-0.1.8.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
+node py-interpreter-cli-0.1.8.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -72,7 +72,7 @@ node py-interpreter-cli-0.1.7.mjs program.py --trace out.json # トレースを 
 | `repr(value)` | Python の `repr()` と同じ文字列 |
 | `typeName(value)` | Python の `type(x).__name__` と同じ文字列 |
 | `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
-| `VERSION` | 版（`'0.1.7'`） |
+| `VERSION` | 版（`'0.1.8'`） |
 | `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、PyVisualizer のコミット） |
 
 ### run(source, options?)
@@ -296,6 +296,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | 版 | 日付 | 内容 |
 |---|---|---|
+| 0.1.8 | 2026-12-13 | 名前付きタプル：`collections.namedtuple`（`defaults=` も）・`typing.NamedTuple`（クラスの書き方、`NamedTuple("P", [...])`）を使えるようにした（前は `ImportError`・`NotImplemented`）。添字・比較・`hash`・辞書のキーは tuple と同じで、フィールドの名前・`_asdict()`・`_replace()`・`_make()`・`match` のクラスのパターンも使える。値の JSON に足す形：名前付きタプルは `type: "tuple"` のまま `class`・`fields` を足す。`typeName()` はクラスの名前。ほかの値の形は 0.1.7 と同じ。[ADR-023](adr/ADR-023-namedtuple.md) |
 | 0.1.7 | 2026-12-13 | `itertools`（`count`・`chain`・`groupby`・`islice`・`product`・`permutations`・`combinations` など 19 個）・`functools`（`reduce`・`partial`・`lru_cache`・`cache`・`wraps`・`total_ordering`・`cmp_to_key`）・`typing`（型を値として扱う。repr は CPython 3.12 と同じ）・`from __future__ import annotations` を import できるようにした。組み込みの `list[int]`・`int \| None` も使える。`lru_cache` でキャッシュに当たった呼び出しは、中の関数を呼ばずトレースにフレームを作らない。クラスの `__mro__`。`typing.NamedTuple` はまだ扱えない（Known Limitations）。トレースの形は 0.1.6 と同じ（新しい値は、asyncio のタスクと同じく repr の写しで入る）。[ADR-022](adr/ADR-022-itertools-functools-typing.md) |
 | 0.1.6 | 2026-12-13 | 自作のクラスの `__iter__`・`__next__`（イテレーターのプロトコル）を、`for`・内包表記・`list()`・`sum()`・`zip()`・`in`・`iter()`・`next()` などで使えるようにした（前は `TypeError: ... is not iterable`）。`__iter__`・`__next__` は利用者の関数としてトレースにフレームを作る。`__iter__` はイテレーターを返さなければ `TypeError`（`iter() returned non-iterator of type ...`）。`__getitem__` だけのクラスも、添字 0 から `IndexError` まで反復できる。トレースの形は 0.1.5 と同じ。[ADR-006](adr/ADR-006-classes-and-exceptions.md) の追記 |
 | 0.1.5 | 2026-12-13 | `heapq`（`heappush`・`heappop`・`heapify`・`heapreplace`・`heappushpop`・`nlargest`・`nsmallest`・`merge`）を import できるようにした（ヒープはただのリスト。途中の並びと `__lt__` の呼ばれる順は CPython と同じ）。`sorted`・`list.sort` の `reverse=True` で、同じ値の要素が元の順のままになった（前は逆。CPython と同じく、並べる前にも逆にするので、自作の `__lt__` の呼ばれ方と止まる所も変わる）。import できないモジュールの案内の一覧に `heapq`。トレースの形は 0.1.4 と同じ。[ADR-013](adr/ADR-013-more-modules.md) の追記 |

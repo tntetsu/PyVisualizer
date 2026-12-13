@@ -16,7 +16,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.11.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.12.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 Download `py-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/PyVisualizer/releases) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './py-interpreter-0.1.11.js';
+import { run } from './py-interpreter-0.1.12.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 `py-interpreter-cli-X.Y.Z.mjs` in the Releases (one file with the library bundled in).
 
 ```bash
-node py-interpreter-cli-0.1.11.mjs program.py                  # print the output
-node py-interpreter-cli-0.1.11.mjs program.py input.txt        # input() reads input.txt line by line
-node py-interpreter-cli-0.1.11.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
+node py-interpreter-cli-0.1.12.mjs program.py                  # print the output
+node py-interpreter-cli-0.1.12.mjs program.py input.txt        # input() reads input.txt line by line
+node py-interpreter-cli-0.1.12.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
 ```
 
 | Option | Meaning |
@@ -72,7 +72,7 @@ Only the following exports are promised. The engine's internals (the internal re
 | `repr(value)` | The same string as Python's `repr()` |
 | `typeName(value)` | The same string as Python's `type(x).__name__` |
 | `traceToJSON(trace, options?)` | Convert a whole trace into JSON-ready form (for storing learning logs) |
-| `VERSION` | The version (`'0.1.11'`) |
+| `VERSION` | The version (`'0.1.12'`) |
 | `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (tag and commit of the shared core, PyVisualizer commit) |
 
 ### run(source, options?)
@@ -297,6 +297,7 @@ Old versions are not patched (a fix is a new PATCH). The contents behind a pinne
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.1.12 | 2026-12-14 | `vars(obj)` now works (before, `NameError`). `vars(obj)` and `obj.__dict__` are one dict per instance: writing to the dict changes the instance attributes, and changing the attributes shows in the dict (before, `obj.__dict__` was a copy and `self.__dict__.update(...)` silently did nothing). `vars()` without an argument and `vars()` of a class or module raise `NotImplemented`; a value without `__dict__` raises `TypeError`. The trace format and the value JSON are the same as 0.1.11. [ADR-027](adr/ADR-027-vars-instance-dict.md) (Japanese) |
 | 0.1.11 | 2026-12-14 | `functools.cached_property` now works (before, `ImportError`). The method is called only on the first access (it makes a frame in the trace), and the result is stored as an instance attribute of the same name; later accesses do not call the method. `del` makes the next access compute it again. The trace format and the value JSON are the same as 0.1.10 (a `cached_property` class attribute appears as a repr copy). [ADR-026](adr/ADR-026-cached-property.md) (Japanese) |
 | 0.1.10 | 2026-12-13 | `int` (and `bool`) methods `bit_length()`, `bit_count()`, `as_integer_ratio()`, `is_integer()`, `conjugate()` and attributes `real`, `imag`, `numerator`, `denominator`, and `float` methods `is_integer()`, `as_integer_ratio()` (the exact fraction), `conjugate()` and attributes `real`, `imag` now work (before, `AttributeError`). Passing arguments raises the same `TypeError` as CPython; `as_integer_ratio()` of `nan` or infinity raises `ValueError` or `OverflowError`. They also work on `IntEnum` members. The trace format and the value JSON are the same as 0.1.9. [ADR-025](adr/ADR-025-int-float-methods.md) (Japanese) |
 | 0.1.9 | 2026-12-13 | `enum.IntEnum` and `enum.StrEnum` now work (before, `NotImplemented`). Members behave like their values (`int`, `str`) in arithmetic, comparison, `hash`, dict keys, indexing, `int()`, `len()`, `str` methods and formatting; `str()`, `print` and f-strings give the value, and `repr` gives `<Priority.HIGH: 3>`. `auto()` in a `StrEnum` gives the lowercased name. A wrong value raises `ValueError` or `TypeError`. `Flag` and `IntFlag` are not supported yet (Known Limitations). The trace format and the value JSON are the same as 0.1.8 (a member has the same form as an `Enum` member). [ADR-024](adr/ADR-024-intenum-strenum.md) (Japanese) |

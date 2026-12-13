@@ -176,6 +176,12 @@ const MUTATIONS = [
   { name: 'int：メソッドに渡した引数を黙って捨てる（n.bit_length(2) が TypeError にならない）', file: 'src/engine/builtins.js',
     from: '    if (noArgs && args.length) throw', to: '    if (false) throw', test: 'tests/oracle.test.js' },
 
+  // functools.cached_property（ADR-026）
+  { name: 'cached_property：結果をインスタンスに入れない（毎回メソッドを呼ぶ）', file: 'src/engine/builtins.js',
+    from: '      obj.attrs[name] = v;\n      noteHeapWrite();   // 書き換えの後に知らせる（ADR-016）\n      return v;', to: '      return v;', test: 'tests/oracle.test.js' },
+  { name: 'cached_property：インスタンスの属性より先に見る（入れた値・上書きした値を無視して呼び直す）', file: 'src/engine/builtins.js',
+    from: "    if (Object.prototype.hasOwnProperty.call(obj.attrs, name)) return obj.attrs[name];\n    if (name === 'args' && obj.args)", to: "    if (Object.prototype.hasOwnProperty.call(obj.attrs, name) && !isCachedProperty(cv)) return obj.attrs[name];\n    if (name === 'args' && obj.args)", test: 'tests/oracle.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

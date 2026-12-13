@@ -260,7 +260,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `ascii` | `ascii("a")` | NameError |
 | `aiter`・`anext` | `anext(it)` | NameError |
 
-ほかに、`breakpoint`・`help` などの対話用の組み込み関数もない。使えるモジュールの中でも、`itertools.tee`・`functools.cached_property`・`functools.singledispatch` はない（ImportError・AttributeError）。
+ほかに、`breakpoint`・`help` などの対話用の組み込み関数もない。使えるモジュールの中でも、`itertools.tee`・`functools.singledispatch` はない（ImportError・AttributeError）。
 
 扱いが CPython と違うもの：
 

@@ -105,6 +105,28 @@ export class PyPartial {
   }
 }
 
+// ── cached_property（ADR-026） ───────────────────────────────────────────────
+
+/**
+ * @cached_property を付けたメソッド。インスタンスから初めて引いたときにメソッドを呼び、結果をインスタンスの属性（同じ名前）に入れる。
+ * 次からはインスタンスの属性が先に見つかるので、メソッドは呼ばれない（CPython と同じく、データでないデスクリプター）。
+ * 引き方は builtins.js の getAttr が受け持つ
+ */
+export class PyCachedProperty {
+  constructor(fn) { this.fn = fn; }
+  get pyTypeName() { return 'cached_property'; }
+  pyRepr() { return '<functools.cached_property object>'; }
+  toString() { return this.pyRepr(); }
+  pySnapshot() { return snapshotOf(this.pyTypeName, this.pyRepr()); }
+  pyGetAttr(name) {
+    return name === 'func' ? this.fn : undefined;
+  }
+}
+function argCountOne(name, args, loc) {
+  if (args.length !== 1) throw new PyError('TypeError', `${name}() の引数は 1 個ですが、${args.length} 個渡されました`, loc);
+}
+export const isCachedProperty = (v) => v instanceof PyCachedProperty;
+
 // ── total_ordering（CPython の functools.py と同じ組み立て） ────────────────────
 
 const NOT = (v) => !truthy(v);
@@ -179,6 +201,10 @@ export const makeFunctoolsModule = () => ({
     }
     return wrapper;
   })),
+  cached_property: def('cached_property', (args, _k, ctx) => {
+    argCountOne('cached_property', args, ctx.loc);   // 呼べるかは、引いたときに確かめる（CPython と同じ）
+    return new PyCachedProperty(args[0]);
+  }),
   total_ordering: def('total_ordering', totalOrdering),
   cmp_to_key: def('cmp_to_key', cmpToKey),
 });

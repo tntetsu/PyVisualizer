@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-025 -->
+<!-- 反映済み: ADR-026 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -135,6 +135,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **名前付きタプル**（2026-12-13〜） | `collections.namedtuple`・`typing.NamedTuple`（クラスの書き方と `NamedTuple("P", [...])`）。値は tuple にクラスの印を付けたもの（添字・比較・ハッシュは tuple のまま）。メモリのビューはフィールドの名前で見せる。ライブラリの値の JSON は `type: "tuple"` に `class`・`fields` を足す | [ADR-023](adr/ADR-023-namedtuple.md)、`src/engine/lib/namedtuple.js` | `tests/cases/` の 5 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **IntEnum・StrEnum**（2026-12-13〜） | メンバーは列挙型のインスタンスのまま、演算・比較・hash・添字・`in`・反復・書式と数を受け取る組み込み関数の入口で値（int・str）に読み替える。`str()` は値、`repr` は `<P.HIGH: 3>`。StrEnum の `auto()` は名前の小文字 | [ADR-024](adr/ADR-024-intenum-strenum.md)、`src/engine/lib/classlib.js`・`values.js` の `mixinValue` | `tests/cases/` の 3 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **int・float のメソッド**（2026-12-13〜） | `bit_length()`・`bit_count()`・`as_integer_ratio()`・`is_integer()`・`conjugate()` と属性 `real`・`imag`・`numerator`・`denominator`。組み込みの型のメソッドの表に足し、引数を渡すと CPython と同じ `TypeError` | [ADR-025](adr/ADR-025-int-float-methods.md)、`src/engine/builtins.js` の `INT_METHODS`・`FLOAT_METHODS` | `tests/cases/` の 6 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
+| **functools.cached_property**（2026-12-14〜） | 初めて引いたときだけメソッドを呼び、結果をインスタンスの属性（同じ名前）に入れる。次からはインスタンスの属性が先に見つかる（データでないデスクリプター）。`del` で消すと計算し直す | [ADR-026](adr/ADR-026-cached-property.md)、`src/engine/lib/functools.js` の `PyCachedProperty`・`builtins.js` の `getAttr` | `tests/cases/` の 3 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

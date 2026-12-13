@@ -21,6 +21,7 @@ import { noteHeapWrite } from 'js-interpreter/core';   // 書き込みの追跡�
 import { COUNTER_METHODS, DEQUE_METHODS, isDeque } from './lib/collections.js';
 import { checkFrozen } from './lib/classlib.js';
 import { namedTupleField, namedTupleSetAttr } from './lib/namedtuple.js';
+import { isCachedProperty } from './lib/functools.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
 /** 組み込みの型（int・str など）。isinstance の型に使え、repr は <class 'int'> */
@@ -959,6 +960,12 @@ export function getAttr(obj, name, loc) {
     if (name === '__class__') return obj.cls;
     if (obj.cls.enumMembers && (name === '_name_' || name === '_value_')) return obj.attrs[name.slice(1, -1)];   // 列挙型（ADR-021）
     if (name === '__dict__') return makeDict(Object.entries(obj.attrs));
+    if (isCachedProperty(cv)) {   // 初めて引いたときだけメソッドを呼び、結果をインスタンスの属性に入れる（ADR-026）
+      const v = invoke(cv.fn, [obj]);
+      obj.attrs[name] = v;
+      noteHeapWrite();   // 書き換えの後に知らせる（ADR-016）
+      return v;
+    }
     if (cv !== undefined) return fromClass(cv, obj.cls, obj);
     if (obj.cls.enumMixin) {   // IntEnum・StrEnum：int・str のメソッドと属性（ADR-024）
       try { return getAttr(obj.attrs.value, name, loc); } catch (err) { if (!(err instanceof PyError && err.pyType === 'AttributeError')) throw err; }

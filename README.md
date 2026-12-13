@@ -1,6 +1,6 @@
 # PyVisualizer
 
-<!-- 反映済み: ADR-025 -->
+<!-- 反映済み: ADR-026 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — GitHub Pages でホスト中
 
@@ -114,7 +114,7 @@ PyVisualizer は、プログラムを最後まで一気に実行してから、�
 | 関数の引数 | デフォルト引数、キーワード引数、`*args`/`**kwargs`、キーワード専用引数、`f(*xs, **d)` |
 | クラス | `__init__`、メソッド、属性、継承（C3 の MRO）、`super()`、特殊メソッド（`__str__`・`__eq__`・`__lt__`・`__add__`・`__iter__`・`__next__` など）、ユーザー定義の例外、列挙型（`Enum`）、`@dataclass`、抽象クラス（`ABC`・`@abstractmethod`） |
 | 組み込み関数 | `print`、`input`、`len`、`range`、`abs`、`min`、`max`、`sum`、`sorted`、`reversed`、`enumerate`、`zip`、`map`、`filter`、`any`、`all`、`divmod`、`pow`、`round`、`str`、`int`（基数も）、`float`、`bool`、`list`、`tuple`、`dict`、`set`、`repr`、`format`、`hex`/`bin`/`oct`、`chr`、`ord`、`iter`、`next`、`isinstance`、`issubclass`、`type`、`callable`、`id`、`hash`、`hasattr`、`getattr`、`setattr`、`delattr`、`exit`、リスト・文字列・辞書・集合の主なメソッド |
-| モジュール | `math`、`random`（`seed(整数)` で CPython と同じ乱数の列）、`time`、`datetime`（`date`・`datetime`・`timedelta`）、`collections`（`Counter`・`defaultdict`・`deque`・`namedtuple`）、`copy`、`statistics`、`string`、`asyncio`（`run`・`sleep`・`create_task`・`gather`・`wait_for`・`as_completed`・`Queue`・`Lock`・`Event`・`TaskGroup`。ADR-020）、`enum`（`Enum`・`IntEnum`・`StrEnum`・`auto`・`unique`）、`dataclasses`（`dataclass`・`field`・`asdict`・`astuple`・`fields`・`replace`）、`abc`（`ABC`・`ABCMeta`・`abstractmethod`。ADR-021）、`heapq`（`heappush`・`heappop`・`heapify`・`heapreplace`・`heappushpop`・`nlargest`・`nsmallest`・`merge`。ADR-013）、`itertools`（`count`・`cycle`・`chain`・`groupby`・`islice`・`product`・`permutations`・`combinations` など）、`functools`（`reduce`・`partial`・`lru_cache`・`cache`・`wraps`・`total_ordering`・`cmp_to_key`）、`typing`（`Optional`・`Union`・`List`・`Callable`・`TypeVar`・`Generic`・`Protocol`・`TypedDict`・`NamedTuple` など。型注釈は評価しない。ADR-022・023） |
+| モジュール | `math`、`random`（`seed(整数)` で CPython と同じ乱数の列）、`time`、`datetime`（`date`・`datetime`・`timedelta`）、`collections`（`Counter`・`defaultdict`・`deque`・`namedtuple`）、`copy`、`statistics`、`string`、`asyncio`（`run`・`sleep`・`create_task`・`gather`・`wait_for`・`as_completed`・`Queue`・`Lock`・`Event`・`TaskGroup`。ADR-020）、`enum`（`Enum`・`IntEnum`・`StrEnum`・`auto`・`unique`）、`dataclasses`（`dataclass`・`field`・`asdict`・`astuple`・`fields`・`replace`）、`abc`（`ABC`・`ABCMeta`・`abstractmethod`。ADR-021）、`heapq`（`heappush`・`heappop`・`heapify`・`heapreplace`・`heappushpop`・`nlargest`・`nsmallest`・`merge`。ADR-013）、`itertools`（`count`・`cycle`・`chain`・`groupby`・`islice`・`product`・`permutations`・`combinations` など）、`functools`（`reduce`・`partial`・`lru_cache`・`cache`・`wraps`・`total_ordering`・`cmp_to_key`・`cached_property`）、`typing`（`Optional`・`Union`・`List`・`Callable`・`TypeVar`・`Generic`・`Protocol`・`TypedDict`・`NamedTuple` など。型注釈は評価しない。ADR-022・023） |
 | まだ使えないもの | ファイルの読み書き（`open()`）、async ジェネレーター・async の内包表記、`Flag`・`IntFlag`、上の表にないモジュール |
 
 CPython と表示が違うところ：

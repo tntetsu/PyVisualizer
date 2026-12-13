@@ -812,3 +812,14 @@ test('ADR-025 例3：int のメソッドに引数を渡すと TypeError（CPytho
   const src = 'n = 5\nprint(n.bit_length(2))\n';
   assert.equal(errorBox(src, 'en'), 'TypeError: int.bit_length() takes no arguments (1 given) (line 2)');
 });
+
+// ── ADR-026：functools.cached_property ─────────────
+test('ADR-026 例1：cached_property のメソッドは初めて引いたときだけ呼ばれ、2 回目からは入れておいた値が出る', () => {
+  const src = 'from functools import cached_property\nclass Circle:\n    def __init__(self, r):\n        self.r = r\n    @cached_property\n    def area(self):\n        print("計算")\n        return 3 * self.r * self.r\nc = Circle(2)\nprint(c.area)\nprint(c.area)\n';
+  assert.deepEqual(output(src), ['計算', '12', '12']);
+});
+
+test('ADR-026 例2：初めて引いた後は、結果がインスタンスの属性（__dict__）に入り、del で消すと次に引いたとき計算し直す', () => {
+  const src = 'from functools import cached_property\nclass Circle:\n    def __init__(self, r):\n        self.r = r\n    @cached_property\n    def area(self):\n        return 3 * self.r * self.r\nc = Circle(2)\nprint(c.__dict__)\nc.area\nprint(c.__dict__)\nc.r = 10\ndel c.area\nprint(c.area)\n';
+  assert.deepEqual(output(src), ["{'r': 2}", "{'r': 2, 'area': 12}", '300']);
+});

@@ -19,7 +19,7 @@
 | `typing` | `Any`・`Optional`・`Union`・`List`・`Dict`・`Set`・`Tuple`・`Callable`・`Iterable`・`Iterator`・`Sequence`・`Mapping` など、`Literal`・`Final`・`ClassVar`・`Annotated`、`TypeVar`・`Generic`・`Protocol`・`TypedDict`・`NewType`・`cast`・`overload`・`final`・`TYPE_CHECKING`。組み込みの `list[int]`・`int \| None` | `NamedTuple`（「まだ対応していません」で止める）、`isinstance` に typing の型を渡す形、`get_type_hints`・`__annotations__` |
 | `__future__` | `annotations`（型注釈は評価しないので、何もしない） | |
 
-★ `NamedTuple`（と `collections.namedtuple`）は開発でときどき使うが、tuple の派生の値（添字・分割代入・属性の名前）を値の表現（ADR-002）に足す必要があるので、別の段にする。
+★ `NamedTuple`（と `collections.namedtuple`）は開発でときどき使うが、tuple の派生の値（添字・分割代入・属性の名前）を値の表現（ADR-002）に足す必要があるので、別の段にする。→ [ADR-023](ADR-023-namedtuple.md) で入れた（2026-12-13）
 
 ## 利用者に見える例
 

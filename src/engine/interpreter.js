@@ -26,6 +26,7 @@ import {
 } from './objects.js';
 import { importModule } from './modules.js';
 import { typeSubscript, isTypeLike, typeUnion, TypedDictClass, makeTypedDict } from './lib/typing.js';
+import { buildNamedTuple, isNamedTupleClass, namedTupleFromBody, namedTupleFunctional } from './lib/namedtuple.js';
 import { missingItem, isCounter, counterBinop } from './lib/collections.js';
 import {
   finishClass, checkBases, checkEnumRedefine, checkAbstract, isEnumClass, enumLookup, enumByName, ABCMeta,
@@ -541,6 +542,8 @@ export function installInvoker(rt) {
 function* instantiate(cls, args, kwargs, rt, depth, callDepth, loc, env) {
   if (isEnumClass(cls) || cls.isEnumBase) return enumLookup(cls, args, kwargs, loc);   // Color(1) は値からメンバーを引く（ADR-021）
   if (cls.mro.includes(TypedDictClass)) return makeTypedDict(args, kwargs, loc);   // TypedDict のクラスはただの dict を作る（ADR-022）
+  if (cls.namedTupleBase) return namedTupleFunctional(args, kwargs, loc);   // typing.NamedTuple('P', [...])（ADR-023）
+  if (isNamedTupleClass(cls)) return buildNamedTuple(cls, args, kwargs, loc);   // 名前付きタプル（ADR-023）
   checkAbstract(cls, loc);   // 抽象メソッドが残っているクラス（ADR-021）
   const inst = isExceptionClass(cls) ? makeException(cls, args) : makeInstance(cls);
   const init = classLookup(cls, '__init__');
@@ -1262,10 +1265,12 @@ function* _eval(node, env, rt, depth, callDepth) {
       for (const b of node.bases) {
         const v0 = yield ev(b);
         const v = v0?.pyMroEntry ?? v0;   // Generic[T]・Protocol[T]・Stack[int] は、そのクラス（ADR-022）
-        if (isClass(v) && v.namedTupleBase) throw new PyError('NotImplemented', 'typing.NamedTuple はまだ対応していません', b.loc);
         if (!isClass(v)) throw new PyError('TypeError', `基底クラスには クラスを書きます（${typeName(v)} が書かれています）`, b.loc);
         bases.push(v);
       }
+      // class P(NamedTuple):（ADR-023）。ほかの基底と一緒に書く形（Generic など）はまだ扱わない
+      const ntBody = bases.some(b => b.namedTupleBase);
+      if (ntBody && bases.length > 1) throw new PyError('NotImplemented', 'NamedTuple とほかの基底クラスを一緒に書く形 はまだ対応していません', node.loc);
       checkBases(node.id.name, bases, node.loc);   // まだ対応していない列挙型・メンバーのある列挙型の継承（ADR-021）
       let abcMeta = false;
       if (node.metaclass) {   // metaclass=ABCMeta だけを扱う（ADR-021）
@@ -1282,9 +1287,11 @@ function* _eval(node, env, rt, depth, callDepth) {
       if (bases.some(isEnumClass) || bases.some(b => b.isEnumBase)) cenv.enumBody = true;
       const r = yield ev(node.body, cenv);
       if (isSignal(r)) return r;
-      const cls = new PyClass(node.id.name, bases.length ? bases : [ObjectClass], Object.fromEntries(cenv.bindings));
-      // 型注釈を書いた名前の並び（dataclass のフィールド。ADR-021）
-      cls.annotations = node.body.body.map(s => s.annotated).filter(Boolean);
+      // 型注釈を書いた名前の並び（dataclass・NamedTuple のフィールド。ADR-021・023）
+      const annotations = node.body.body.map(s => s.annotated).filter(Boolean);
+      const cls = ntBody ? namedTupleFromBody(node.id.name, annotations, cenv.bindings, node.loc)
+        : new PyClass(node.id.name, bases.length ? bases : [ObjectClass], Object.fromEntries(cenv.bindings));
+      cls.annotations = annotations;
       for (const b of cenv.bindings.values()) {
         // staticmethod・classmethod・property で包んだ関数も、どのクラスのメソッドかを知らせる（super() のため。ADR-012）
         for (const v of [b, b?.fn, b?.fget, b?.fset]) {

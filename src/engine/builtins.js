@@ -20,6 +20,7 @@ import { isModule } from './modules.js';
 import { noteHeapWrite } from 'js-interpreter/core';   // 書き込みの追跡（ADR-016。共通コア）
 import { COUNTER_METHODS, DEQUE_METHODS, isDeque } from './lib/collections.js';
 import { checkFrozen } from './lib/classlib.js';
+import { namedTupleField, namedTupleSetAttr } from './lib/namedtuple.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
 /** 組み込みの型（int・str など）。isinstance の型に使え、repr は <class 'int'> */
@@ -38,6 +39,7 @@ function isInstanceOf(v, t, loc) {
   if (isTuple(t)) return t.some(x => isInstanceOf(v, x, loc));
   if (isClass(t)) {
     if (t === ObjectClass) return true;
+    if (isTuple(v) && v.pyCls) return v.pyCls.mro.includes(t);   // 名前付きタプル（ADR-023）
     return isInstance(v) && v.cls.mro.includes(t);
   }
   if (typeof t === 'function' && t.isType) return TYPE_TESTS[t.pyName]?.(v) ?? false;
@@ -343,6 +345,7 @@ function pyHash(v, loc) {
     return normInt(h === -1n ? -2n : h);
   }
   if (isFloat(v) && Number.isInteger(v.v)) return pyHash(normInt(BigInt(v.v)), loc);
+  if (isTuple(v) && v.pyCls) return pyHash(makeTuple(v), loc);   // 名前付きタプルは同じ要素の tuple と同じ値（ADR-023）
   // インスタンス：利用者の __hash__ の値。__eq__ だけを書いたクラスは TypeError（ADR-017）。既定は同じ物ごとの番号（CPython はアドレスから）
   if (isInstance(v) && !v.cls.valueKey) {
     const h = userHash(v, loc);
@@ -558,6 +561,7 @@ export const BUILTINS = {
     argCount('type', args, 1, 1, ctx.loc);
     const v = args[0];
     if (isInstance(v)) return v.cls;
+    if (isTuple(v) && v.pyCls) return v.pyCls;   // 名前付きタプル（ADR-023）
     const tn = typeName(v);
     return BUILTINS[tn]?.isType ? BUILTINS[tn] : defType(tn, () => { throw new PyError('TypeError', `${tn} は呼び出せません`, ctx.loc); });
   }),
@@ -866,6 +870,7 @@ export function setAttr(obj, name, value, loc) {
       return;
     }
   }
+  if (isTuple(obj) && obj.pyCls) namedTupleSetAttr(obj, name, loc);   // 名前付きタプル（ADR-023）
   if (isInstance(obj) || isClass(obj)) { obj.attrs[name] = value; noteHeapWrite(); return; }   // 書き換えの後に知らせる（ADR-016）
   throw new PyError('AttributeError', `${typeName(obj)} には属性を追加できません`, loc);
 }
@@ -918,6 +923,7 @@ export function getAttr(obj, name, loc) {
   if (isClass(obj)) {
     if (name === '__name__') return obj.name;
     if (name === '__mro__') return makeTuple(obj.mro);   // Generic・Protocol を基底にしたクラスの確かめなど（ADR-022）
+    if (name === '__bases__') return makeTuple(obj.bases);   // 名前付きタプルの (tuple,) など（ADR-023）
     // 列挙型の名前 → メンバーの対応（別名も。CPython は mappingproxy。ADR-021）
     if (name === '__members__' && obj.enumNames) return makeDict([...obj.enumNames]);
     const v = classLookup(obj, name);
@@ -937,6 +943,15 @@ export function getAttr(obj, name, loc) {
     if (v === undefined) throw new PyError('AttributeError', `super() の先に ${name} という属性はありません`, loc);
     if (isProperty(v)) return invoke(v.fget, [obj.self]);
     return isInstance(obj.self) ? fromClass(v, obj.self.cls, obj.self) : fromClass(v, obj.self, null);
+  }
+  // 名前付きタプル：フィールド、クラスの属性（_fields・_asdict・本体に書いたメソッドなど）、tuple のメソッドの順（ADR-023）
+  if (isTuple(obj) && obj.pyCls) {
+    const f = namedTupleField(obj, name);
+    if (f !== undefined) return f;
+    const cv = classLookup(obj.pyCls, name);
+    if (isProperty(cv)) return invoke(cv.fget, [obj]);
+    if (name === '__class__') return obj.pyCls;
+    if (cv !== undefined) return fromClass(cv, obj.pyCls, obj);
   }
   // 組み込みの関数の属性（itertools.chain.from_iterable など。ADR-022）
   if (typeof obj === 'function' && obj.pyAttrs && Object.prototype.hasOwnProperty.call(obj.pyAttrs, name)) return obj.pyAttrs[name];

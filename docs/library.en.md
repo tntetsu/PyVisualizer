@@ -210,6 +210,7 @@ Trace values stay in the engine's internal representation, which is not promised
 | `float` | `{"type": "float", "value": 2.5}` (`inf`, `-inf`, `nan` as strings) |
 | `str`, `bool`, `None` | A string, a boolean, `null` |
 | `list`, `tuple`, `set`, `deque` | `{"type": "list", "items": [...]}` (only `type` differs; `deque` also has `maxlen`) |
+| Named tuples (`namedtuple`, `NamedTuple`) | `{"type": "tuple", "class": "Point", "fields": ["x", "y"], "items": [...]}` (the tuple form plus `class` and `fields`; ADR-023) |
 | `dict`, `Counter`, `defaultdict` | `{"type": "dict", "entries": [[key, value], ...]}` (`Counter` etc. add `"subtype": "Counter"`) |
 | Instances | `{"type": "object", "class": "Dog", "attrs": {...}}` (`datetime` etc. add `"module"`) |
 | Exception instances | `{"type": "exception", "class": "ValueError", "args": [...], "attrs": {...}}` |
@@ -246,7 +247,6 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | Nested format specs in f-strings | `f"{x:{w}}"` | SyntaxError (not supported) |
 | Named `%` formats | `"%(n)s" % {"n": 1}` | NotImplemented (not supported) |
 | Reading and writing files | `open("a.txt")` | NotImplemented (not supported) |
-| `typing.NamedTuple` (and `collections.namedtuple`) | `from typing import NamedTuple\nclass P(NamedTuple):\n    x: int` | NotImplemented (not supported) |
 | Modules other than these 16 (and `__future__`): `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string`, `asyncio`, `enum`, `dataclasses`, `abc`, `heapq`, `itertools`, `functools`, `typing` | `import re` | ModuleNotFoundError |
 | `eval`, `exec`, `compile` | `eval("1")` | NameError |
 | `frozenset` | `frozenset([1])` | NameError |

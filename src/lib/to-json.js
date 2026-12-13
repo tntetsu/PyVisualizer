@@ -88,6 +88,11 @@ export function createEncoder(roots) {
       if (v.subtype) out.subtype = v.subtype;   // Counter・defaultdict
       out.entries = v.keys.map((k, i) => [encode(k), encode(v.values[i])]);
     } else if (Array.isArray(v)) {
+      if (v.pyCls) {   // 名前付きタプル：type は tuple のまま、クラスの名前とフィールドの名前を足す（ADR-023）
+        out.type = 'tuple';
+        out.class = v.pyCls.name;
+        out.fields = [...v.pyCls.mro.find(c => c.namedTuple).namedTuple.fields];
+      }
       out.items = v.map(encode);
       if (v.__pydeque__ && v.maxlen != null) out.maxlen = v.maxlen;
     } else {   // インスタンス

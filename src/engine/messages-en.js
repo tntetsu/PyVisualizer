@@ -26,7 +26,6 @@ const wasWere = (n) => (Number(n) === 1 ? 'was' : 'were');
 
 /** 未対応の構文の名前（PyUnsupportedError の what） */
 const UNSUPPORTED = [
-  [/^typing\.NamedTuple$/,              () => 'typing.NamedTuple'],   // ADR-022
   [/^式「(.*)」$/s,                     (x) => `the expression '${x}'`],
   [/^型注釈$/,                          () => 'type annotations'],
   [/^基底クラスの指定「(.*)」$/s,        (x) => `the base class specification '${x}'`],
@@ -59,7 +58,9 @@ const UNSUPPORTED = [
   [/^enum\.(\w+)$/,                       (x) => `enum.${x}`],   // ADR-021
   [/^Enum\(…\) で列挙型を作る書き方$/,     () => 'creating an enum by calling Enum(…)'],
   [/^ABCMeta 以外の metaclass$/,           () => 'metaclasses other than ABCMeta'],
-  [/^(field|dataclass)\(\) の引数 (\w+)$/, (f, k) => `the ${f}() argument '${k}'`],
+  [/^(field|dataclass|namedtuple)\(\) の引数 (\w+)$/, (f, k) => `the ${f}() argument '${k}'`],   // namedtuple は ADR-023
+  [/^NamedTuple とほかの基底クラスを一緒に書く形$/, () => 'NamedTuple with other base classes'],   // ADR-023
+  [/^NamedTuple\(名前, \[\(フィールド, 型\), …\]\) 以外の呼び方$/, () => 'calling NamedTuple() other than NamedTuple(name, [(field, type), ...])'],   // ADR-023
 ];
 
 /**
@@ -352,6 +353,19 @@ const PATTERNS = [
   [null, /^(\w+)\(\) には dataclass のインスタンスを渡します（(.*) が渡されました）$/s, (f) => `${f}() should be called on dataclass instances`],
   [null, /^fields\(\) には dataclass かそのインスタンスを渡します（(.*) が渡されました）$/s, () => 'must be called with a dataclass type or instance'],
 
+  // ── 名前付きタプル（lib/namedtuple.js。ADR-023） ──
+  [null, /^名前付きタプルのフィールド \S+ には代入できません$/,             () => "can't set attribute"],
+  [null, /^ないフィールドの名前です：(\[.*\])$/s,                         (l) => `Got unexpected field names: ${l}`],
+  [null, /^引数は (\d+) 個ですが、(\d+) 個渡されました$/,                  (n, m) => `Expected ${n} arguments, got ${m}`],
+  [null, /^型の名前とフィールドの名前には識別子を書きます（(.*)）$/s,        (n) => `Type names and field names must be valid identifiers: ${n}`],
+  [null, /^型の名前とフィールドの名前にキーワードは使えません（(.*)）$/s,    (n) => `Type names and field names cannot be a keyword: ${n}`],
+  [null, /^フィールドの名前を _ で始めることはできません（(.*)）$/s,         (n) => `Field names cannot start with an underscore: ${n}`],
+  [null, /^フィールドの名前 (.*) が重なっています$/s,                        (n) => `Encountered duplicate field name: ${n}`],
+  [null, /^フィールドの数より多くの既定値が渡されました$/,                   () => 'Got more default values than field names'],
+  [null, /^既定値のないフィールド (\S+) は、既定値のあるフィールド (\S+) の後に書けません$/, (b, a) => `Non-default namedtuple field ${b} cannot follow default field ${a}`],
+  [null, /^namedtuple\(\) の位置引数は 2 個ですが、(\d+) 個渡されました$/,   (n) => `namedtuple() takes 2 positional arguments but ${n} were given`],
+  [null, /^namedtuple\(\) に (\S+) という引数はありません$/,                (k) => `namedtuple() got an unexpected keyword argument '${k}'`],
+  [null, /^NamedTuple\(\) のフィールドは \(名前, 型\) の組で書きます$/,     () => 'NamedTuple() fields must be (name, type) pairs'],
   // ── itertools・functools・typing（lib/itertools.js・functools.js・typing.js。ADR-022） ──
   [null, /^count\(\) には数を渡します（(\S+) が渡されました）$/,      () => 'a number is required'],
   [null, /^batched\(\) の n には 1 以上の数を書きます$/,             () => 'n must be at least one'],

@@ -210,6 +210,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `float` | `{"type": "float", "value": 2.5}`（`inf`・`-inf`・`nan` は文字列） |
 | `str`・`bool`・`None` | 文字列・真偽値・`null` |
 | `list`・`tuple`・`set`・`deque` | `{"type": "list", "items": [...]}`（`type` だけ違う。`deque` は `maxlen` も） |
+| 名前付きタプル（`namedtuple`・`NamedTuple`） | `{"type": "tuple", "class": "Point", "fields": ["x", "y"], "items": [...]}`（tuple の形に `class`・`fields` を足したもの。ADR-023） |
 | `dict`・`Counter`・`defaultdict` | `{"type": "dict", "entries": [[key, value], ...]}`（`Counter` などは `"subtype": "Counter"`） |
 | インスタンス | `{"type": "object", "class": "Dog", "attrs": {...}}`（`datetime` などは `"module"` も） |
 | 例外のインスタンス | `{"type": "exception", "class": "ValueError", "args": [...], "attrs": {...}}` |
@@ -246,7 +247,6 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | f 文字列の入れ子の書式指定 | `f"{x:{w}}"` | SyntaxError（not supported） |
 | `%` 書式の名前付きの形 | `"%(n)s" % {"n": 1}` | NotImplemented（not supported） |
 | ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
-| `typing.NamedTuple`（と `collections.namedtuple`） | `from typing import NamedTuple\nclass P(NamedTuple):\n    x: int` | NotImplemented（not supported） |
 | 次の 16 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing` | `import re` | ModuleNotFoundError |
 | `eval`・`exec`・`compile` | `eval("1")` | NameError |
 | `frozenset` | `frozenset([1])` | NameError |

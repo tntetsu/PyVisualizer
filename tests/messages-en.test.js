@@ -140,3 +140,34 @@ for make in bad:
   assert.equal(expected.length, 13);
   assert.deepEqual(output(src, 'en'), expected);
 });
+
+test('ADR-023：名前付きタプルの誤りの文面が、英語表示で CPython と同じ', () => {
+  const src = `from collections import namedtuple
+P = namedtuple("P", "x y")
+p = P(1, 2)
+bad = [
+    lambda: P(1, 2, 3),
+    lambda: P(1, z=3),
+    lambda: P(1, x=3),
+    lambda: p.z,
+    lambda: setattr(p, "z", 1),
+    lambda: p._replace(z=1),
+    lambda: P._make([1]),
+    lambda: namedtuple("Q", "a 1b"),
+    lambda: namedtuple("Q", "a class"),
+    lambda: namedtuple("Q", "a _b"),
+    lambda: namedtuple("Q", "a a"),
+    lambda: namedtuple("Q", "a b", defaults=[1, 2, 3]),
+    lambda: namedtuple("1Q", "a"),
+    lambda: namedtuple(5, "a"),
+]
+for make in bad:
+    try:
+        make()
+    except (TypeError, AttributeError, ValueError) as e:
+        print(type(e).__name__, e)
+`;
+  const expected = execFileSync('python3', ['-'], { input: src, encoding: 'utf8' }).trimEnd().split('\n');
+  assert.equal(expected.length, 14);
+  assert.deepEqual(output(src, 'en'), expected);
+});

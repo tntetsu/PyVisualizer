@@ -35,6 +35,9 @@ export function localizePythonError(message, lang) {
   return messageToEnglish(message) ?? localizeErrorMessage(message, lang);
 }
 
+/** 名前付きタプルのフィールドの名前（ADR-023） */
+const ntFields = (v) => v.pyCls.mro.find(c => c.namedTuple).namedTuple.fields;
+
 /** Python の値の見せ方（JSVisualizer の ValueModel） */
 export const pythonValueModel = {
   kind(v) {
@@ -74,6 +77,7 @@ export const pythonValueModel = {
   entries(v) {
     if (isDict(v)) return v.keys.map((k, i) => [repr(k), v.values[i]]);
     if (isInstance(v)) return [...(isException(v) ? [['args', v.args]] : []), ...Object.entries(v.attrs)];
+    if (isTuple(v) && v.pyCls) return ntFields(v).map((f, i) => [f, v[i]]);   // 名前付きタプルはフィールドの名前で（ADR-023）
     if (Array.isArray(v)) return v.map((x, i) => [i, x]);
     return Object.entries(v).filter(([k]) => !k.startsWith('__'));
   },
@@ -87,6 +91,7 @@ export const pythonValueModel = {
     if (isInstance(v)) return v.cls.name;
     if (isDict(v)) return `${v.subtype ?? 'dict'}[${v.keys.length}]`;   // Counter・defaultdict（ADR-013）
     if (v.__pydeque__) return `deque[${v.length}]`;
+    if (isTuple(v) && v.pyCls) return v.pyCls.name;   // 名前付きタプル（ADR-023）
     if (isTuple(v)) return `tuple[${v.length}]`;
     if (isSet(v)) return `set[${v.length}]`;
     if (Array.isArray(v)) return `list[${v.length}]`;
@@ -96,6 +101,7 @@ export const pythonValueModel = {
     if (isInstance(v)) return v.cls.name;
     if (isDict(v)) return v.subtype ?? 'dict';
     if (v.__pydeque__) return 'deque';
+    if (isTuple(v) && v.pyCls) return v.pyCls.name;
     if (isTuple(v)) return 'tuple';
     if (isSet(v)) return 'set';
     if (Array.isArray(v)) return 'list';
@@ -105,6 +111,7 @@ export const pythonValueModel = {
     if (isDict(v) && v.subtype === 'Counter') return ['Counter({', '})'];   // ADR-013
     if (isDict(v)) return ['{', '}'];
     if (Array.isArray(v) && v.__pydeque__) return ['deque([', '])'];
+    if (isTuple(v) && v.pyCls) return [`${v.pyCls.name}(`, ')'];   // P(x: 1, y: 2)（ADR-023）
     if (isTuple(v)) return ['(', ')'];
     if (isSet(v)) return ['{', '}'];   // set は JS の配列で表す（sequence）。かっこだけ { }
     if (Array.isArray(v)) return ['[', ']'];
@@ -114,7 +121,7 @@ export const pythonValueModel = {
   // Python の書き方：かっこの内側に空白を入れない（{'a': 1}）、空の集合は set()、1 要素の tuple は (1,)（ADR-009）
   padMapping: false,
   emptyText: (v) => (isSet(v) ? 'set()' : isDict(v) && v.subtype === 'Counter' ? 'Counter()' : null),
-  trailingComma: (v, count) => isTuple(v) && count === 1,
+  trailingComma: (v, count) => isTuple(v) && !v.pyCls && count === 1,
   /** ジェネレーターの実行の流れの番号（メモリのビューが、yield で止まっているジェネレーターの箱へ矢印を引く。ADR-018） */
   flowOf: (v) => (v instanceof PyGenerator || v?.__type__ === 'PySnapshot' ? v.flowId : null),
 };

@@ -757,3 +757,26 @@ test('ADR-022 例3：typing の型を値として使え（型の別名・Optiona
   assert.deepEqual(output(src), ['list[float] typing.Optional[float] 1.5']);
   assert.equal(shown(src, 'Vector'), 'list[float]');
 });
+
+// ── ADR-023：名前付きタプル（collections.namedtuple・typing.NamedTuple） ─────────────
+import { pythonValueModel } from '../src/lang/python.js';
+
+test('ADR-023 例1：namedtuple で作った値は、フィールドの名前で読め、print では Point(x=3, y=4) と出る', () => {
+  const src = 'from collections import namedtuple\nPoint = namedtuple("Point", "x y")\np = Point(3, 4)\nprint(p, p.x + p.y, p[0])\n';
+  assert.deepEqual(output(src), ['Point(x=3, y=4) 7 3']);
+});
+
+test('ADR-023 例2：class Employee(NamedTuple) に既定値とメソッドを書ける', () => {
+  const src = 'from typing import NamedTuple\nclass Employee(NamedTuple):\n    name: str\n    dept: str = "dev"\n    def title(self):\n        return self.name + "/" + self.dept\ne = Employee("ann")\nprint(e, e.title())\n';
+  assert.deepEqual(output(src), ["Employee(name='ann', dept='dev') ann/dev"]);
+});
+
+test('ADR-023 例3：変数のビューでは Point(3, 4)、メモリのビューではクラスの名前 Point とフィールドの名前 x・y で見せる（1 つだけのフィールドに , を付けない）', () => {
+  const src = 'from collections import namedtuple\nPoint = namedtuple("Point", "x y")\np = Point(3, 4)\none = namedtuple("One", "v")(7)\n';
+  assert.equal(shown(src, 'p'), 'Point(3, 4)');
+  assert.equal(shown(src, 'one'), 'One(7)');
+  const dbg = new PyDebugger(src);
+  const p = dbg.trace[dbg.trace.length - 1].env[0].p;
+  assert.equal(pythonValueModel.label(p), 'Point');
+  assert.deepEqual(pythonValueModel.entries(p), [['x', 3], ['y', 4]]);
+});

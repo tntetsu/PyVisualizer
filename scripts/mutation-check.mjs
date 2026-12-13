@@ -152,6 +152,14 @@ const MUTATIONS = [
   { name: 'typing：Union[X, None] を typing.Optional[X] と書かない', file: 'src/engine/lib/typing.js',
     from: "        if (this.name === 'Union' && this.args.length === 2 && this.args.includes(null))", to: '        if (false)', test: 'tests/oracle.test.js' },
 
+  // 名前付きタプル（ADR-023）
+  { name: '名前付きタプル：hash を repr から作る（同じ要素の tuple と辞書の同じキーにならない）', file: 'src/engine/builtins.js',
+    from: '  if (isTuple(v) && v.pyCls) return pyHash(makeTuple(v), loc);', to: '', test: 'tests/oracle.test.js' },
+  { name: '名前付きタプル：トレースの写しでクラスの印を落とす（メモリのビューでフィールドの名前が出ない）', file: 'src/engine/values.js',
+    from: "  if (v.pyCls) Object.defineProperty(c, 'pyCls', { value: v.pyCls, enumerable: false });", to: '', test: 'tests/adr-examples.test.js' },
+  { name: 'NamedTuple：既定値のあるフィールドの後の、既定値のないフィールドを許す', file: 'src/engine/lib/namedtuple.js',
+    from: '    else if (defaults.size) throw', to: '    else if (false) throw', test: 'tests/oracle.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

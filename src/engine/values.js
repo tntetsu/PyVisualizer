@@ -218,6 +218,7 @@ export function pyCloneHook(v, clone, seen) {
   seen.set(v, c);
   for (const x of v) c.push(clone(x));
   Object.defineProperty(c, marker, { value: true, enumerable: false });
+  if (v.pyCls) Object.defineProperty(c, 'pyCls', { value: v.pyCls, enumerable: false });   // 名前付きタプルのクラス（ADR-023）
   if (marker === '__pydeque__') Object.defineProperty(c, 'maxlen', { value: v.maxlen, enumerable: false, writable: true });   // deque（ADR-013）
   return marker === '__pytuple__' ? Object.freeze(c) : c;
 }
@@ -250,8 +251,15 @@ export const isDict  = (v) => v !== null && typeof v === 'object' && v.__type__ 
 export const isFunc  = (v) => (v && v.__type__ === 'JSFunction') || typeof v === 'function';
 
 import {
-  isInstance, isClass, isException, callSpecial, exceptionText, classLookup, toPyException, EXCEPTIONS,
+  isInstance, isClass, isException, callSpecial, exceptionText, classLookup, toPyException, EXCEPTIONS, invoke,
 } from './objects.js';
+
+/** 名前付きタプル（lib/namedtuple.js。ADR-023）のクラスに特殊メソッド name があれば呼んで結果を返す。なければ undefined */
+function namedTupleSpecial(v, name) {
+  if (!isTuple(v) || !v.pyCls) return undefined;
+  const m = classLookup(v.pyCls, name);
+  return m === undefined ? undefined : invoke(m, [v]);
+}
 
 /** 数値を JS の number として取り出す（bool は 0/1、BigInt は近似）。float の計算に使う */
 export const num = (v) => (isBool(v) ? (v ? 1 : 0) : isFloat(v) ? v.v : typeof v === 'bigint' ? Number(v) : v);
@@ -515,7 +523,7 @@ export function typeName(v) {
   if (isInt(v)) return 'int';
   if (isFloat(v)) return 'float';
   if (isStr(v)) return 'str';
-  if (isTuple(v)) return 'tuple';
+  if (isTuple(v)) return v.pyCls?.name ?? 'tuple';   // 名前付きタプルはそのクラスの名前（ADR-023）
   if (isSet(v)) return 'set';
   if (Array.isArray(v) && v.__pydeque__ === true) return 'deque';
   if (isList(v)) return 'list';
@@ -585,8 +593,14 @@ export function repr(v, seen = new Set()) {
     return `<${v.__type__ === 'PyStaticMethod' ? 'staticmethod' : 'classmethod'}(${repr(v.fn, seen)})>`;
   }
   if (seen.has(v)) return isDict(v) ? '{...}' : '[...]';
+  const ntRepr = namedTupleSpecial(v, '__repr__');   // 名前付きタプルのクラスの __repr__（ADR-023）
+  if (ntRepr !== undefined) return str(ntRepr);
   seen.add(v);
   try {
+    if (isTuple(v) && v.pyCls) {   // 名前付きタプル：P(x=1, y=2)（ADR-023）
+      const { fields } = v.pyCls.mro.find(c => c.namedTuple).namedTuple;
+      return `${v.pyCls.name}(${fields.map((f, i) => `${f}=${repr(v[i], seen)}`).join(', ')})`;
+    }
     if (isTuple(v)) return v.length === 1 ? `(${repr(v[0], seen)},)` : `(${v.map(x => repr(x, seen)).join(', ')})`;
     if (isSet(v)) return v.length === 0 ? 'set()' : `{${v.map(x => repr(x, seen)).join(', ')}}`;
     if (v.__pydeque__ === true) return `deque([${v.map(x => repr(x, seen)).join(', ')}]${v.maxlen != null ? `, maxlen=${v.maxlen}` : ''})`;
@@ -610,6 +624,8 @@ export function str(v) {
     if (r !== undefined) return str(r);
     if (isException(v) && !classLookup(v.cls, '__repr__')) return exceptionText(v, str, repr);
   }
+  const nt = namedTupleSpecial(v, '__str__');   // 名前付きタプルのクラスの __str__（ADR-023）
+  if (nt !== undefined) return str(nt);
   return repr(v);
 }
 

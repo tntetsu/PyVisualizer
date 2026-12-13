@@ -11,6 +11,7 @@ import {
   pyEq, pyCmp, truthy, floatToRatio, ratioToFloat,
 } from '../values.js';
 import { PyClass, EXCEPTIONS, isInstance, makeInstance, invoke } from '../objects.js';
+import { namedtuple } from './namedtuple.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
 const defType = (name, fn) => { def(name, fn); fn.isType = true; return fn; };
@@ -132,7 +133,7 @@ export const DequeType = defType('deque', (args, kwargs, ctx) => {
   return makeDeque(args[0] === undefined ? [] : [...iterate(args[0], ctx.loc)], maxlen === null ? null : num(maxlen));
 });
 
-export const makeCollectionsModule = () => ({ Counter: CounterType, defaultdict: DefaultDictType, deque: DequeType });
+export const makeCollectionsModule = () => ({ Counter: CounterType, defaultdict: DefaultDictType, deque: DequeType, namedtuple });   // namedtuple は lib/namedtuple.js（ADR-023）
 
 // ── copy ─────────────────────────────────────────────────────────────────────
 

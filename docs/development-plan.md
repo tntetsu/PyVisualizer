@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-022 -->
+<!-- 反映済み: ADR-023 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -132,6 +132,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **async／await と asyncio**（2026-12-11〜） | `async def`・`await`・`async for`・`async with` と `asyncio`（`run`・`sleep`・`create_task`・`gather`・`wait_for`・`as_completed`・`Queue`・`Lock`・`Event`・`TaskGroup`）を、自前のイベントループと仮の時計で CPython と同じ順に動かす。タスク 1 つを実行の流れ 1 本にする（ADR-020、田中さんが 5 点とも推奨の案に決めた）。サンプル 29_asyncio | [ADR-020](adr/ADR-020-async-await-asyncio.md)、`src/engine/asyncio.js` | `tests/cases/async_*.py` の 7 本とサンプルが、出力の順と変数の状態の変化まで CPython と同じ |
 | **enum・dataclasses・abc**（2026-12-13〜） | `enum`（`Enum`・`auto`・`unique`）・`dataclasses`（`dataclass`・`field`・`__post_init__`・`asdict` など）・`abc`（`ABC`・`abstractmethod`）と `...` を、ふつうのクラスとインスタンスの上に作る。作った `__init__` などは組み込みの関数（フレームを作らない）。`IntEnum`・`StrEnum` は別の段（ADR-021、台帳 XR-052） | [ADR-021](adr/ADR-021-enum-dataclasses-abc.md)、`src/engine/lib/classlib.js` | `tests/cases/` の 12 本（`semantics_enum`・`semantics_dataclasses`・`semantics_abc` と誤りの 9 本）が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **itertools・functools・typing**（2026-12-13〜） | `itertools`（遅延のイテレーター。渡した関数を呼ぶ順まで CPython と同じ）・`functools`（`lru_cache`・`partial` は評価器から呼び出しを任される「呼べる物」。`lru_cache` の再帰も CPython と同じ深さまで）・`typing`（型の値。repr は CPython 3.12 と同じ。型注釈は今までどおり評価しない）・`from __future__ import annotations`。`NamedTuple` は別の段（ADR-022） | [ADR-022](adr/ADR-022-itertools-functools-typing.md)、`src/engine/lib/itertools.js`・`functools.js`・`typing.js` | `tests/cases/` の 9 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ（`cmp_to_key` は出力だけ） |
+| **名前付きタプル**（2026-12-13〜） | `collections.namedtuple`・`typing.NamedTuple`（クラスの書き方と `NamedTuple("P", [...])`）。値は tuple にクラスの印を付けたもの（添字・比較・ハッシュは tuple のまま）。メモリのビューはフィールドの名前で見せる。ライブラリの値の JSON は `type: "tuple"` に `class`・`fields` を足す | [ADR-023](adr/ADR-023-namedtuple.md)、`src/engine/lib/namedtuple.js` | `tests/cases/` の 5 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

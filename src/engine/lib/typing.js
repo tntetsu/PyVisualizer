@@ -5,7 +5,7 @@
  * （型の別名 `Vector = list[float]`・`TypeVar`・`Generic[T]` や `Protocol` を基底に書くクラス・`cast`・`NewType`・`TypedDict`）が
  * 動くように作る。型の値は PyTypeExpr 1 つの形で表し、repr は CPython 3.12 と同じ（typing.List[int]・typing.Optional[int]・
  * list[int]・int | None・~T）。評価器は、添字（getItem）・|（binop）・呼び出し（pyCallG）・基底クラス（pyMroEntry）を、ここに任せる。
- * 実行時の型の検査はしない（CPython と同じ）。isinstance に typing の型を渡す形・get_type_hints・NamedTuple はまだ扱わない。
+ * 実行時の型の検査はしない（CPython と同じ）。isinstance に typing の型を渡す形・get_type_hints はまだ扱わない。NamedTuple は lib/namedtuple.js（ADR-023）。
  */
 import { PyError, ELLIPSIS, makeDict, dictEntries, isDict, isStr, repr, typeName, snapshotOf } from '../values.js';
 import { PyClass, ObjectClass, isClass, isInstance } from '../objects.js';

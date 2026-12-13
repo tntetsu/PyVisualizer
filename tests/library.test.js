@@ -213,6 +213,13 @@ for (const [where, L] of [['配布物', () => lib], ['ソース', () => source]]
     for (const k of Object.keys(g)) assert.doesNotThrow(() => JSON.stringify(j(k)), k);
   });
 
+  test(`ADR-023（${where}）：toJSON は、名前付きタプルを type: tuple に class と fields を足して書く。typeName はクラスの名前`, () => {
+    const g = globalsOf('from collections import namedtuple\nPoint = namedtuple("Point", "x y")\np = Point(1, [2])\n');
+    assert.deepEqual(L().toJSON(g.p), { type: 'tuple', class: 'Point', fields: ['x', 'y'], items: [1, { type: 'list', items: [2] }] });
+    assert.equal(L().typeName(g.p), 'Point');
+    assert.equal(L().repr(g.p), 'Point(x=1, y=[2])');
+  });
+
   test(`ADR-019（${where}）：toJSON は、同じオブジェクトを 2 か所から指す所・循環を id と ref で書く`, () => {
     const g = globalsOf('b = [7]\nc = [b, b, [b]]\na = [1]\na.append(a)\n');
     assert.deepEqual(L().toJSON(g.c), { type: 'list', items: [{ type: 'list', id: 1, items: [7] }, { type: 'ref', id: 1 }, { type: 'list', items: [{ type: 'ref', id: 1 }] }] });

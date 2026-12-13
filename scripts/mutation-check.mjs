@@ -144,6 +144,14 @@ const MUTATIONS = [
   { name: '反復：next(it, 既定値) で、自作のイテレーターが終わっても既定値を返さない', file: 'src/engine/builtins.js',
     from: '      return r.done ? args[1] : r.value;', to: '      return r.value;', test: 'tests/oracle.test.js' },
 
+  // itertools・functools・typing（ADR-022）
+  { name: 'lru_cache：キャッシュに当たっても使わず、いつも関数を呼ぶ', file: 'src/engine/lib/functools.js',
+    from: '    if (this.maxsize !== 0 && dictHas(this.cache, key, h.loc)) {', to: '    if (false) {', test: 'tests/oracle.test.js' },
+  { name: 'islice：次の位置を stop で止めない（stop の先の要素まで読んでしまう）', file: 'src/engine/lib/itertools.js',
+    from: '        if (stop !== null && next > stop) next = stop;\n', to: '', test: 'tests/oracle.test.js' },
+  { name: 'typing：Union[X, None] を typing.Optional[X] と書かない', file: 'src/engine/lib/typing.js',
+    from: "        if (this.name === 'Union' && this.args.length === 2 && this.args.includes(null))", to: '        if (false)', test: 'tests/oracle.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

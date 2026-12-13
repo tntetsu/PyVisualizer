@@ -25,6 +25,7 @@ import {
   classLookup, PyRaise, toPyException, setInvoker, EXCEPTIONS, callSpecial,
 } from './objects.js';
 import { importModule } from './modules.js';
+import { typeSubscript, isTypeLike, typeUnion, TypedDictClass, makeTypedDict } from './lib/typing.js';
 import { missingItem, isCounter, counterBinop } from './lib/collections.js';
 import {
   finishClass, checkBases, checkEnumRedefine, checkAbstract, isEnumClass, enumLookup, enumByName, ABCMeta,
@@ -259,6 +260,7 @@ export function binop(op, a, b, loc) {
         if ((op === '<<' || op === '>>') && num(b) < 0) throw new PyError('ValueError', 'シフトする量に負の数は使えません', loc);
         return intOp(op, a, b);
       }
+      if (op === '|' && isTypeLike(a) && isTypeLike(b) && (a !== null || b !== null)) return typeUnion(a, b);   // int | None（ADR-022）
       break;
   }
   throw new PyError('TypeError', `「${op}」は ${typeName(a)} と ${typeName(b)} の組み合わせには使えません`, loc);
@@ -315,6 +317,10 @@ export function getItem(obj, key, loc) {
   if (obj instanceof PyRange) return obj.at(normIndex(obj, key, loc));
   if (isStr(obj) || isSeq(obj)) return obj[normIndex(obj, key, loc)];
   if (isEnumClass(obj)) return enumByName(obj, key, loc);   // Color['RED']（ADR-021）
+  // 型の添字：typing の List[int]、組み込みの list[int]、Generic のクラスの Stack[int]（ADR-022）
+  if (typeof obj?.pyGetItem === 'function') return obj.pyGetItem(key, loc);
+  const t = typeSubscript(obj, key, loc);
+  if (t !== undefined) return t;
   throw new PyError('TypeError', `${typeName(obj)} には [ ] で添字を付けられません`, loc);
 }
 
@@ -472,6 +478,14 @@ function* callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env = n
     }
   }
   if (isClass(callee)) return yield instantiate(callee, args, kwargs, rt, depth, callDepth, loc, env);
+  // 呼べる物（functools の lru_cache・partial、typing の型など。ADR-022）：呼び出しを任せる。中の関数は駆動役の上で呼ぶ（`yield h.call(…)`）
+  if (callee && typeof callee.pyCallG === 'function') {
+    return yield* callee.pyCallG(args, kwargs, {
+      call: (fn, a, kw = {}) => callFunctionG(fn, a, kw, rt, depth, callDepth, loc, env),
+      isThrow: (r) => r instanceof ThrowSignal,
+      loc, rt,
+    });
+  }
   if (!callee || callee.__type__ !== 'JSFunction') {
     throw new PyError('TypeError', `${typeName(callee)} は関数ではないので呼び出せません`, loc);
   }
@@ -526,6 +540,7 @@ export function installInvoker(rt) {
 /** クラスを呼んでインスタンスを作る（__init__ があれば呼ぶ） */
 function* instantiate(cls, args, kwargs, rt, depth, callDepth, loc, env) {
   if (isEnumClass(cls) || cls.isEnumBase) return enumLookup(cls, args, kwargs, loc);   // Color(1) は値からメンバーを引く（ADR-021）
+  if (cls.mro.includes(TypedDictClass)) return makeTypedDict(args, kwargs, loc);   // TypedDict のクラスはただの dict を作る（ADR-022）
   checkAbstract(cls, loc);   // 抽象メソッドが残っているクラス（ADR-021）
   const inst = isExceptionClass(cls) ? makeException(cls, args) : makeInstance(cls);
   const init = classLookup(cls, '__init__');
@@ -1245,7 +1260,9 @@ function* _eval(node, env, rt, depth, callDepth) {
     case 'ClassDeclaration': {
       const bases = [];
       for (const b of node.bases) {
-        const v = yield ev(b);
+        const v0 = yield ev(b);
+        const v = v0?.pyMroEntry ?? v0;   // Generic[T]・Protocol[T]・Stack[int] は、そのクラス（ADR-022）
+        if (isClass(v) && v.namedTupleBase) throw new PyError('NotImplemented', 'typing.NamedTuple はまだ対応していません', b.loc);
         if (!isClass(v)) throw new PyError('TypeError', `基底クラスには クラスを書きます（${typeName(v)} が書かれています）`, b.loc);
         bases.push(v);
       }

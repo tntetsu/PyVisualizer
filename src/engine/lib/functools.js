@@ -1,0 +1,184 @@
+/**
+ * lib/functools.js — functools（ADR-022）
+ *
+ * - reduce・cmp_to_key・total_ordering・wraps は、組み込みの関数として作る（渡した関数は利用者のコードとして呼び、トレースに残る）
+ * - lru_cache・cache で包んだ関数と partial は「呼べる物」（pyCallG を持つ物）。評価器（callFunctionG）は、呼ばれたら pyCallG に
+ *   呼び出しを任せる。中の関数は評価器の駆動役の上で呼ぶ（`yield h.call(…)`）ので、lru_cache で包んだ再帰も、ふつうの再帰と同じく
+ *   CPython と同じ深さまで動く。キャッシュに当たった呼び出しは、中の関数を呼ばないので、トレースにもフレームが出ない（CPython と同じ）
+ * - 値は pyTypeName・pyRepr・pyGetAttr・pySnapshot を持つ（asyncio の値と同じ形。ADR-020）。トレースには、その時の repr の写しを残す
+ */
+import {
+  PyError, iterate, makeTuple, makeDict, dictHas, dictGet, dictSet, dictDelete, truthy, pyEq, richCompare, repr, num, isInt, isBool,
+  typeName, NOT_IMPLEMENTED, snapshotOf,
+} from '../values.js';
+import { PyClass, ObjectClass, makeInstance, classLookup, isClass, isInstance } from '../objects.js';
+
+const def = (name, fn) => { fn.pyName = name; return fn; };
+
+
+/** 関数の名前（__name__） */
+const nameOf = (fn) => (fn?.__type__ === 'JSFunction' ? (fn.wrappedName ?? fn.name) : typeof fn === 'function' ? (fn.pyName ?? fn.name) : fn?.pyName ?? typeName(fn));
+
+// ── lru_cache・cache ─────────────────────────────────────────────────────────
+
+class CacheInfo {
+  constructor(hits, misses, maxsize, currsize) { Object.assign(this, { hits, misses, maxsize, currsize }); Object.freeze(this); }
+  get pyTypeName() { return 'CacheInfo'; }
+  pyRepr() { return `CacheInfo(hits=${this.hits}, misses=${this.misses}, maxsize=${repr(this.maxsize)}, currsize=${this.currsize})`; }
+  toString() { return this.pyRepr(); }
+  pyGetAttr(name) { return ['hits', 'misses', 'maxsize', 'currsize'].includes(name) ? this[name] : undefined; }
+  pySnapshot() { return snapshotOf('CacheInfo', this.pyRepr()); }
+}
+
+export class PyLruWrapper {
+  /** maxsize：null なら上限なし（cache） */
+  constructor(fn, maxsize) {
+    this.fn = fn;
+    this.maxsize = maxsize;
+    this.cache = makeDict();
+    this.hits = 0;
+    this.misses = 0;
+    this.pyName = nameOf(fn);
+  }
+  get pyTypeName() { return 'functools._lru_cache_wrapper'; }
+  /** メソッドに付けたときは、インスタンスに結び付ける（CPython の __get__） */
+  get pyBindable() { return true; }
+  pyRepr() { return '<functools._lru_cache_wrapper object>'; }
+  toString() { return this.pyRepr(); }
+  pySnapshot() { return snapshotOf(this.pyTypeName, `<functools._lru_cache_wrapper object>`); }
+  /** 呼び出し：キャッシュに当たれば中の関数を呼ばない。外れれば呼んで覚え、上限を超えたら最も古く使った物を捨てる */
+  * pyCallG(args, kwargs, h) {
+    const kw = Object.entries(kwargs);
+    const key = makeTuple([makeTuple(args), makeTuple(kw.map(([k, v]) => makeTuple([k, v])))]);
+    if (this.maxsize !== 0 && dictHas(this.cache, key, h.loc)) {
+      this.hits++;
+      const v = dictGet(this.cache, key, h.loc);
+      if (this.maxsize !== null) { dictDelete(this.cache, key, h.loc); dictSet(this.cache, key, v, h.loc); }   // 最近使った物を後ろへ
+      return v;
+    }
+    this.misses++;
+    const r = yield h.call(this.fn, args, kwargs);
+    if (h.isThrow(r)) return r;
+    if (this.maxsize !== 0) {
+      dictSet(this.cache, key, r, h.loc);
+      if (this.maxsize !== null && this.cache.keys.length > this.maxsize) dictDelete(this.cache, this.cache.keys[0], h.loc);
+    }
+    return r;
+  }
+  pyGetAttr(name) {
+    switch (name) {
+      case 'cache_info': return def('cache_info', () => new CacheInfo(this.hits, this.misses, this.maxsize, this.cache.keys.length));
+      case 'cache_clear': return def('cache_clear', () => { this.cache = makeDict(); this.hits = 0; this.misses = 0; return null; });
+      case '__wrapped__': return this.fn;
+      case '__name__': return this.pyName;
+      default: return undefined;
+    }
+  }
+}
+
+/** lru_cache の maxsize（None・0 以上の整数。負は 0） */
+function maxsizeArg(v, loc) {
+  if (v === null) return null;
+  if (!(isInt(v) || isBool(v))) throw new PyError('TypeError', 'lru_cache() の maxsize には整数か None を書きます', loc);
+  return Math.max(0, num(v));
+}
+
+const isCallableValue = (v) => typeof v === 'function' || v?.__type__ === 'JSFunction' || isClass(v) || typeof v?.pyCallG === 'function';
+
+// ── partial ──────────────────────────────────────────────────────────────────
+
+export class PyPartial {
+  constructor(fn, args, kwargs) { this.fn = fn; this.args = args; this.kwargs = kwargs; }
+  get pyTypeName() { return 'functools.partial'; }
+  pyRepr() {
+    const parts = [repr(this.fn), ...this.args.map(a => repr(a)), ...Object.entries(this.kwargs).map(([k, v]) => `${k}=${repr(v)}`)];
+    return `functools.partial(${parts.join(', ')})`;
+  }
+  toString() { return this.pyRepr(); }
+  pySnapshot() { return snapshotOf(this.pyTypeName, this.pyRepr()); }
+  * pyCallG(args, kwargs, h) { return yield h.call(this.fn, [...this.args, ...args], { ...this.kwargs, ...kwargs }); }
+  pyGetAttr(name) {
+    if (name === 'func') return this.fn;
+    if (name === 'args') return makeTuple(this.args);
+    if (name === 'keywords') return makeDict(Object.entries(this.kwargs));
+    return undefined;
+  }
+}
+
+// ── total_ordering（CPython の functools.py と同じ組み立て） ────────────────────
+
+const NOT = (v) => !truthy(v);
+/** 足すメソッド：[名前, 元のメソッドの結果 r と self・other から作る値]。Python の and・or と同じく、値をそのまま返す */
+const CONVERT = {
+  __lt__: [['__gt__', (r, ne) => (NOT(r) ? ne() : false)], ['__le__', (r, _ne, eq) => (truthy(r) ? r : eq())], ['__ge__', (r) => NOT(r)]],
+  __le__: [['__ge__', (r, _ne, eq) => (NOT(r) ? true : eq())], ['__lt__', (r, ne) => (truthy(r) ? ne() : r)], ['__gt__', (r) => NOT(r)]],
+  __gt__: [['__lt__', (r, ne) => (NOT(r) ? ne() : false)], ['__ge__', (r, _ne, eq) => (truthy(r) ? r : eq())], ['__le__', (r) => NOT(r)]],
+  __ge__: [['__le__', (r, _ne, eq) => (NOT(r) ? true : eq())], ['__gt__', (r, ne) => (truthy(r) ? ne() : r)], ['__lt__', (r) => NOT(r)]],
+};
+
+function totalOrdering(args, _k, ctx) {
+  const cls = args[0];
+  if (!isClass(cls)) throw new PyError('TypeError', 'total_ordering はクラスに付けます', ctx.loc);
+  const roots = Object.keys(CONVERT).filter(op => classLookup(cls, op) !== undefined);
+  if (!roots.length) throw new PyError('ValueError', 'total_ordering のクラスには < > <= >= のどれかを書きます', ctx.loc);
+  const root = roots.sort().at(-1);   // CPython の max(roots)：__lt__ ＞ __le__ ＞ __gt__ ＞ __ge__
+  for (const [opname, make] of CONVERT[root]) {
+    if (roots.includes(opname)) continue;
+    cls.attrs[opname] = def(opname, ([self, other], _kw, c) => {
+      const r = c.call(classLookup(isInstance(self) ? self.cls : cls, root), [self, other]);
+      if (r === NOT_IMPLEMENTED) return r;
+      return make(r, () => !pyEq(self, other), () => pyEq(self, other));
+    });
+  }
+  return cls;
+}
+
+// ── cmp_to_key ───────────────────────────────────────────────────────────────
+
+function cmpToKey(args, _k, ctx) {
+  const cmp = args[0];
+  const K = new PyClass('KeyWrapper', [ObjectClass], {}, { builtin: true });
+  K.moduleName = 'functools';
+  const ops = { __lt__: '<', __gt__: '>', __le__: '<=', __ge__: '>=' };
+  for (const [name, op] of Object.entries(ops)) {
+    K.attrs[name] = def(name, ([a, b], _kw, c) => richCompare(c.call(cmp, [a.attrs.obj, b.attrs.obj]), 0, op, c.loc));
+  }
+  K.attrs.__eq__ = def('__eq__', ([a, b], _kw, c) => pyEq(c.call(cmp, [a.attrs.obj, b.attrs.obj]), 0));
+  return def('functools.KeyWrapper', ([obj]) => { const inst = makeInstance(K); inst.attrs.obj = obj; return inst; });
+}
+
+export const makeFunctoolsModule = () => ({
+  reduce: def('reduce', (args, _k, ctx) => {
+    if (args.length < 2 || args.length > 3) throw new PyError('TypeError', `reduce() の引数は 2〜3 個ですが、${args.length} 個渡されました`, ctx.loc);
+    const it = iterate(args[1], ctx.loc);
+    let acc;
+    if (args.length === 3) acc = args[2];
+    else {
+      const r = it.next();
+      if (r.done) throw new PyError('TypeError', 'reduce() に空のものを渡すときは、初めの値（3 つ目の引数）が要ります', ctx.loc);
+      acc = r.value;
+    }
+    for (const v of it) acc = ctx.call(args[0], [acc, v]);
+    return acc;
+  }),
+  partial: def('partial', (args, kwargs, ctx) => {
+    if (!args.length || !isCallableValue(args[0])) throw new PyError('TypeError', 'partial() の最初の引数には関数を渡します', ctx.loc);
+    return new PyPartial(args[0], args.slice(1), { ...kwargs });
+  }),
+  // @lru_cache・@lru_cache()・@lru_cache(maxsize=…)
+  lru_cache: def('lru_cache', (args, kwargs, ctx) => {
+    if (args.length === 1 && isCallableValue(args[0]) && !Object.keys(kwargs).length) return new PyLruWrapper(args[0], 128);
+    const maxsize = maxsizeArg(kwargs.maxsize !== undefined ? kwargs.maxsize : args.length ? args[0] : 128, ctx.loc);
+    return def('decorating_function', ([fn]) => new PyLruWrapper(fn, maxsize));
+  }),
+  cache: def('cache', ([fn]) => new PyLruWrapper(fn, null)),
+  wraps: def('wraps', ([wrapped]) => def('update_wrapper', ([wrapper]) => {
+    if (wrapper?.__type__ === 'JSFunction') {
+      wrapper.wrappedName = nameOf(wrapped);   // __name__・repr は包んだ関数の名前（トレースのフレームの名前は、中の関数の名前のまま。CPython と同じ）
+      wrapper.wrapped = wrapped;
+    }
+    return wrapper;
+  })),
+  total_ordering: def('total_ordering', totalOrdering),
+  cmp_to_key: def('cmp_to_key', cmpToKey),
+});

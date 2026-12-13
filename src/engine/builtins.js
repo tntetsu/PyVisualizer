@@ -658,7 +658,7 @@ export const BUILTINS = {
   oct: def('oct', (args, _k, ctx) => radix(args[0], 8, '0o', ctx.loc)),
   callable: def('callable', (args) => {
     const v = args[0];
-    return typeof v === 'function' || isClass(v) || (v != null && v.__type__ === 'JSFunction')
+    return typeof v === 'function' || isClass(v) || (v != null && v.__type__ === 'JSFunction') || typeof v?.pyCallG === 'function'
       || (isInstance(v) && classLookup(v.cls, '__call__') !== undefined);
   }),
   format: def('format', (args, _k, ctx) => { argCount('format', args, 1, 2, ctx.loc); return formatValue(args[0], args[1] ?? '', ctx.loc); }),
@@ -836,10 +836,10 @@ const COUNTER_TABLE = { ...DICT_METHODS, ...COUNTER_METHODS };
 
 /** 関数なら、self を最初の引数として渡すメソッドにする（bound method） */
 function bindMethod(v, self) {
-  const isFn = (v && v.__type__ === 'JSFunction') || typeof v === 'function';
+  const isFn = (v && v.__type__ === 'JSFunction') || typeof v === 'function' || v?.pyBindable === true;   // lru_cache で包んだメソッドも（ADR-022）
   if (!isFn) return v;
   const owner = isClass(self) ? self.name : self.cls?.name ?? typeName(self);
-  return def(`${owner}.${v.name ?? v.pyName}`, (args, kwargs, ctx) => ctx.call(v, [self, ...args], kwargs));
+  return def(`${owner}.${v.wrappedName ?? v.name ?? v.pyName}`, (args, kwargs, ctx) => ctx.call(v, [self, ...args], kwargs));
 }
 
 /** クラスの属性 v を、インスタンス inst（なければクラス cls から）取り出したときの値（staticmethod・classmethod・メソッド。ADR-012） */
@@ -917,6 +917,7 @@ export function getAttr(obj, name, loc) {
   }
   if (isClass(obj)) {
     if (name === '__name__') return obj.name;
+    if (name === '__mro__') return makeTuple(obj.mro);   // Generic・Protocol を基底にしたクラスの確かめなど（ADR-022）
     // 列挙型の名前 → メンバーの対応（別名も。CPython は mappingproxy。ADR-021）
     if (name === '__members__' && obj.enumNames) return makeDict([...obj.enumNames]);
     const v = classLookup(obj, name);
@@ -937,8 +938,11 @@ export function getAttr(obj, name, loc) {
     if (isProperty(v)) return invoke(v.fget, [obj.self]);
     return isInstance(obj.self) ? fromClass(v, obj.self.cls, obj.self) : fromClass(v, obj.self, null);
   }
+  // 組み込みの関数の属性（itertools.chain.from_iterable など。ADR-022）
+  if (typeof obj === 'function' && obj.pyAttrs && Object.prototype.hasOwnProperty.call(obj.pyAttrs, name)) return obj.pyAttrs[name];
   if (typeof obj === 'function' && name === '__name__') return obj.pyName ?? obj.name;
-  if (obj?.__type__ === 'JSFunction' && name === '__name__') return obj.name;   // 自作の関数の名前（デコレーターでよく使う。ADR-012）
+  if (obj?.__type__ === 'JSFunction' && name === '__name__') return obj.wrappedName ?? obj.name;   // 自作の関数の名前（デコレーターでよく使う。ADR-012。functools.wraps で写した名前。ADR-022）
+  if (obj?.__type__ === 'JSFunction' && name === '__wrapped__' && obj.wrapped !== undefined) return obj.wrapped;
   // ジェネレーターの send・close（ADR-018）
   if (obj instanceof PyGenerator && (name === 'send' || name === 'close')) {
     return def(`generator.${name}`, (args, _k, ctx) => {

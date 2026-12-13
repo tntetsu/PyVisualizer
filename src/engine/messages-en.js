@@ -26,6 +26,7 @@ const wasWere = (n) => (Number(n) === 1 ? 'was' : 'were');
 
 /** 未対応の構文の名前（PyUnsupportedError の what） */
 const UNSUPPORTED = [
+  [/^typing\.NamedTuple$/,              () => 'typing.NamedTuple'],   // ADR-022
   [/^式「(.*)」$/s,                     (x) => `the expression '${x}'`],
   [/^型注釈$/,                          () => 'type annotations'],
   [/^基底クラスの指定「(.*)」$/s,        (x) => `the base class specification '${x}'`],
@@ -350,6 +351,34 @@ const PATTERNS = [
   [null, /^frozen の dataclass のフィールド '(.*)' は消せません$/s,   (n) => `cannot delete field '${n}'`],
   [null, /^(\w+)\(\) には dataclass のインスタンスを渡します（(.*) が渡されました）$/s, (f) => `${f}() should be called on dataclass instances`],
   [null, /^fields\(\) には dataclass かそのインスタンスを渡します（(.*) が渡されました）$/s, () => 'must be called with a dataclass type or instance'],
+
+  // ── itertools・functools・typing（lib/itertools.js・functools.js・typing.js。ADR-022） ──
+  [null, /^count\(\) には数を渡します（(\S+) が渡されました）$/,      () => 'a number is required'],
+  [null, /^batched\(\) の n には 1 以上の数を書きます$/,             () => 'n must be at least one'],
+  [null, /^islice\(\) の stop には None か 0 以上の整数を書きます$/, () => 'Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.'],
+  [null, /^islice\(\) の位置には None か 0 以上の整数を書きます$/,   () => 'Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.'],
+  [null, /^islice\(\) の step には None か 1 以上の整数を書きます$/, () => 'Step for islice() must be a positive integer or None.'],
+  [null, /^product\(\) の repeat には 0 以上の数を書きます$/,        () => 'repeat argument cannot be negative'],
+  [null, /^r には整数を書きます（(\S+) が渡されました）$/,           () => 'Expected int as r'],
+  [null, /^r には 0 以上の数を書きます$/,                           () => 'r must be non-negative'],
+  [null, /^(combinations|combinations_with_replacement)\(\) には r（組の長さ）を渡します$/, (f) => `${f}() missing required argument 'r' (pos 2)`],
+  [null, /^reduce\(\) に空のものを渡すときは、初めの値（3 つ目の引数）が要ります$/, () => 'reduce() of empty iterable with no initial value'],
+  [null, /^partial\(\) の最初の引数には関数を渡します$/,             () => 'the first argument must be callable'],
+  [null, /^lru_cache\(\) の maxsize には整数か None を書きます$/,    () => 'Expected first argument to be an integer, a callable, or None'],
+  [null, /^total_ordering はクラスに付けます$/,                      () => 'total_ordering() argument must be a class'],
+  [null, /^total_ordering のクラスには < > <= >= のどれかを書きます$/, () => 'must define at least one ordering operation: < > <= >='],
+  [null, /^型 (\S+) には \[ \] で添字を付けられません$/,            (t) => `type '${t}' is not subscriptable`],
+  [null, /^(.+) にはもう型の引数が付いています$/s,                  (t) => `${t} is not a generic class`],
+  [null, /^typing の (\S+) からは作れません（(\S+)\(\) を使います）$/, (n, b) => `Type ${n} cannot be instantiated; use ${b}() instead`],
+  [null, /^(typing\.\S+) は型の引数を取りません$/,                   (t) => `${t} is not subscriptable`],
+  [null, /^typing\.(\S+) からはインスタンスを作れません$/,
+    (n) => n === 'Any' ? 'Any cannot be instantiated' : n === 'Annotated' ? 'Type Annotated cannot be instantiated.' : `Cannot instantiate typing.${n}`],
+  [null, /^Annotated\[\.\.\.\] には型と付け足しの値の 2 つ以上を書きます$/, () => 'Annotated[...] should be used with at least two arguments (a type and an annotation).'],
+  [null, /^Concatenate の最後の引数は ParamSpec か \.\.\. です$/, () => 'The last parameter to Concatenate should be a ParamSpec variable or ellipsis.'],
+  [null, /^Optional\[\] には型を 1 つ書きます$/,                    () => 'typing.Optional requires a single type.'],
+  [null, /^TypedDict のクラスの位置引数は 1 つまでです（(\d+) 個渡されました）$/, (n) => `dict expected at most 1 argument, got ${n}`],
+  [null, /^TypedDict のクラスには辞書かキーワード引数を渡します（(\S+) が渡されました）$/, (t) => `'${t}' object is not iterable`],
+  [null, /^(TypeVar|NewType)\(\) の最初の引数には名前（文字列）を書きます$/, (f) => `${f} name must be a string`],
 
   // ── heapq（lib/heapq.js。ADR-013 の追記） ──
   [null, /^_heapq\.(\w+)\(\) の引数は 1 つです（(\d+) 個渡されました）$/, (f, n) => `_heapq.${f}() takes exactly one argument (${n} given)`],

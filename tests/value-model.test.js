@@ -197,3 +197,34 @@ test('ADR-021：まだ扱わない書き方は「まだ対応していません�
   assert.equal(stopMessage('from dataclasses import dataclass, field\n\nf = field(kw_only=True)\n'), 'NotImplemented: field() の引数 kw_only はまだ対応していません（3行目）');
   assert.equal(stopMessage('from dataclasses import field\n\nf = field(1)\n'), 'TypeError: field() の引数はキーワードで渡します（3行目）');
 });
+
+test('ADR-022：typing の型・lru_cache・partial・count は、ビューでは中を見せずに repr で書く', () => {
+  const v = lastVars(`from typing import Optional
+from functools import lru_cache, partial
+from itertools import count
+T = Optional[int]
+@lru_cache
+def f(x):
+    return x
+p = partial(f, 1)
+c = count(3)
+next(c)
+`);
+  assert.deepEqual(['T', 'f', 'p', 'c'].map(n => [m.kind(v[n]), m.literal(v[n])]), [
+    ['other', 'typing.Optional[int]'], ['other', '<functools._lru_cache_wrapper object>'],
+    ['other', 'functools.partial(<functools._lru_cache_wrapper object>, 1)'], ['other', 'count(4)'],
+  ]);
+});
+
+test('ADR-022：typing.NamedTuple はまだ対応していない（CPython では動くので、比べるテストにはできない）', () => {
+  assert.equal(stopMessage('from typing import NamedTuple\n\n\nclass P(NamedTuple):\n    x: int\n'), 'NotImplemented: typing.NamedTuple はまだ対応していません（4行目）');
+});
+
+test('ADR-022：itertools の引数の数の誤りは、組み込み関数と同じ文面（CPython は関数ごとに文面が違うので、比べるテストにはできない）', () => {
+  assert.equal(stopMessage('import itertools\n\nitertools.pairwise()\n'), 'TypeError: pairwise() の引数は 1 個ですが、0 個渡されました（3行目）');
+  assert.equal(stopMessage('import itertools\n\nitertools.islice([1])\n'), 'TypeError: islice() の引数は 2〜4 個ですが、1 個渡されました（3行目）');
+});
+
+test('ADR-022：組み込みの型に対応しない typing の型（Iterable・Deque）は呼び出せない（CPython は抽象クラスの文面や deque を作るので、比べるテストにはできない）', () => {
+  assert.equal(stopMessage('import typing\n\ntyping.Iterable()\n'), 'TypeError: typing.Iterable からはインスタンスを作れません（3行目）');
+});

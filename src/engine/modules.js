@@ -1,7 +1,8 @@
 /**
  * modules.js — import できるモジュール（ADR-007・ADR-013）
  *
- * math・random・time・datetime・collections・copy・statistics・string・asyncio（ADR-020）・enum・dataclasses・abc（ADR-021）。
+ * math・random・time・datetime・collections・copy・statistics・string・asyncio（ADR-020）・enum・dataclasses・abc（ADR-021）・
+ * heapq（ADR-013 の追記）・itertools・functools・typing・__future__（ADR-022）。
  * モジュールは PyModule（名前と属性）。スナップショットでは参照を保持する。
  * random（乱数の状態）・time（仮の時計）は実行ごとに状態を持つので、モジュールは実行ごとに作り、
  * 同じ実行の中では同じものを返す（import を 2 回しても同じモジュール）。
@@ -12,6 +13,10 @@ import { makeCollectionsModule, makeCopyModule, makeStatisticsModule, makeString
 import { makeAsyncioModule } from './asyncio.js';
 import { makeEnumModule, makeDataclassesModule, makeAbcModule } from './lib/classlib.js';
 import { makeHeapqModule } from './lib/heapq.js';
+import { makeItertoolsModule } from './lib/itertools.js';
+import { makeFunctoolsModule } from './lib/functools.js';
+import { makeTypingModule, makeFutureModule } from './lib/typing.js';
+import { BUILTINS } from './builtins.js';
 import {
   PyError, makeFloat, floatPow, floatToRatio, ratioToFloat, isInt, isBool, isNum, num, normInt, intOp, typeName, iterate,
 } from './values.js';
@@ -163,8 +168,13 @@ const FACTORIES = {
   dataclasses: makeDataclassesModule,
   abc: makeAbcModule,
   heapq: makeHeapqModule,   // 優先度つきキュー（ADR-013 の追記。台帳 XR-049）
+  itertools: makeItertoolsModule,   // itertools・functools・typing（ADR-022）
+  functools: makeFunctoolsModule,
+  typing: () => makeTypingModule(BUILTINS),
+  __future__: makeFutureModule,   // from __future__ import annotations（型注釈は評価しないので、何もしない）
 };
-export const AVAILABLE_MODULES = Object.keys(FACTORIES);
+// 案内の一覧には __future__ を出さない（import はできる）
+export const AVAILABLE_MODULES = Object.keys(FACTORIES).filter(n => !n.startsWith('__'));
 
 /**
  * モジュールを読み込む。ないものは ModuleNotFoundError。

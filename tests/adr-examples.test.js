@@ -189,7 +189,7 @@ test('ADR-007 例2：入力欄の行が足りないと EOFError になり、入�
 test('ADR-007 例3：import math が使え、用意していないモジュールは ModuleNotFoundError になる（使えるモジュールは ADR-013 で増やした）', () => {
   assert.deepEqual(output('import math\nfrom math import sqrt\nprint(math.floor(2.5), sqrt(2) ** 2 > 1.99)\n'), ['2 True']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記で足した
+    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022 で足した
     return true;
   });
 });
@@ -454,7 +454,7 @@ test('ADR-013 例5：copy.copy は中のリストを共有し、copy.deepcopy �
 test('ADR-013 例6：statistics・string が使え、import できないモジュールは使えるモジュールの一覧を案内する', () => {
   assert.deepEqual(output('import statistics, string\nprint(statistics.mean([72, 88, 95]), statistics.median([3, 1, 2]), string.digits)\n'), ['85 2 0123456789']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記で足した
+    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022 で足した
     return true;
   });
 });
@@ -734,4 +734,26 @@ test('ADR-021 例7：IntEnum などまだ扱わない列挙型を基底にする
   const src = 'from enum import IntEnum\n\nclass N(IntEnum):\n    ONE = 1\n';
   assert.equal(errorBox(src, 'ja'), 'NotImplemented: enum.IntEnum はまだ対応していません（3行目）');
   assert.equal(errorBox(src, 'en'), 'NotImplemented: enum.IntEnum is not supported yet (line 3)');
+});
+
+// ── ADR-022：itertools・functools・typing ─────────────
+
+test('ADR-022 例1：itertools の combinations・groupby が使え、結果は CPython と同じ', () => {
+  const src = 'from itertools import combinations, groupby\nprint(list(combinations("abc", 2)))\nprint([(k, len(list(g))) for k, g in groupby("aaabcc")])\n';
+  assert.deepEqual(output(src), ["[('a', 'b'), ('a', 'c'), ('b', 'c')]", "[('a', 3), ('b', 1), ('c', 2)]"]);
+});
+
+test('ADR-022 例2：@lru_cache を付けた fib(30) は、キャッシュに当たった呼び出しには入らない（fib のフレームは 31 個）', () => {
+  const src = 'from functools import lru_cache\n@lru_cache(maxsize=None)\ndef fib(n):\n    if n < 2:\n        return n\n    return fib(n - 1) + fib(n - 2)\nprint(fib(30))\n';
+  assert.deepEqual(output(src), ['832040']);
+  const dbg = new PyDebugger(src);
+  const frames = new Set();
+  for (const ev of dbg.trace) for (const f of ev.callStack ?? []) if (f.name === 'fib') frames.add(f.callId);
+  assert.equal(frames.size, 31);
+});
+
+test('ADR-022 例3：typing の型を値として使え（型の別名・Optional）、型注釈は評価しない', () => {
+  const src = 'from typing import Optional\nVector = list[float]\ndef mean(xs: Vector) -> Optional[float]:\n    return sum(xs) / len(xs) if xs else None\nprint(Vector, Optional[float], mean([1.0, 2.0]))\n';
+  assert.deepEqual(output(src), ['list[float] typing.Optional[float] 1.5']);
+  assert.equal(shown(src, 'Vector'), 'list[float]');
 });

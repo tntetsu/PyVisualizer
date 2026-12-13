@@ -7,6 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { bodyToEnglish, messageToEnglish } from '../src/engine/messages-en.js';
 import { localizePythonError } from '../src/lang/python.js';
@@ -107,4 +108,35 @@ test('英語表示で実行すると、except で捕まえた例外の str(e) �
   const src = 'try:\n    [1, 2][5]\nexcept IndexError as e:\n    print(e)\n';
   assert.deepEqual(output(src, 'en'), ['list index out of range']);
   assert.deepEqual(output(src, 'ja'), ['list の範囲外の位置 5 を指定しています（長さ 2）']);
+});
+
+test('ADR-022：typing の型に添字・呼び出しができないときの文面と、partial にない属性の文面が、英語表示で CPython と同じ', () => {
+  const src = `import typing
+from functools import partial
+T2 = typing.TypeVar("T2")
+U2 = typing.NewType("U2", int)
+bad = [
+    lambda: typing.Any[int],
+    lambda: typing.NoReturn[int],
+    lambda: typing.Any(),
+    lambda: typing.Optional(),
+    lambda: typing.Optional[int](),
+    lambda: typing.Annotated(),
+    lambda: typing.Annotated[int],
+    lambda: typing.Concatenate[int],
+    lambda: T2(),
+    lambda: T2[int],
+    lambda: U2[int],
+    lambda: (int | None)(),
+    lambda: partial(max, 1).missing,
+]
+for make in bad:
+    try:
+        make()
+    except (TypeError, AttributeError) as e:
+        print(type(e).__name__, e)
+`;
+  const expected = execFileSync('python3', ['-'], { input: src, encoding: 'utf8' }).trimEnd().split('\n');
+  assert.equal(expected.length, 13);
+  assert.deepEqual(output(src, 'en'), expected);
 });

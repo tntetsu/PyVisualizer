@@ -222,6 +222,14 @@ export function pyCloneHook(v, clone, seen) {
   return marker === '__pytuple__' ? Object.freeze(c) : c;
 }
 
+/**
+ * トレースに残す、その時の repr の写し（画面は中を見せずに repr で書く）。asyncio の値の写しと同じ形（ADR-020）。
+ * itertools の count・functools の lru_cache・typing の型などが pySnapshot で返す（ADR-022）
+ */
+export const snapshotOf = (typeName_, text) => Object.freeze({
+  __type__: 'PySnapshot', pyTypeName: typeName_, text, pyRepr() { return this.text; }, toString() { return this.text; },
+});
+
 export function makeTuple(items) {
   const t = [...items];
   Object.defineProperty(t, '__pytuple__', { value: true, enumerable: false });
@@ -571,7 +579,7 @@ export function repr(v, seen = new Set()) {
     if (v.cls.builtin && v.cls.moduleName) return `<${v.cls.moduleName}.${v.cls.name} object>`;
     return `<__main__.${v.cls.name} object>`;
   }
-  if (v.__type__ === 'JSFunction') return v.isLambda ? '<function <lambda>>' : `<function ${v.name}>`;
+  if (v.__type__ === 'JSFunction') return v.isLambda ? '<function <lambda>>' : `<function ${v.wrappedName ?? v.name}>`;   // functools.wraps（ADR-022）
   if (v.__type__ === 'PyProperty') return '<property object>';
   if (v.__type__ === 'PyStaticMethod' || v.__type__ === 'PyClassMethod') {
     return `<${v.__type__ === 'PyStaticMethod' ? 'staticmethod' : 'classmethod'}(${repr(v.fn, seen)})>`;

@@ -246,7 +246,8 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | f 文字列の入れ子の書式指定 | `f"{x:{w}}"` | SyntaxError（not supported） |
 | `%` 書式の名前付きの形 | `"%(n)s" % {"n": 1}` | NotImplemented（not supported） |
 | ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
-| 次の 13 個以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc`・`heapq` | `import re` | ModuleNotFoundError |
+| `typing.NamedTuple`（と `collections.namedtuple`） | `from typing import NamedTuple\nclass P(NamedTuple):\n    x: int` | NotImplemented（not supported） |
+| 次の 16 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing` | `import re` | ModuleNotFoundError |
 | `eval`・`exec`・`compile` | `eval("1")` | NameError |
 | `frozenset` | `frozenset([1])` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
@@ -259,12 +260,14 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `ascii` | `ascii("a")` | NameError |
 | `aiter`・`anext` | `anext(it)` | NameError |
 
-ほかに、`breakpoint`・`help` などの対話用の組み込み関数もない。
+ほかに、`breakpoint`・`help` などの対話用の組み込み関数もない。使えるモジュールの中でも、`itertools.tee`・`functools.cached_property`・`functools.singledispatch` はない（ImportError・AttributeError）。
 
 扱いが CPython と違うもの：
 
 - `input()` で読んだ行が出力に入る（CPython に標準入力をパイプで渡したときは入らない。自動採点で CPython の出力と比べるときは、読んだ行を除く）
 - 列挙型の `__members__` は辞書（CPython は `mappingproxy`）、`dataclasses.fields()` の `Field` は名前だけを持つ（`Field(name='x')`）。dataclass の作った `__init__` はトレースにフレームを作らない（[ADR-021](adr/ADR-021-enum-dataclasses-abc.md)）
+
+- 型注釈は評価しない（`def f(x: Undefined)` の注釈の名前が定義されていなくても動く。CPython で `from __future__ import annotations` を書いたときと同じ）。typing の型は実行時に検査しない（CPython と同じ）。[ADR-022](adr/ADR-022-itertools-functools-typing.md)
 
 使える範囲の全体は [README の「使える Python の範囲」](../README.md#使える-python-の範囲) と同じ。
 

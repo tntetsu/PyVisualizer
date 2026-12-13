@@ -2,7 +2,7 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-13。heapq（0.1.5）・__iter__/__next__（0.1.6）・itertools・functools・typing（0.1.7）・名前付きタプル（0.1.8）を Release・公開。IntEnum・StrEnum（ADR-024）をコミット・push）
+## 0. 最新（2026-12-13。heapq（0.1.5）・__iter__/__next__（0.1.6）・itertools・functools・typing（0.1.7）・名前付きタプル（0.1.8）を Release・公開。IntEnum・StrEnum（ADR-024）をコミット 97cd3de・push）
 
 ### 今の状態
 
@@ -21,7 +21,7 @@
 
 - **名前付きタプル（ADR-023）**：コミット 8aa6ea0（push 済み、CI 49113332471 成功）。**0.1.8**：コミット d70a227（CI 49114230699 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.8 、公開 run 49114409880 成功（Pages の lib/py-interpreter.js は手元の 0.1.8 と同じ。名前付きタプルと値の JSON の class・fields を確かめた）
 - **比較表**（agentic-coding-notes の docs/feature-parity.md）の Python の 2 行を書き換えた（f6e5633。push していない。6df110e・b2ec94d・393fd16 も未 push）
-- **IntEnum・StrEnum（ADR-024。利用者「IntEnum・StrEnum を進めてください」）**：
+- **IntEnum・StrEnum（ADR-024。利用者「IntEnum・StrEnum を進めてください」）**：コミット 97cd3de（push 済み、CI 49116120491 成功）
   - エンジン：classlib.js に IntEnum・StrEnum の基底（印 enumMixinBase、`__str__`・`__format__` は値）、値の検査（IntEnum は int() と同じ、StrEnum は文字列だけ）、StrEnum の auto() は名前の小文字。values.js の `mixinValue` で、truthy・pyEq・richCompare・pyCmp・iterate・contains・辞書のキーの入口で値に読み替え。interpreter.js：binop・単項・getItem・setItem。builtins.js：isinstance・数を受け取る組み込み関数（int・len・range など 13 個）・sum・hash・join・% 書式・format・属性（値の属性を引く）。messages-en に 1 つ
   - テスト：tests/cases に 3 本、ADR-024 例1〜3（入れる前のエンジンで 3 件とも失敗）、ADR-021 例7 を Flag に、わざと壊す確認（mutation）3 通り。`npm test` 803 件通過、compare-tracking 147 本すべて同じ
   - 文書：ADR-024（新規）、写し 6 つの印を ADR-024 に（README・manual の enum の行と「まだ使えないもの」）、library.md／en の扱えないものの例を Flag に、ADR-021 に「ADR-024 で入れた」
@@ -29,7 +29,7 @@
 
 ### 次にやること
 
-1. ADR-024 の重い確認 3 つを田中さんに声をかけてから流す。通ったらコミットするかを尋ねる（push・Release 0.1.9・公開はそのたびに確認）
+1. **0.1.9 の版の書き換え**：コミットした（push していない）。compare-lib-release：0.1.8 との違いは新しい 3 本 × 日英の 6 件だけ。重い確認は通った（coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ）。coverage:check が parse.js のデコレーターの行を「古い登録」と出した（測り方のぶれ。前にも出た。失敗ではないので登録はそのまま）。次は push・Release py-interpreter-v0.1.9・公開を、それぞれ田中さんに尋ねてから
 2. 残りの候補：`itertools.tee`・`functools.cached_property`、int のメソッド（`bit_length()` など）。agentic-coding-notes の 4 つのコミット（6df110e・b2ec94d・393fd16・f6e5633）の push は許可を取ってから
 
 ### 利用者とのやり取りで決まっていること

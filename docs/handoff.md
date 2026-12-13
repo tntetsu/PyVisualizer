@@ -2,7 +2,7 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-13。py-interpreter 0.1.5（heapq）を Release・公開。XR-048 の __iter__/__next__ をコミット・push）
+## 0. 最新（2026-12-13。XR-048 の __iter__/__next__ を 88d52f1 で push（CI 成功）。py-interpreter 0.1.6 の Release・公開の途中）
 
 ### 今の状態
 
@@ -21,7 +21,7 @@
 - 台帳 XR-049 の Py の分を済みと書き足し、feature-parity の Py の行を ✓ に（利用者「台帳 XR-049 を済みにしてコミットしてください」。agentic-coding-notes b2ec94d、push していない。6df110e も未 push）。XR-049 は C++ の分（queue・stack・priority_queue・set）が残るので status は open のまま
 - この引継ぎの更新は文書だけなので、コミット・push せず次の作業と一緒に出す（HAR-008）
 
-- **済み（利用者「XR-048 の __iter__/__next__ を進めてください」→「コミットしてください」「push してください」）**：
+- **済み（利用者「XR-048 の __iter__/__next__ を進めてください」→「コミットしてください」「push してください」でコミット 88d52f1・push 済み、CI 49079216624 成功）**：
   - エンジン：values.js の `iterate` に自作のクラスの道（`__iter__` は反復を始める時にすぐ呼ぶ。`__iter__` がなく `__getitem__` があれば添字 0 から IndexError まで）、`isIterator`・`checkIterResult`・`instanceNext`。builtins.js の `iter`・`next`（既定値つき）。messages-en.js に `iter() returned non-iterator of type` の文型
   - テスト：tests/cases に 5 本（semantics_iter_protocol・error_iter_returns_list・error_next_not_iterator・error_next_stopiteration・error_custom_not_iterable。出力・英語の文面・変数の状態まで CPython と同じ）、adr-examples に「ADR-006 例6・7（追記）」（足す前のコードで 2 件とも失敗することを確かめた）、わざと壊す確認（mutation）の表に 3 通り
   - 文書：ADR-006 に追記、README 日英・manual 日英のクラスの行に `__iter__`・`__next__`、development-plan の公開後の表
@@ -31,8 +31,9 @@
 
 ### 次にやること
 
-1. push の後の CI の結果を確かめる（このセッションで確かめていなければ `gh run list --limit 3`）
-2. Release 0.1.6・公開・台帳 XR-048 の Py の分（feature-parity.md）は、そのたびに確認
+- **作業中（利用者「Release 0.1.6 を作って公開してください」）**：版を上げる変更（version.js・py-interpreter.js・example.html・README 日英・library.md／en の URL と変更の記録の 0.1.6 の行）をした。コミットしていない。compare-lib-release で 0.1.5 との違いは今回足した 3 本 × 日英の 6 件だけ（全 260 件）。npm test 720 件通過、coverage:check 通過、test:dom 29 本・2059 件すべて同じ、わざと壊す確認（mutation）の src/lib の 2 通りも検出
+1. 通ったらコミット（chore: py-interpreter を 0.1.6 に）→ push → CI → `node scripts/build-lib.mjs --release` → `gh release create py-interpreter-v0.1.6`（0.1.5 と同じ形）→ 公開（deploy.yml の workflow_dispatch）→ 公開の lib/ に 0.1.6 があり `__iter__`/`__next__` が動くことを確かめる
+2. 台帳 XR-048 の Py の分（feature-parity.md）は、確認を取ってから（XR-048 は C++ が残るので open のまま）
 3. 残りの候補：`typing`・`itertools`・`functools`、`IntEnum`・`StrEnum`
 
 ### 利用者とのやり取りで決まっていること

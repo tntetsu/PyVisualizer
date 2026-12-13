@@ -239,12 +239,14 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `@` 演算子 | `x = a @ b` | SyntaxError（not supported） |
 | 辞書の `**` 展開 | `d = {**a}` | SyntaxError（not supported） |
 | ドットを含むモジュール名 | `import os.path` | SyntaxError（not supported） |
-| `metaclass` | `class A(metaclass=M): pass` | SyntaxError（not supported） |
+| `ABCMeta` 以外の `metaclass` | `class A(metaclass=M): pass` | NotImplemented（not supported） |
+| `IntEnum`・`StrEnum`・`Flag`・`IntFlag`、`Enum("C", "A B")` の形 | `from enum import IntEnum\nclass N(IntEnum):\n    ONE = 1` | NotImplemented（not supported） |
+| `dataclass` の `slots`・`kw_only` など、`field` の `kw_only`・`metadata` など | `from dataclasses import dataclass\n@dataclass(slots=True)\nclass P:\n    x: int` | NotImplemented（not supported） |
 | `type` 文 | `type X = int` | SyntaxError（not supported） |
 | f 文字列の入れ子の書式指定 | `f"{x:{w}}"` | SyntaxError（not supported） |
 | `%` 書式の名前付きの形 | `"%(n)s" % {"n": 1}` | NotImplemented（not supported） |
 | ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
-| 次の 9 つ以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio` | `import re` | ModuleNotFoundError |
+| 次の 12 個以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc` | `import re` | ModuleNotFoundError |
 | `eval`・`exec`・`compile` | `eval("1")` | NameError |
 | `frozenset` | `frozenset([1])` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
@@ -262,6 +264,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 扱いが CPython と違うもの：
 
 - `input()` で読んだ行が出力に入る（CPython に標準入力をパイプで渡したときは入らない。自動採点で CPython の出力と比べるときは、読んだ行を除く）
+- 列挙型の `__members__` は辞書（CPython は `mappingproxy`）、`dataclasses.fields()` の `Field` は名前だけを持つ（`Field(name='x')`）。dataclass の作った `__init__` はトレースにフレームを作らない（[ADR-021](adr/ADR-021-enum-dataclasses-abc.md)）
 
 使える範囲の全体は [README の「使える Python の範囲」](../README.md#使える-python-の範囲) と同じ。
 

@@ -6,7 +6,7 @@
  */
 import {
   PyError, PyRange, makeFloat, makeTuple, makeDict, dictSet, dictGet, dictHas, dictDelete, dictEntries,
-  intOp, normInt, makeSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED,
+  intOp, normInt, makeSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED, ELLIPSIS,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator, clearKeys, userHash, hashKey,
   PyGenerator, PyCoroutine, generatorResume,
@@ -19,6 +19,7 @@ import {
 import { isModule } from './modules.js';
 import { noteHeapWrite } from 'js-interpreter/core';   // 書き込みの追跡（ADR-016。共通コア）
 import { COUNTER_METHODS, DEQUE_METHODS, isDeque } from './lib/collections.js';
+import { checkFrozen } from './lib/classlib.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
 /** 組み込みの型（int・str など）。isinstance の型に使え、repr は <class 'int'> */
@@ -417,6 +418,7 @@ export const BUILTINS = {
     if (isStr(v) || Array.isArray(v)) return v.length;
     if (isDict(v)) return v.keys.length;
     if (v instanceof PyRange) return v.length;
+    if (isClass(v) && v.enumMembers) return v.enumMembers.length;   // 列挙型のメンバーの数（ADR-021）
     throw new PyError('TypeError', `${typeName(v)} には len() を使えません`, ctx.loc);
   }),
   range: def('range', (args, _k, ctx) => {
@@ -541,6 +543,7 @@ export const BUILTINS = {
   object: ObjectClass,
   ...EXCEPTIONS,
   NotImplemented: NOT_IMPLEMENTED,
+  Ellipsis: ELLIPSIS,
   isinstance: def('isinstance', (args, _k, ctx) => { argCount('isinstance', args, 2, 2, ctx.loc); return isInstanceOf(args[0], args[1], ctx.loc); }),
   issubclass: def('issubclass', (args, _k, ctx) => {
     argCount('issubclass', args, 2, 2, ctx.loc);
@@ -839,6 +842,11 @@ const noAttr = (obj, name, loc) => new PyError('AttributeError', `${typeName(obj
 
 /** obj.name = value */
 export function setAttr(obj, name, value, loc) {
+  checkFrozen(obj, name, loc);   // frozen の dataclass（ADR-021）
+  if (isClass(obj) && obj.enumNames?.has(name)) throw new PyError('AttributeError', `列挙型のメンバー '${name}' には代入できません`, loc);
+  if (isInstance(obj) && obj.cls.enumMembers && (name === 'name' || name === 'value')) {
+    throw new PyError('AttributeError', `列挙型のメンバーの ${name} には代入できません`, loc);
+  }
   if (isInstance(obj)) {
     const p = classLookup(obj.cls, name);
     if (isProperty(p)) {   // property への代入は setter を呼ぶ（ADR-012）
@@ -853,6 +861,7 @@ export function setAttr(obj, name, value, loc) {
 
 /** del obj.name */
 export function delAttr(obj, name, loc) {
+  checkFrozen(obj, name, loc, true);   // frozen の dataclass（ADR-021）
   if ((isInstance(obj) || isClass(obj)) && Object.prototype.hasOwnProperty.call(obj.attrs, name)) { delete obj.attrs[name]; noteHeapWrite(); return; }
   throw noAttr(obj, name, loc);
 }
@@ -890,12 +899,15 @@ export function getAttr(obj, name, loc) {
       if (name === 'exceptions') return makeTuple(Array.isArray(obj.args[1]) ? obj.args[1] : []);
     }
     if (name === '__class__') return obj.cls;
+    if (obj.cls.enumMembers && (name === '_name_' || name === '_value_')) return obj.attrs[name.slice(1, -1)];   // 列挙型（ADR-021）
     if (name === '__dict__') return makeDict(Object.entries(obj.attrs));
     if (cv !== undefined) return fromClass(cv, obj.cls, obj);
     throw noAttr(obj, name, loc);
   }
   if (isClass(obj)) {
     if (name === '__name__') return obj.name;
+    // 列挙型の名前 → メンバーの対応（別名も。CPython は mappingproxy。ADR-021）
+    if (name === '__members__' && obj.enumNames) return makeDict([...obj.enumNames]);
     const v = classLookup(obj, name);
     if (v !== undefined) return fromClass(v, obj, null);
     throw new PyError('AttributeError', `クラス ${obj.name} に ${name} という属性はありません`, loc);   // CPython：type object 'A' has no attribute 'x'

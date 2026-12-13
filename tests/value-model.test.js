@@ -141,3 +141,59 @@ asyncio.run(main())
     'Waitable は await できません（__await__ を持つ自作のクラスの await は、まだ対応していません）',
   ]);
 });
+
+// ── enum・dataclasses・abc（ADR-021）：CPython と表示が違う所・まだ扱わない書き方 ──
+
+test('ADR-021：__members__ は辞書で、Field は名前だけを表示する（CPython は mappingproxy と長い表示）', () => {
+  const src = `from enum import Enum
+from dataclasses import dataclass, fields
+
+
+class C(Enum):
+    A = 1
+    B = 1
+
+
+@dataclass
+class P:
+    x: int
+
+
+print(C.__members__, fields(P(1)))
+`;
+  assert.deepEqual(output(src), ["{'A': <C.A: 1>, 'B': <C.A: 1>} (Field(name='x'),)"]);
+});
+
+test('ADR-021：CPython と例外の種類が違う誤り（@unique・@dataclass を付ける先、asdict・fields に渡す物）は TypeError', () => {
+  const src = `from enum import unique
+from dataclasses import dataclass, asdict, fields
+
+
+def f():
+    pass
+
+
+for t in [lambda: unique(f), lambda: dataclass(f), lambda: asdict(3), lambda: fields(3)]:
+    try:
+        t()
+    except TypeError as e:
+        print(e)
+`;
+  assert.deepEqual(output(src), [
+    '@unique は列挙型のクラスに付けます（function に付いています）',
+    '@dataclass はクラスに付けます（function に付いています）',
+    'asdict() には dataclass のインスタンスを渡します（int が渡されました）',
+    'fields() には dataclass かそのインスタンスを渡します（int が渡されました）',
+  ]);
+});
+
+/** 実行が止まったときのメッセージ */
+const stopMessage = (src) => { try { new PyDebugger(src); } catch (e) { return e.message; } return null; };
+
+test('ADR-021：まだ扱わない書き方は「まだ対応していません」で止まる（except では捕まえない）', () => {
+  assert.equal(stopMessage('from enum import Enum\n\nC = Enum("C", "A B")\n'), 'NotImplemented: Enum(…) で列挙型を作る書き方 はまだ対応していません（3行目）');
+  assert.equal(stopMessage('class M:\n    pass\n\n\nclass A(metaclass=M):\n    pass\n'), 'NotImplemented: ABCMeta 以外の metaclass はまだ対応していません（5行目）');
+  assert.equal(stopMessage('from dataclasses import dataclass\n\n\n@dataclass(slots=True)\nclass P:\n    x: int\n'), 'NotImplemented: dataclass() の引数 slots はまだ対応していません（4行目）');
+  assert.equal(stopMessage('from dataclasses import dataclass, field\n\nf = field(kw_only=True)\n'), 'NotImplemented: field() の引数 kw_only はまだ対応していません（3行目）');
+  assert.equal(stopMessage('from dataclasses import field\n\nf = field(1)\n'), 'TypeError: field() の引数はキーワードで渡します（3行目）');
+});

@@ -169,7 +169,7 @@ test('ADR-007 例2：入力欄の行が足りないと EOFError になり、入�
 test('ADR-007 例3：import math が使え、用意していないモジュールは ModuleNotFoundError になる（使えるモジュールは ADR-013 で増やした）', () => {
   assert.deepEqual(output('import math\nfrom math import sqrt\nprint(math.floor(2.5), sqrt(2) ** 2 > 1.99)\n'), ['2 True']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio です）/);   // asyncio は ADR-020 で足した
+    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021 で足した
     return true;
   });
 });
@@ -434,7 +434,7 @@ test('ADR-013 例5：copy.copy は中のリストを共有し、copy.deepcopy �
 test('ADR-013 例6：statistics・string が使え、import できないモジュールは使えるモジュールの一覧を案内する', () => {
   assert.deepEqual(output('import statistics, string\nprint(statistics.mean([72, 88, 95]), statistics.median([3, 1, 2]), string.digits)\n'), ['85 2 0123456789']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio です/);   // asyncio は ADR-020 で足した
+    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021 で足した
     return true;
   });
 });
@@ -651,4 +651,52 @@ test('ADR-020 例8：await しなかったコルーチンと、結果を取り�
     "RuntimeWarning: coroutine 'bad' was never awaited",
     '（コルーチン bad() を作りましたが、await もタスクにもしなかったので、中身は動いていません）',
   ]);
+});
+
+// ── ADR-021：enum・dataclasses・abc ───────────────────────────────────────────
+
+const COLOR = 'from enum import Enum\n\nclass Color(Enum):\n    RED = 1\n    GREEN = 2\n\n';
+const DC_POINT = 'from dataclasses import dataclass\n\n@dataclass\nclass P:\n    x: int\n    y: int = 0\n\n';
+
+test('ADR-021 例1：列挙型のメンバーは Color.RED と表示され、値からも名前からも引ける', () => {
+  assert.deepEqual(output(COLOR + 'print(Color.RED, repr(Color.GREEN), Color(2).name, Color["RED"].value, len(Color))\n'),
+    ['Color.RED <Color.GREEN: 2> GREEN 1 2']);
+});
+
+test('ADR-021 例2：変数のビューでは、列挙型のメンバーは name と value を持つ箱、dataclass のインスタンスはフィールドを持つ箱', () => {
+  assert.equal(shown(COLOR + 'c = Color.RED\n', 'c'), "Color{name: 'RED', value: 1}");
+  assert.equal(shown(DC_POINT + 'p = P(1)\n', 'p'), 'P{x: 1, y: 0}');
+});
+
+test('ADR-021 例3：@dataclass を付けたクラスは、型注釈を書いたフィールドから表示と比較ができる', () => {
+  assert.deepEqual(output(DC_POINT + 'print(P(1), P(1, 2) == P(1, 2), P(y=3, x=0))\n'), ['P(x=1, y=0) True P(x=0, y=3)']);
+});
+
+test('ADR-021 例4：dataclass の __init__ はステップで止まらず（フレームを作らない）、__post_init__ は利用者の関数として止まる', () => {
+  const src = DC_POINT.replace('    y: int = 0\n', '    y: int = 0\n\n    def __post_init__(self):\n        self.y = self.x * 2\n') + 'p = P(3)\nprint(p)\n';
+  const dbg = new PyDebugger(src);
+  const stops = [];
+  while (!dbg.humanStep().done) {
+    const ev = dbg.getCurrentEvent();
+    stops.push(`${ev.loc.line}${ev.callStack.length ? ' ' + ev.callStack.map(c => c.name).join('>') : ''}`);
+  }
+  assert.ok(stops.includes('9 __post_init__'), stops.join(' / '));
+  assert.ok(!stops.some(s => s.includes('__init__ ') || s.endsWith(' __init__')), stops.join(' / '));
+  assert.deepEqual(output(src), ['P(x=3, y=6)']);
+});
+
+test('ADR-021 例5：抽象メソッドを実装していないクラスのインスタンスを作るとエラー（英語は CPython 3.12 と同じ）', () => {
+  const src = 'from abc import ABC, abstractmethod\n\nclass Shape(ABC):\n    @abstractmethod\n    def area(self): ...\n\ns = Shape()\n';
+  assert.equal(errorBox(src, 'ja'), 'TypeError: 抽象クラス Shape はインスタンスを作れません（抽象メソッド \'area\' を実装していません）（7行目）');
+  assert.equal(errorBox(src, 'en'), "TypeError: Can't instantiate abstract class Shape without an implementation for abstract method 'area' (line 7)");
+});
+
+test('ADR-021 例6：... は本体に書けて、変数に入れると変数のビューで Ellipsis と表示される', () => {
+  assert.equal(shown('def f():\n    ...\n\nf()\nx = ...\n', 'x'), 'Ellipsis');
+});
+
+test('ADR-021 例7：IntEnum などまだ扱わない列挙型を基底にすると「まだ対応していません」', () => {
+  const src = 'from enum import IntEnum\n\nclass N(IntEnum):\n    ONE = 1\n';
+  assert.equal(errorBox(src, 'ja'), 'NotImplemented: enum.IntEnum はまだ対応していません（3行目）');
+  assert.equal(errorBox(src, 'en'), 'NotImplemented: enum.IntEnum is not supported yet (line 3)');
 });

@@ -521,6 +521,7 @@ export function typeName(v) {
   if (v?.__type__ === 'PyProperty') return 'property';
   if (v?.__type__ === 'PyStaticMethod') return 'staticmethod';
   if (v?.__type__ === 'PyClassMethod') return 'classmethod';
+  if (v === ELLIPSIS) return 'ellipsis';
   if (isInstance(v)) return v.cls.name;
   if (isClass(v)) return 'type';
   if (v && v.constructor?.name === 'PyModule') return 'module';
@@ -561,6 +562,7 @@ export function repr(v, seen = new Set()) {
   if (v instanceof PyRange || v instanceof PyIterator || v instanceof PyGenerator || v instanceof PyCoroutine || v instanceof PyTraceback) return v.toString();
   if (typeof v?.pyRepr === 'function') return v.pyRepr(seen);   // asyncio の Task・Future・Queue など（ADR-020）
   if (typeof v === 'function') return v.isType ? `<class '${v.pyName}'>` : `<built-in function ${v.pyName ?? v.name}>`;
+  if (isClass(v) && v.mro.some(c => c.isEnumBase)) return `<enum '${v.name}'>`;   // 列挙型（ADR-021）
   if (isClass(v)) return v.builtin ? `<class '${v.moduleName ? `${v.moduleName}.` : ''}${v.name}'>` : `<class '__main__.${v.name}'>`;
   if (isInstance(v)) {
     const r = callSpecial(v, '__repr__');
@@ -653,7 +655,10 @@ export function richCompare(a, b, op, loc) {
 
 /** a < b など順序の比較。戻り値は負・0・正（並べ替えなどに使う） */
 /** 特殊メソッドが比較を扱わないことを表す値（NotImplemented） */
-export const NOT_IMPLEMENTED = Object.freeze({ __notImplemented: true, toString: () => 'NotImplemented' });
+// どちらも 1 つだけの値なので、トレースに写すときも同じ物のままにする（pySnapshot。画面は repr で書く）
+export const NOT_IMPLEMENTED = Object.freeze({ __notImplemented: true, toString: () => 'NotImplemented', pySnapshot: () => NOT_IMPLEMENTED });
+/** ...（Ellipsis。ADR-021） */
+export const ELLIPSIS = Object.freeze({ __ellipsis: true, toString: () => 'Ellipsis', pySnapshot: () => ELLIPSIS });
 
 export function pyCmp(a, b, op, loc) {
   if (isInstance(a) || isInstance(b)) {
@@ -692,6 +697,7 @@ export function* iterate(v, loc) {
   if (v instanceof PyIterator) { for (let r = v.step(); !r.done; r = v.step()) yield r.value; return; }
   // ジェネレーターは 1 つずつ進める（for の本体・list() などと交互に動く。ADR-018）
   if (v instanceof PyGenerator) { for (let r = generatorNext(v, loc); !r.done; r = generatorNext(v, loc)) yield r.value; return; }
+  if (isClass(v) && v.enumMembers) { yield* [...v.enumMembers]; return; }   // 列挙型のメンバー（別名を除く。ADR-021）
   throw new PyError('TypeError', `${typeName(v)} は繰り返し（for など）に使えません`, loc);
 }
 
@@ -705,6 +711,8 @@ export function contains(container, item, loc) {
     return container.includes(item);
   }
   if (isDict(container)) return dictHas(container, item, loc);
+  // 列挙型：メンバーか、メンバーの値（CPython 3.12。ADR-021）
+  if (isClass(container) && container.enumMembers) return container.enumMembers.some(m => m === item || pyEq(m.attrs.value, item));
   if (isSet(container)) return setHas(container, item, loc);
   if (container instanceof PyRange) {
     if (!isNum(item) || typeof item === 'bigint') return false;

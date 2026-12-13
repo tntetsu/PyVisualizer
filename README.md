@@ -1,6 +1,6 @@
 # PyVisualizer
 
-<!-- 反映済み: ADR-020 -->
+<!-- 反映済み: ADR-021 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — GitHub Pages でホスト中
 
@@ -112,10 +112,10 @@ PyVisualizer は、プログラムを最後まで一気に実行してから、�
 | 文 | 代入（アンパック、`first, *rest = xs`、`+=` など、`a = b = 0`、スライスへの代入、型注釈付きの代入）、`del`、`if`/`elif`/`else`、`while`、`for`（どちらも `else` 付き可）、`break`/`continue`、`def`/`return`（型注釈も可）、`yield`/`yield from`、`async def`/`await`/`async for`/`async with`、`pass`、`global`/`nonlocal`、`class`、デコレーター（自作・`@property`・`@staticmethod`・`@classmethod`）、`try`/`except`/`else`/`finally`、`raise`、`assert`、`with`（自作のコンテキストマネージャー）、`match`/`case`、`import`/`from … import …` |
 | 式 | 算術（`//`・`%`・`**` も Python の意味で）、比較の連鎖、`and`/`or`/`not`、`in`、`is`、負の添字、スライス、条件式、`lambda`、`:=`、`[*a, *b]`、f 文字列（`{x=}`・`!r`・書式指定）、`"{}".format()`、`%` 書式、内包表記（リスト・辞書・集合）、ジェネレーター式 |
 | 関数の引数 | デフォルト引数、キーワード引数、`*args`/`**kwargs`、キーワード専用引数、`f(*xs, **d)` |
-| クラス | `__init__`、メソッド、属性、継承（C3 の MRO）、`super()`、特殊メソッド（`__str__`・`__eq__`・`__lt__`・`__add__` など）、ユーザー定義の例外 |
+| クラス | `__init__`、メソッド、属性、継承（C3 の MRO）、`super()`、特殊メソッド（`__str__`・`__eq__`・`__lt__`・`__add__` など）、ユーザー定義の例外、列挙型（`Enum`）、`@dataclass`、抽象クラス（`ABC`・`@abstractmethod`） |
 | 組み込み関数 | `print`、`input`、`len`、`range`、`abs`、`min`、`max`、`sum`、`sorted`、`reversed`、`enumerate`、`zip`、`map`、`filter`、`any`、`all`、`divmod`、`pow`、`round`、`str`、`int`（基数も）、`float`、`bool`、`list`、`tuple`、`dict`、`set`、`repr`、`format`、`hex`/`bin`/`oct`、`chr`、`ord`、`iter`、`next`、`isinstance`、`issubclass`、`type`、`callable`、`id`、`hash`、`hasattr`、`getattr`、`setattr`、`delattr`、`exit`、リスト・文字列・辞書・集合の主なメソッド |
-| モジュール | `math`、`random`（`seed(整数)` で CPython と同じ乱数の列）、`time`、`datetime`（`date`・`datetime`・`timedelta`）、`collections`（`Counter`・`defaultdict`・`deque`）、`copy`、`statistics`、`string`、`asyncio`（`run`・`sleep`・`create_task`・`gather`・`wait_for`・`as_completed`・`Queue`・`Lock`・`Event`・`TaskGroup`。ADR-020） |
-| まだ使えないもの | ファイルの読み書き（`open()`）、async ジェネレーター・async の内包表記、上の表にないモジュール |
+| モジュール | `math`、`random`（`seed(整数)` で CPython と同じ乱数の列）、`time`、`datetime`（`date`・`datetime`・`timedelta`）、`collections`（`Counter`・`defaultdict`・`deque`）、`copy`、`statistics`、`string`、`asyncio`（`run`・`sleep`・`create_task`・`gather`・`wait_for`・`as_completed`・`Queue`・`Lock`・`Event`・`TaskGroup`。ADR-020）、`enum`（`Enum`・`auto`・`unique`）、`dataclasses`（`dataclass`・`field`・`asdict`・`astuple`・`fields`・`replace`）、`abc`（`ABC`・`ABCMeta`・`abstractmethod`。ADR-021） |
+| まだ使えないもの | ファイルの読み書き（`open()`）、async ジェネレーター・async の内包表記、`IntEnum`・`StrEnum`・`Flag`、上の表にないモジュール |
 
 CPython と表示が違うところ：
 
@@ -123,6 +123,7 @@ CPython と表示が違うところ：
 - 集合は入れた順に表示する（CPython はハッシュ値で決まる順）
 - インスタンスの既定の表示（`<__main__.Dog object>`）や `<map object>`・`<generator object f>` にアドレスを付けない
 - `time.sleep()` は待たずに、`time.time()` などの時刻だけを進める
+- 列挙型の `__members__` は辞書で表示する（CPython は `mappingproxy`）。dataclass の作った `__init__` はステップで止まらない（`__post_init__` は止まる）
 - `asyncio` は仮の時計で動く（`asyncio.sleep()` も待たない。順は CPython と同じ）。待っているタスクがあるのに進められるものがないときは、CPython のように止まったままにならずエラーで止まる。結果を取り出さなかったタスクの例外・`await` しなかったコルーチンの知らせは、プログラムの終わりにコンソールに出す
 - 関数の呼び出しの深さの上限は CPython と同じ 1000 段（ADR-015）。ただし、組み込み関数（`map`・`sorted` など）に渡した関数や特殊メソッド（`__str__` など）の中から呼び出しを重ねる再帰は、およそ 500 段で止まる。実行は 50,000 ステップで止める
 

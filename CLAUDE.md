@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- 反映済み: ADR-020 -->
+<!-- 反映済み: ADR-021 -->
 
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
@@ -57,7 +57,7 @@ PyVisualizer/
 │   ├── flows.js              # 記録器 PyRecorder：共通コアの FlowRecorder（ジェネレーター関数を実行の流れ flow・flows として記録する。ADR-018、台帳 XR-026）の派生。記録の深さのずらしだけを足す
 │   ├── modules.js            # import できるモジュール（実行ごとに作る。ADR-007・013）
 │   ├── asyncio.js            # async／await のイベントループ（仮の時計）・タスク・Future と asyncio のモジュール（ADR-020）。タスク 1 つを実行の流れ 1 本にする
-│   ├── lib/                  # math 以外のモジュール：random.js（CPython と同じ MT19937）・datetime.js（datetime・time）・collections.js（collections・copy・statistics・string）。ADR-013
+│   ├── lib/                  # math 以外のモジュール：random.js（CPython と同じ MT19937）・datetime.js（datetime・time）・collections.js（collections・copy・statistics・string）。ADR-013。classlib.js（enum・dataclasses・abc。ADR-021）
 │   ├── messages-en.js        # エラーメッセージの英語化（日本語の文型 → CPython と同じ英語。ADR-010）
 │   └── py-debugger.js        # PyDebugger（TraceDebugger の派生、PY_NODE_CATEGORIES。流れのあるトレースの「人」の停止点を足す（ADR-018）。debugger-adapter.js が使う名前でも export）
 ├── src/lib/                  # インタープリター単体（py-interpreter）の入口（ADR-019）：py-interpreter.js（約束する export だけ。投げない run・createDebugger・traceToJSON）・to-json.js（値の JSON の形・切り離した repr）・version.js（版）

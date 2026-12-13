@@ -6,7 +6,7 @@
 import { python } from '@codemirror/lang-python';
 import { PyDebugger, ExecutionError } from '../engine/py-debugger.js';
 import {
-  PyFloat, PyRange, PyIterator, PyGenerator, PyCoroutine, isTuple, isSet, isDict, num, repr, strRepr,
+  PyFloat, PyRange, ELLIPSIS, NOT_IMPLEMENTED, PyIterator, PyGenerator, PyCoroutine, isTuple, isSet, isDict, num, repr, strRepr,
 } from '../engine/values.js';
 import { isClass, isInstance, isException } from '../engine/objects.js';
 import { messageToEnglish } from '../engine/messages-en.js';
@@ -50,6 +50,7 @@ export const pythonValueModel = {
     }
     if (v instanceof PyFloat) return 'number';
     if (v instanceof PyRange) return 'other';
+    if (v === ELLIPSIS || v === NOT_IMPLEMENTED) return 'other';   // ...・NotImplemented（ADR-021）
     // イテレーター・ジェネレーターは中身を見せず <zip object>・<generator object count> と書く（ADR-018）
     if (v instanceof PyIterator || v instanceof PyGenerator) return 'other';
     // コルーチン・asyncio の Task・Queue などの写しも、中身を見せず repr で書く（ADR-020）

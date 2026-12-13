@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-020 -->
+<!-- 反映済み: ADR-021 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -130,6 +130,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **ハーネス・コンテキストの層**（2026-11-30〜） | CppVisualizer・JavaVisualizer と同じ成熟度にする（hooks・権限・印・わざと壊す確認・文書のテスト・引継ぎ・正の文書）。公開をワークフローの手動の実行だけにした | [harness-plan.md](harness-plan.md)、[harness/README.md](harness/README.md) | 計画書の 6 節 |
 | **インタープリター単体の配布**（2026-12-11〜） | エンジンを画面とは別に「Python のインタープリター単体」（ライブラリ・CLI）として配る（ADR-019）。投げない `run`・`createDebugger`・値の JSON の形の表の層 `src/lib/`、共通コアと `@lezer/python` を含めた 1 つの ES モジュール、Pages の `lib/` には Release に出した版だけ、既定の言語は英語、版は 0.x。言語に依存しない手順は [multilang-plan.md](multilang-plan.md) の 8 節 | [library-plan.md](library-plan.md)・[library.md](library.md) | 配布物そのものを Node とブラウザで import するテスト（`tests/library.test.js`）が通る。0.1.0 を 2026-12-11 に Release・公開した。0.1.1 でエラーの文面の抜けを直した（ADR-010 の追記） |
 | **async／await と asyncio**（2026-12-11〜） | `async def`・`await`・`async for`・`async with` と `asyncio`（`run`・`sleep`・`create_task`・`gather`・`wait_for`・`as_completed`・`Queue`・`Lock`・`Event`・`TaskGroup`）を、自前のイベントループと仮の時計で CPython と同じ順に動かす。タスク 1 つを実行の流れ 1 本にする（ADR-020、田中さんが 5 点とも推奨の案に決めた）。サンプル 29_asyncio | [ADR-020](adr/ADR-020-async-await-asyncio.md)、`src/engine/asyncio.js` | `tests/cases/async_*.py` の 7 本とサンプルが、出力の順と変数の状態の変化まで CPython と同じ |
+| **enum・dataclasses・abc**（2026-12-13〜） | `enum`（`Enum`・`auto`・`unique`）・`dataclasses`（`dataclass`・`field`・`__post_init__`・`asdict` など）・`abc`（`ABC`・`abstractmethod`）と `...` を、ふつうのクラスとインスタンスの上に作る。作った `__init__` などは組み込みの関数（フレームを作らない）。`IntEnum`・`StrEnum` は別の段（ADR-021、台帳 XR-052） | [ADR-021](adr/ADR-021-enum-dataclasses-abc.md)、`src/engine/lib/classlib.js` | `tests/cases/` の 12 本（`semantics_enum`・`semantics_dataclasses`・`semantics_abc` と誤りの 9 本）が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

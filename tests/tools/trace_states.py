@@ -43,6 +43,9 @@ def srepr(v):
     fut = future_repr(v)
     if fut is not None:
         return fut
+    en = sys.modules.get('enum')
+    if en is not None and isinstance(v, en.Enum):
+        return repr(v)   # 列挙型のメンバーは repr（<Color.RED: 1>。属性は CPython の内部の名前なので比べない。ADR-021）
     if not isinstance(v, BUILTIN_VALUE_TYPES) and hasattr(v, '__dict__') and type(v).__module__ == '__main__':
         # ユーザー定義のクラスのインスタンスは、ユーザーの __repr__ を呼ばずに属性から作る
         # （__init__ の途中などで __repr__ が失敗しうるため。PyVisualizer 側も同じ形にする）

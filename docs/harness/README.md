@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-041 -->
+<!-- 反映済み: Cpp-HAR-042 -->
 # ハーネス（エージェントが動く環境）の記録
 
 PyVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。計画は [harness-plan.md](../harness-plan.md)。
@@ -47,6 +47,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 |---|---|---|
 | Cpp-HAR-024 | `test:dom` の比べる相手の記録を、リポジトリの外（`~/.cache/`）にキャッシュする | Python の `test:dom` は約 3 分半（Cpp は約 8 分）で効き目が小さい（JavaVisualizer と同じ判断） |
 | Cpp-HAR-025 の `page-ready.mjs` | `?code=` の読み込み待ちを部品にし、読めないときは 15 秒で止める | 待つこと自体は写した（`dom-capture.mjs`・`py-page.mjs`・`capture-spike.mjs`）。部品にはしていない |
+| Cpp-HAR-042 | 兄弟のリポジトリの画面の比べ（`check-siblings.mjs`）が止められたときに残る一時的な作業ツリーを、起動のときに片付ける | PyVisualizer には兄弟の画面を比べる道具がない（2026-12-13 に読んだ） |
 
 ## ハーネスの変更の記録（HAR）
 

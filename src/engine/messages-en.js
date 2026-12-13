@@ -55,6 +55,10 @@ const UNSUPPORTED = [
   [/^デコレーター「(.*)」$/s,             (x) => `the decorator '${x}'`],
   [/^パターン「(.*)」$/s,                 (x) => `the pattern '${x}'`],
   [/^lambda の中の (yield(?: from)?)$/,   (w) => `'${w}' inside lambda`],
+  [/^enum\.(\w+)$/,                       (x) => `enum.${x}`],   // ADR-021
+  [/^Enum\(…\) で列挙型を作る書き方$/,     () => 'creating an enum by calling Enum(…)'],
+  [/^ABCMeta 以外の metaclass$/,           () => 'metaclasses other than ABCMeta'],
+  [/^(field|dataclass)\(\) の引数 (\w+)$/, (f, k) => `the ${f}() argument '${k}'`],
 ];
 
 /**
@@ -149,6 +153,8 @@ const PATTERNS = [
   [null, /^(\S+) は繰り返し（for など）に使えません$/,       (t) => `'${t}' object is not iterable`],
 
   // ── 関数の呼び出し ──
+  [null, /^(.*)\(\) の位置引数は (\d+)〜(\d+) 個ですが、(\d+) 個渡されました$/s,
+    (f, a, b, m) => `${f}() takes from ${a} to ${b} positional arguments but ${m} ${wasWere(m)} given`],
   [null, /^(.*)\(\) の位置引数は (\d+) 個までですが、(\d+) 個渡されました$/s,
     (f, n, m) => `${f}() takes ${plural(n, 'positional argument')} but ${m} ${wasWere(m)} given`],
   [null, /^(.*)\(\) に (.*) という名前の引数はありません$/s, (f, k) => `${f}() got an unexpected keyword argument '${k}'`],
@@ -318,6 +324,31 @@ const PATTERNS = [
   [null, /^TaskGroup はタスクの中で使います$/,                 () => 'TaskGroup cannot determine the parent task'],
   [null, /^asyncio\.as_completed\(\) の timeout は、まだ対応していません$/, () => 'the timeout of asyncio.as_completed() is not supported yet'],
   [null, /^Queue の maxsize には整数を渡します（(.*) が渡されました）$/s, (r) => `the maxsize of Queue must be an integer (got ${r})`],
+
+  // ── enum・dataclasses・abc（ADR-021。lib/classlib.js） ──
+  [null, /^抽象クラス (\S+) はインスタンスを作れません（抽象メソッド (.*) を実装していません）$/s,
+    (c, list) => `Can't instantiate abstract class ${c} without an implementation for abstract method${list.includes(',') ? 's' : ''} ${list}`],
+  [null, /^列挙型のメンバー '(.*)' は、すでに (.*) として定義されています$/s, (n, v) => `'${n}' already defined as ${v}`],
+  [null, /^メンバーのある列挙型 (.*) は継承できません（(.*)）$/s,    (b, e) => `${e} cannot extend ${b}`],
+  [null, /^(.*) は (\S+) の値にありません$/s,                       (v, c) => `${v} is not a valid ${c}`],
+  [null, /^列挙型 (\S+) に名前 (.*) のメンバーはありません$/s,      (_, k) => k],
+  [null, /^@unique は列挙型のクラスに付けます（(.*) に付いています）$/s, (t) => `unique() must be applied to an Enum class, not ${t}`],
+  [null, /^(.*) に同じ値のメンバーがあります: (.*)$/s,              (e, list) => `duplicate values found in ${e}: ${list}`],
+  [null, /^列挙型のメンバー '(.*)' には代入できません$/s,            (n) => `cannot reassign member '${n}'`],
+  [null, /^列挙型のメンバーの (\S+) には代入できません$/,           (n) => `<enum 'Enum'> cannot set attribute '${n}'`],
+  [null, /^field\(\) の引数はキーワードで渡します$/,                () => 'field() takes 0 positional arguments'],
+  [null, /^field\(\) に default と default_factory の両方は指定できません$/, () => 'cannot specify both default and default_factory'],
+  [null, /^フィールド (\S+) の既定値に、変更できる値（(\S+)）は使えません（default_factory を使います）$/,
+    (f, t) => `mutable default <class '${t}'> for field ${f} is not allowed: use default_factory`],
+  [null, /^order=True には eq=True が必要です$/,                    () => 'eq must be true if order is true'],
+  [null, /^既定値のない引数 '(.*)' が、既定値のある引数の後ろにあります$/s, (n) => `non-default argument '${n}' follows default argument`],
+  [null, /^order=True のクラス (\S+) の (\S+) は書けません（自分で書くときは order=True を外します）$/,
+    (c, m) => `Cannot overwrite attribute ${m} in class ${c}. Consider using functools.total_ordering`],
+  [null, /^@dataclass はクラスに付けます（(.*) に付いています）$/s, (t) => `dataclass() must be applied to a class, not ${t}`],
+  [null, /^frozen の dataclass のフィールド '(.*)' は変更できません$/s, (n) => `cannot assign to field '${n}'`],
+  [null, /^frozen の dataclass のフィールド '(.*)' は消せません$/s,   (n) => `cannot delete field '${n}'`],
+  [null, /^(\w+)\(\) には dataclass のインスタンスを渡します（(.*) が渡されました）$/s, (f) => `${f}() should be called on dataclass instances`],
+  [null, /^fields\(\) には dataclass かそのインスタンスを渡します（(.*) が渡されました）$/s, () => 'must be called with a dataclass type or instance'],
 
   // ── math（modules.js） ──
   [null, /^math\.(\w+)\(\) には数を渡します（(\S+) が渡されました）$/, (_, t) => `must be real number, not ${t}`],

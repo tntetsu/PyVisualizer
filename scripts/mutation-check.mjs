@@ -117,6 +117,16 @@ const MUTATIONS = [
   { name: 'async：止まったコルーチンを再開するとき、記録の深さのずらしを数え直す（呼び出しの記録がずれる）', file: 'src/engine/interpreter.js',
     from: "    if (im.state === 'suspended' && im.shift !== undefined) shift = im.shift;", to: "    if (false) shift = im.shift;", test: 'tests/debugger.test.js' },
 
+  // enum・dataclasses・abc（ADR-021）
+  { name: 'abc：抽象メソッドの並びに、基底から受け継いだ実装のない抽象メソッドを入れない（派生でもインスタンスを作れてしまう）', file: 'src/engine/lib/classlib.js',
+    from: '  for (const b of cls.bases) for (const k of b.abstracts ?? []) if (isAbstract(classLookup(cls, k))) names.add(k);\n', to: '', test: 'tests/oracle.test.js' },
+  { name: 'enum：同じ値の 2 つ目の名前を別名にせず、別のメンバーにする（for・len に出てしまう）', file: 'src/engine/lib/classlib.js',
+    from: '    const alias = members.find(m => pyEq(m.attrs.value, value));', to: '    const alias = null;', test: 'tests/oracle.test.js' },
+  { name: 'dataclasses：init=False の既定値も __init__ でインスタンスに入れる（CPython はクラスの属性のまま）', file: 'src/engine/lib/classlib.js',
+    from: '        if (!f.init && f.factory === null) continue;\n', to: '        if (!f.init && f.factory === null) { self.attrs[f.name] = f.default; continue; }\n', test: 'tests/line-state.test.js' },
+  { name: 'dataclasses：frozen の dataclass の属性に代入できてしまう', file: 'src/engine/builtins.js',
+    from: '  checkFrozen(obj, name, loc);   // frozen の dataclass（ADR-021）\n', to: '', test: 'tests/oracle.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

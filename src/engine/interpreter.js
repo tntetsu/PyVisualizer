@@ -14,7 +14,7 @@ import {
 } from 'js-interpreter/core';
 import {
   PyError, PyRange, makeFloat, floatDivmod, floatPow, makeTuple, makeDict, dictSet, dictGet, dictDelete, dictEntries, dictHas, intOp, normInt, big,
-  makeSet, setAdd, setHas, isSet, isSeq, NOT_IMPLEMENTED,
+  makeSet, setAdd, setHas, isSet, isSeq, NOT_IMPLEMENTED, ELLIPSIS,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, contains, pyCloneHook, PyTraceback,
   PyIterator, PyGenerator, PyCoroutine, setGeneratorResume,
@@ -26,6 +26,9 @@ import {
 } from './objects.js';
 import { importModule } from './modules.js';
 import { missingItem, isCounter, counterBinop } from './lib/collections.js';
+import {
+  finishClass, checkBases, checkEnumRedefine, checkAbstract, isEnumClass, enumLookup, enumByName, ABCMeta,
+} from './lib/classlib.js';
 // 駆動役（ADR-015）と書き込みの追跡（ADR-016）は共通コアのもの（JSInterpreter の ADR-019。台帳 XR-030）
 import { drive, Trampoline, PAUSE, TrackedMap, noteHeapWrite } from 'js-interpreter/core';
 import { PyRecorder } from './flows.js';
@@ -146,6 +149,7 @@ function assignName(name, value, env, loc) {
     }
     throw new PyError('SyntaxError', `nonlocal '${name}' に対応する外側の変数がありません`, loc);
   }
+  if (env.enumBody) checkEnumRedefine(env, name, value, loc);   // 列挙型の本体で同じメンバーを 2 回（ADR-021）
   env.bindings.set(name, value);
 }
 
@@ -310,6 +314,7 @@ export function getItem(obj, key, loc) {
   }
   if (obj instanceof PyRange) return obj.at(normIndex(obj, key, loc));
   if (isStr(obj) || isSeq(obj)) return obj[normIndex(obj, key, loc)];
+  if (isEnumClass(obj)) return enumByName(obj, key, loc);   // Color['RED']（ADR-021）
   throw new PyError('TypeError', `${typeName(obj)} には [ ] で添字を付けられません`, loc);
 }
 
@@ -394,7 +399,7 @@ function* makeFunction(node, env, rt, depth, callDepth) {
  * 引数を束縛する。戻り値は引数の宣言順の値（コールスタックの表示用）。
  * 位置引数 → pos、余りは rest（なければ TypeError）。キーワード引数 → pos・kwonly、余りは kwrest（なければ TypeError）。
  */
-function bindArgs(fn, args, kwargs, env, loc) {
+export function bindArgs(fn, args, kwargs, env, loc) {
   const spec = fn.paramSpec;
   const fname = fn.qualName ?? fn.name;   // メッセージに使う名前（メソッドは A.f）
   const vals = new Map();
@@ -402,8 +407,12 @@ function bindArgs(fn, args, kwargs, env, loc) {
   const rest = spec.find(p => p.kind === 'rest');
   const kwrest = spec.find(p => p.kind === 'kwrest');
   args.slice(0, pos.length).forEach((a, i) => vals.set(pos[i].name, a));
-  if (args.length > pos.length) {
-    if (!rest) throw new PyError('TypeError', `${fname}() の位置引数は ${pos.length} 個までですが、${args.length} 個渡されました`, loc);
+  if (args.length > pos.length && !rest) {
+    // 既定値のある引数があれば「2〜4 個」（CPython：takes from 2 to 4 positional arguments）
+    const min = pos.filter(p => p.default === undefined).length;
+    throw new PyError('TypeError', min < pos.length
+      ? `${fname}() の位置引数は ${min}〜${pos.length} 個ですが、${args.length} 個渡されました`
+      : `${fname}() の位置引数は ${pos.length} 個までですが、${args.length} 個渡されました`, loc);
   }
   if (rest) vals.set(rest.name, makeTuple(args.slice(pos.length)));
   const extra = makeDict();
@@ -516,6 +525,8 @@ export function installInvoker(rt) {
 
 /** クラスを呼んでインスタンスを作る（__init__ があれば呼ぶ） */
 function* instantiate(cls, args, kwargs, rt, depth, callDepth, loc, env) {
+  if (isEnumClass(cls) || cls.isEnumBase) return enumLookup(cls, args, kwargs, loc);   // Color(1) は値からメンバーを引く（ADR-021）
+  checkAbstract(cls, loc);   // 抽象メソッドが残っているクラス（ADR-021）
   const inst = isExceptionClass(cls) ? makeException(cls, args) : makeInstance(cls);
   const init = classLookup(cls, '__init__');
   if (init !== undefined) {
@@ -1238,15 +1249,25 @@ function* _eval(node, env, rt, depth, callDepth) {
         if (!isClass(v)) throw new PyError('TypeError', `基底クラスには クラスを書きます（${typeName(v)} が書かれています）`, b.loc);
         bases.push(v);
       }
+      checkBases(node.id.name, bases, node.loc);   // まだ対応していない列挙型・メンバーのある列挙型の継承（ADR-021）
+      let abcMeta = false;
+      if (node.metaclass) {   // metaclass=ABCMeta だけを扱う（ADR-021）
+        const m = yield ev(node.metaclass);
+        if (m !== ABCMeta) throw new PyError('NotImplemented', 'ABCMeta 以外の metaclass はまだ対応していません', node.metaclass.loc);
+        abcMeta = true;
+      }
       // クラスの本体は自分のスコープで実行し、そこで作った名前がクラスの属性になる
       if (!node.pyScope) {
         const sc = analyzeScope({ params: [], body: node.body });
         node.pyScope = sc;
       }
       const cenv = new PyScope(env, 'class', node.pyScope);
+      if (bases.some(isEnumClass) || bases.some(b => b.isEnumBase)) cenv.enumBody = true;
       const r = yield ev(node.body, cenv);
       if (isSignal(r)) return r;
       const cls = new PyClass(node.id.name, bases.length ? bases : [ObjectClass], Object.fromEntries(cenv.bindings));
+      // 型注釈を書いた名前の並び（dataclass のフィールド。ADR-021）
+      cls.annotations = node.body.body.map(s => s.annotated).filter(Boolean);
       for (const b of cenv.bindings.values()) {
         // staticmethod・classmethod・property で包んだ関数も、どのクラスのメソッドかを知らせる（super() のため。ADR-012）
         for (const v of [b, b?.fn, b?.fget, b?.fset]) {
@@ -1256,6 +1277,12 @@ function* _eval(node, env, rt, depth, callDepth) {
           }
         }
       }
+      // 列挙型のメンバー・抽象メソッドの並び（ADR-021）。メンバーの __init__ は利用者の関数として呼ぶ
+      finishClass(cls, { abcMeta, call: (fn, a) => {
+        const r0 = callFunction(fn, a, {}, rt, d, callDepth, node.loc, env);
+        if (r0 instanceof ThrowSignal) throw r0.value;
+        return r0;
+      } });
       assignName(node.id.name, cls, env, node.loc);
       return undefined;
     }
@@ -1457,6 +1484,7 @@ function* _eval(node, env, rt, depth, callDepth) {
     // ── 式 ────────────────────────────────────────────────────────────────────
     case 'Literal':
       if (node.bigint) return normInt(BigInt(node.bigint));
+      if (node.pyKind === 'ellipsis') return ELLIPSIS;
       return node.pyKind === 'float' ? makeFloat(node.value) : node.value;
     case 'Identifier':
       return lookup(node.name, env, node.loc);

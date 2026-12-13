@@ -328,12 +328,15 @@ export function parse(src) {
         return [mk('ExpressionStatement', n.from, n.to, { expression: yieldOf(n, c) })];
 
       case 'AssignStatement': {
+        let annotated = null;
         // 型注釈（x: int = 1）は読み飛ばす。値のない「x: int」は何もしない文（関数の中ではローカル変数の宣言になる。ADR-011）
         if (c.some(k => k.name === 'TypeDef')) {
           const rest = c.filter(k => k.name !== 'TypeDef');
           if (!rest.some(k => k.name === 'AssignOp')) {
             return [mk('EmptyStatement', n.from, n.to, { annotated: rest.length === 1 && rest[0].name === 'VariableName' ? text(rest[0]) : null })];
           }
+          // 注釈した名前は、クラスの本体でフィールドの並びになる（dataclass。ADR-021）
+          if (rest[0]?.name === 'VariableName' && rest[1]?.name === 'AssignOp') annotated = text(rest[0]);
           c.splice(0, c.length, ...rest);
         }
         const groups = splitBy(c, ['AssignOp']);
@@ -344,7 +347,7 @@ export function parse(src) {
         const assign = mk('AssignmentExpression', n.from, n.to, {
           operator: '=', left: targets[0], right, ...(targets.length > 1 ? { extraTargets: targets.slice(1) } : {}),
         });
-        return [mk('ExpressionStatement', n.from, n.to, { expression: assign })];
+        return [mk('ExpressionStatement', n.from, n.to, { expression: assign, ...(annotated ? { annotated } : {}) })];
       }
 
       case 'UpdateStatement': {
@@ -429,13 +432,18 @@ export function parse(src) {
         if (classTypeParams) unsupported('型引数（[T]）', classTypeParams);
         const nameNode = c.find(k => k.name === 'VariableName');
         const argList = c.find(k => k.name === 'ArgList');
-        const bases = argList ? splitBy(kids(argList).filter(k => !isTok(k, '(', ')')), [',']).filter(g => g.length).map(g => {
+        let metaclass = null;   // class A(metaclass=ABCMeta)（ADR-021）
+        const bases = argList ? splitBy(kids(argList).filter(k => !isTok(k, '(', ')')), [',']).filter(g => g.length).flatMap(g => {
+          if (g.length === 3 && g[0].name === 'VariableName' && text(g[0]) === 'metaclass' && g[1].name === 'AssignOp') {
+            metaclass = expr(g[2]);
+            return [];
+          }
           if (g.length !== 1) unsupported(`基底クラスの指定「${g.map(text).join('')}」`, g[0]);
-          return expr(g[0]);
+          return [expr(g[0])];
         }) : [];
         const body = block(c.find(k => k.name === 'Body'));
         return [mk('ClassDeclaration', n.from, body.range[1], {
-          id: mk('Identifier', nameNode.from, nameNode.to, { name: text(nameNode) }), bases, body,
+          id: mk('Identifier', nameNode.from, nameNode.to, { name: text(nameNode) }), bases, body, ...(metaclass ? { metaclass } : {}),
         })];
       }
       case 'TryStatement': {
@@ -783,6 +791,8 @@ export function parse(src) {
         return mk('Literal', n.from, n.to, { value: text(n) === 'True', raw: text(n) });
       case 'None':
         return mk('Literal', n.from, n.to, { value: null, raw: 'None' });
+      case 'Ellipsis':   // ...（抽象メソッドの本体などに書く。ADR-021）
+        return mk('Literal', n.from, n.to, { value: null, raw: '...', pyKind: 'ellipsis' });
       case 'VariableName':
         return mk('Identifier', n.from, n.to, { name: text(n) });
       case 'ParenthesizedExpression': {

@@ -37,22 +37,8 @@
   ],
   "src/engine/parse.js": [
     {
-      "code": "else unsupported(`デコレーター「${text(d).trim()}」`, d);",
-      "why": "@a[0] のような形は Lezer がエラーのノードにするので、ここより先に構文エラーになる（守り）"
-    },
-    {
       "code": "return unsupported(`パターン「${text(p)}」`, p);",
       "why": "Lezer のパターンの種類はすべて上の case で扱う（守り）"
-    }
-  ],
-  "src/engine/values.js": [
-    {
-      "code": "return 'object';",
-      "why": "typeName に来る値は上のどれかの種類（守り）"
-    },
-    {
-      "code": "return String(v);",
-      "why": "repr に来る値は上のどれかの種類（守り）"
     }
   ]
 }

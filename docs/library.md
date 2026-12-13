@@ -16,7 +16,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.3.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.4.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 [GitHub の Release](https://github.com/tntetsu/PyVisualizer/releases) から `py-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './py-interpreter-0.1.3.js';
+import { run } from './py-interpreter-0.1.4.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 Release の `py-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node py-interpreter-cli-0.1.3.mjs program.py                  # 出力を表示する
-node py-interpreter-cli-0.1.3.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
-node py-interpreter-cli-0.1.3.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
+node py-interpreter-cli-0.1.4.mjs program.py                  # 出力を表示する
+node py-interpreter-cli-0.1.4.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
+node py-interpreter-cli-0.1.4.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -72,7 +72,7 @@ node py-interpreter-cli-0.1.3.mjs program.py --trace out.json # トレースを 
 | `repr(value)` | Python の `repr()` と同じ文字列 |
 | `typeName(value)` | Python の `type(x).__name__` と同じ文字列 |
 | `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
-| `VERSION` | 版（`'0.1.3'`） |
+| `VERSION` | 版（`'0.1.4'`） |
 | `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、PyVisualizer のコミット） |
 
 ### run(source, options?)
@@ -293,6 +293,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | 版 | 日付 | 内容 |
 |---|---|---|
+| 0.1.4 | 2026-12-13 | `enum`（`Enum`・`auto`・`unique`）・`dataclasses`（`dataclass`・`field`・`asdict` など）・`abc`（`ABC`・`abstractmethod`）を import できるようにした。`...`（`Ellipsis`）を読めるようにした（前は構文エラー）。`class A(metaclass=ABCMeta)` を扱う（ほかの metaclass は NotImplemented）。既定値のある引数の数の誤りの英語を CPython と同じ `takes from 2 to 4 positional arguments` にした。dataclass の作った `__init__` はフレームを作らない。トレースの形は 0.1.3 と同じ。[ADR-021](adr/ADR-021-enum-dataclasses-abc.md) |
 | 0.1.3 | 2026-12-12 | 値を書かない文の `yield`（`yield` だけの行）を扱えるようにした（前は構文エラー。[ADR-018](adr/ADR-018-generators-as-flows.md) の追記）。`SystemExit` の `code` を読めるようにした（前は AttributeError。[ADR-011](adr/ADR-011-common-beginner-features.md) の追記）。トレースの形は 0.1.2 と同じ |
 | 0.1.2 | 2026-12-11 | `async def`・`await`・`async for`・`async with` と `asyncio`（`run`・`sleep`・`create_task`・`gather`・`wait_for`・`as_completed`・`Queue`・`Lock`・`Event`・`TaskGroup` など）を扱えるようにした。タスクは実行の流れ（`flow`）になる。組み込みの例外に `TimeoutError`・`StopAsyncIteration`・`ExceptionGroup` などを足した。[ADR-020](adr/ADR-020-async-await-asyncio.md) |
 | 0.1.1 | 2026-12-11 | エラーの文面を CPython に合わせた（0 で割ったときの英語の文面を演算と型で書き分ける：`7 // 0` は `integer division or modulo by zero` など。日本語の文面にも演算と型を書く）。`b"..."` の文面を英語にした。`except*`・型引数（`def f[T]`）を「まだ対応していません」の構文エラーにした（以前は `except*` が正しくない文面のエラー、型引数は無視）。[ADR-010](adr/ADR-010-localized-error-messages.md) の追記 |

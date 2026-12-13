@@ -350,6 +350,13 @@ const PATTERNS = [
   [null, /^(\w+)\(\) には dataclass のインスタンスを渡します（(.*) が渡されました）$/s, (f) => `${f}() should be called on dataclass instances`],
   [null, /^fields\(\) には dataclass かそのインスタンスを渡します（(.*) が渡されました）$/s, () => 'must be called with a dataclass type or instance'],
 
+  // ── heapq（lib/heapq.js。ADR-013 の追記） ──
+  [null, /^_heapq\.(\w+)\(\) の引数は 1 つです（(\d+) 個渡されました）$/, (f, n) => `_heapq.${f}() takes exactly one argument (${n} given)`],
+  [null, /^(\w+)\(\) の引数は (\d+) つです（(\d+) 個渡されました）$/, (f, n, m) => `${f} expected ${n} arguments, got ${m}`],
+  [null, /^(\w+)\(\) の引数にはリストを渡します（(\S+) が渡されました）$/, (f, t) => `${f}() argument must be list, not ${t}`],
+  [null, /^(\w+)\(\) の最初の引数にはリストを渡します（(\S+) が渡されました）$/, (f, t) => `${f}() argument 1 must be list, not ${t}`],
+  [null, /^空のヒープから取り出そうとしました$/,                  () => 'index out of range'],
+
   // ── math（modules.js） ──
   [null, /^math\.(\w+)\(\) には数を渡します（(\S+) が渡されました）$/, (_, t) => `must be real number, not ${t}`],
   [null, /^math\.(\w+)\(\) には整数を渡します（(\S+) が渡されました）$/, (_, t) => `'${t}' object cannot be interpreted as an integer`],

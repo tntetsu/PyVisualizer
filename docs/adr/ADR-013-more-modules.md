@@ -39,3 +39,14 @@ Phase 5 では、import できるモジュールを `math` だけにしていた
 - CPython との比較テストに `tests/cases/semantics_phase6_modules.py`（出力と変数の状態の変化）と、例外で終わる 3 本（`random.choice([])`・`date(2026, 2, 30)`・`statistics.mean([])`）を足した。3 本とも英語のメッセージまで CPython と一致する
 - `time.time()`・`datetime.now()` の値は実行ごとに変わるので、比較テストでは使わない
 - まだ対応していないもの：`collections.namedtuple`・`OrderedDict`、`itertools`、`datetime.time`・タイムゾーン、`random.gauss` などの分布、`time.localtime`
+
+## 追記（2026-12-13）：heapq と、sorted の reverse=True の安定性
+
+開発でよく使う優先度つきキュー（ダイクストラ法・タスクの順番など）のために `heapq` を足した（台帳 XR-049 の Python の分）。テストは `tests/adr-examples.test.js`（ADR-013 例7・8。2 件とも、足す前のコード（1a5df1d）で失敗することを確かめた）。
+
+7. `heapq.heappush(h, x)` を 5・3・8・1 の順に行うと、`h` は `[1, 3, 8, 5]`（ヒープの並び）。`heappop` を 2 回行うと `1`・`3` が出て、`h` は `[5, 8]`。変数のビューでも、ただのリストとして同じ並びが見える。空のリストから `heappop` すると `IndexError`
+8. `sorted([(1, "a"), (2, "b"), (1, "c")], key=lambda t: t[0], reverse=True)` は `[(2, 'b'), (1, 'a'), (1, 'c')]`（同じキーの `(1, 'a')` と `(1, 'c')` は元の順のまま）。前は `(1, 'c')` が先になっていた
+
+- **heapq**（`lib/heapq.js`）：`heappush`・`heappop`・`heapify`・`heapreplace`・`heappushpop` は CPython の `_siftdown`・`_siftup` と同じ手順で、`<` だけで比べる。途中のリストの並びと、自作のクラスの `__lt__` が呼ばれる順まで CPython と同じ。ヒープは専用の型にせず、ただのリストのまま（ビューにはリストとして出る）。`nlargest`・`nsmallest` は並べ替えで求める（結果は CPython と同じ。`__lt__` の呼ばれる回数は違う）。`merge` は反復子（`<generator object merge>`）で、`key`・`reverse` も使える
+- **sorted・list.sort の reverse=True**：CPython と同じく「逆にしてから安定に並べ、また逆にする」にした
+- CPython との比較テストに `semantics_heapq.py`（ダイクストラ法・`__lt__` の呼ばれる順を含む）・`semantics_sort_reverse_stable.py` と、例外で終わる 4 本（空のヒープの `heappop`・リストでないものへの `heapify`・引数の数の誤り 2 つ。英語の文面まで CPython と同じ）を足した

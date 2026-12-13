@@ -246,7 +246,7 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | Nested format specs in f-strings | `f"{x:{w}}"` | SyntaxError (not supported) |
 | Named `%` formats | `"%(n)s" % {"n": 1}` | NotImplemented (not supported) |
 | Reading and writing files | `open("a.txt")` | NotImplemented (not supported) |
-| Modules other than these 12: `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string`, `asyncio`, `enum`, `dataclasses`, `abc` | `import re` | ModuleNotFoundError |
+| Modules other than these 13: `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string`, `asyncio`, `enum`, `dataclasses`, `abc`, `heapq` | `import re` | ModuleNotFoundError |
 | `eval`, `exec`, `compile` | `eval("1")` | NameError |
 | `frozenset` | `frozenset([1])` | NameError |
 | `complex` | `complex(1, 2)` | NameError |

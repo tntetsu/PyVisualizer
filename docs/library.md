@@ -246,7 +246,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | f 文字列の入れ子の書式指定 | `f"{x:{w}}"` | SyntaxError（not supported） |
 | `%` 書式の名前付きの形 | `"%(n)s" % {"n": 1}` | NotImplemented（not supported） |
 | ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
-| 次の 12 個以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc` | `import re` | ModuleNotFoundError |
+| 次の 13 個以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc`・`heapq` | `import re` | ModuleNotFoundError |
 | `eval`・`exec`・`compile` | `eval("1")` | NameError |
 | `frozenset` | `frozenset([1])` | NameError |
 | `complex` | `complex(1, 2)` | NameError |

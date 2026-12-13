@@ -2,23 +2,27 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-13。enum・dataclasses・abc（ADR-021）を実装した。コミット 5ca2103 を push した。CI 49064317255 成功）
+## 0. 最新（2026-12-13。heapq（ADR-013 の追記）の実装・文書・重い確認 3 つまで済み。コミットするかの確認待ち）
 
 ### 今の状態
 
-- 調べたこと（利用者「他の言語と比較して足りない機能は？」）：Py に残っているのは XR-048（`__iter__`/`__next__`）・XR-049（`heapq`）・XR-052（`enum`・`dataclasses`・`abc`）・XR-053（`threading`。扱うかは未定）。表にないが開発でよく使う `itertools`・`functools`・`bisect`・`typing`・`re`・`json`・`sys` も import できない
-- **利用者「enum・dataclasses・abc から進めてください」で実装し、田中さん「はい、コミットしてください」でコミット 5ca2103、田中さん「はい、push してください」で名指しの形で push した（4f02104..5ca2103。CI 49064317255 成功。公開はしていない）**。決定は ADR-021（範囲・見せ方はこちらで決めて ADR に書いた。IntEnum・StrEnum・Flag は別の段にした）
-  - 作ったもの：`src/engine/lib/classlib.js`（新規）。parse.js（型注釈の名前を残す・`metaclass=`・`...`）、interpreter.js（finishClass・列挙型の引き当て・抽象クラスの検査・`bindArgs` を export・「2〜4 個」の文面）、values.js（列挙型の for・in・repr、`ELLIPSIS`、NotImplemented と Ellipsis を写しても同じ物に）、builtins.js（frozen・列挙型の代入の検査・len・`__members__`・`_name_`）、modules.js、messages-en.js、lang/python.js（Ellipsis・NotImplemented を repr で表示）
-  - テスト：tests/cases に 12 本（semantics_enum・semantics_dataclasses・semantics_abc・error_enum_* 5 本・error_dataclass_* 4 本・error_abstract_class）、ADR-021 例1〜7（4f02104 のコードで 7 件とも失敗を確かめた）、value-model に 3 件、trace_states.py と line-state.test.js が列挙型のメンバーを repr で比べる、わざと壊す確認（mutation）に 4 通り
-  - 文書：ADR-021、写しの印を ADR-021 に（README 日英・manual 日英・development-plan・CLAUDE.md）、library.md／en の Known Limitations と違うところ
-  - ついでに：CppVisualizer の HAR-042（check-siblings の残り）は PyVisualizer に道具がないので写さず、docs/harness/README.md の「写していない」の表に足して印を Cpp-HAR-042 にした
-  - `npm test` 697 件通過。重い確認（田中さん「はい、3 つとも流してください」）：test:dom は 29 本・2059 件すべて同じ、わざと壊す確認（mutation）は 52 通りすべて見つけた、coverage:check は asdict の辞書の 3 行が抜けて落ちた → semantics_dataclasses.py に辞書のフィールドの asdict・astuple を足し、今は通るようになった古い登録 3 件を tests/coverage-allowlist.json から外して通った。3 つの印とも今のソースと合う
+- **前のセッションまで**：ADR-021（enum・dataclasses・abc）をコミット 5ca2103・版 1a5df1d（push 済み）、Release py-interpreter-v0.1.4・公開 run 49074541367 成功。台帳 XR-052 を済みに（agentic-coding-notes 6df110e。push していない）
+- **作業中（利用者「heapq を進めてください」。コミットしていない）**：
+  - エンジン：`src/engine/lib/heapq.js`（新規。heappush・heappop・heapify・heapreplace・heappushpop・nlargest・nsmallest・merge）、modules.js・messages-en.js。builtins.js の sortItems で `reverse=True` を安定に（同じ値は元の順）。このセッションで merge の `reverse` を真偽の判定に（`reverse=1` も効く。CPython と同じ）
+  - テスト：tests/cases の 4 本（semantics_heapq・semantics_sort_reverse_stable・error_heapq_empty・error_heapq_not_list）、adr-examples に「ADR-013 例7・8（追記）」（直す前のコードで 2 件とも失敗することを確かめた）とモジュールの一覧
+  - 文書：ADR-013 に追記（例7・8、決定、結果）、README 日英・manual 日英のモジュールの行に heapq、library.md／en を「13 個」に、development-plan の公開後の表に追記。docs・manual のテストは通過
+  - わざと壊す確認（mutation）の表に 3 通り（siftup の子の選び方・heappushpop の比べる向き・sortItems の reverse）
+  - `npm test` 709 件通過、`compare-tracking` 123 本すべて同じ
+  - 重い確認 3 つ（利用者「3つとも流してください」）：test:dom は 29 本・2059 件すべて同じ、わざと壊す確認（mutation）は 31 通りすべて検出、coverage:check は heapq の引数の数の誤りの 2 行が抜けていたので tests/cases に 2 本（error_heapq_pop_no_args・error_heapq_push_arity。英語の文面まで CPython と同じ）を足して通過（印は 3 つとも今のソースに合う）
+  - parse.js のデコレーターの守りの行（`else unsupported(…デコレーター…)`）を tests/coverage-allowlist.json に登録し直した。5ca2103 で「古い登録」と出て外したが、測り方のぶれ（回によって通った・通っていないが入れ替わる）で、どのテストも届かないことを確かめた
+  - ADR-013 の追記の「結果」の例外で終わるテストケースを 4 本に直した。push・Release・公開はしていない
+  - **まだ**：コミット（自分が変えた 22 ファイルを名指しして add。メッセージ案「feat: heapq と sorted の reverse=True の安定性（ADR-013 の追記、台帳 XR-049 の Python の分）」。田中さんに尋ねている）
 
-### 次のセッションの最初にやること
+### 次にやること
 
-1. **0.1.4 の Release と公開を進めている**（田中さん「0.1.4 の Release を作って公開してください」）：compare-lib-release.mjs で 0.1.3 と比べ、違いは今回足した 13 本と error_import_unknown（モジュールの一覧）の 28 件だけ（全 238 件）。版を 0.1.4 に書き換えた（version.js・py-interpreter.js の注釈・library.md／en の URL と変更の記録・README 日英・example.html。コミットしていない）。library・docs・manual のテストは通過。coverage:check・test:dom を流し直して通った（test:dom は 29 本・2059 件すべて同じ）。版のコミット（この引継ぎも一緒に）を作った。このあと 名指しの push → CI → `build-lib.mjs --release` → `gh release create py-interpreter-v0.1.4` → 公開（workflow_dispatch）→ Pages の lib/ を確かめる
-2. 台帳 XR-052（Python の分）と agentic-coding-notes の docs/feature-parity.md の 3 行（列挙型・レコード・インターフェース）を直すかを田中さんに尋ねる（ほかのリポジトリなので許可を取る）
-3. 残りの候補：XR-049 の `heapq`、XR-048 の `__iter__`/`__next__`、`typing`・`itertools`・`functools`、`IntEnum`・`StrEnum`
+1. コミット（田中さんの了承の後。自分が変えたファイルだけを名指しして add）
+2. push・Release 0.1.5（library.md／en の変更の記録に 0.1.5 の行）・公開・台帳 XR-049 の Py の分（feature-parity.md）は、そのたびに確認
+3. 残りの候補：XR-048 の `__iter__`/`__next__`、`typing`・`itertools`・`functools`、`IntEnum`・`StrEnum`
 
 ### 利用者とのやり取りで決まっていること
 

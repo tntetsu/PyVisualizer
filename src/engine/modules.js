@@ -11,6 +11,7 @@ import { makeDatetimeModule, makeTimeModule } from './lib/datetime.js';
 import { makeCollectionsModule, makeCopyModule, makeStatisticsModule, makeStringModule } from './lib/collections.js';
 import { makeAsyncioModule } from './asyncio.js';
 import { makeEnumModule, makeDataclassesModule, makeAbcModule } from './lib/classlib.js';
+import { makeHeapqModule } from './lib/heapq.js';
 import {
   PyError, makeFloat, floatPow, floatToRatio, ratioToFloat, isInt, isBool, isNum, num, normInt, intOp, typeName, iterate,
 } from './values.js';
@@ -161,6 +162,7 @@ const FACTORIES = {
   enum: makeEnumModule,   // enum・dataclasses・abc（ADR-021）
   dataclasses: makeDataclassesModule,
   abc: makeAbcModule,
+  heapq: makeHeapqModule,   // 優先度つきキュー（ADR-013 の追記。台帳 XR-049）
 };
 export const AVAILABLE_MODULES = Object.keys(FACTORIES);
 

@@ -86,8 +86,11 @@ function roundDigits(x, n) {
 function sortItems(items, kwargs, ctx) {
   const keyFn = kwargs.key ?? null;
   const keyed = items.map(v => ({ v, k: keyFn === null ? v : ctx.call(keyFn, [v]) }));
+  // reverse=True は CPython と同じく、逆にしてから安定に並べ、また逆にする（同じ値の要素は元の順のまま）
+  const rev = truthy(kwargs.reverse ?? false);
+  if (rev) keyed.reverse();
   keyed.sort((a, b) => pyCmp(a.k, b.k, '<', ctx.loc));
-  if (truthy(kwargs.reverse ?? false)) keyed.reverse();
+  if (rev) keyed.reverse();
   return keyed.map(x => x.v);
 }
 

@@ -169,7 +169,7 @@ test('ADR-007 例2：入力欄の行が足りないと EOFError になり、入�
 test('ADR-007 例3：import math が使え、用意していないモジュールは ModuleNotFoundError になる（使えるモジュールは ADR-013 で増やした）', () => {
   assert.deepEqual(output('import math\nfrom math import sqrt\nprint(math.floor(2.5), sqrt(2) ** 2 > 1.99)\n'), ['2 True']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021 で足した
+    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記で足した
     return true;
   });
 });
@@ -434,9 +434,24 @@ test('ADR-013 例5：copy.copy は中のリストを共有し、copy.deepcopy �
 test('ADR-013 例6：statistics・string が使え、import できないモジュールは使えるモジュールの一覧を案内する', () => {
   assert.deepEqual(output('import statistics, string\nprint(statistics.mean([72, 88, 95]), statistics.median([3, 1, 2]), string.digits)\n'), ['85 2 0123456789']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021 で足した
+    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記で足した
     return true;
   });
+});
+
+test('ADR-013 例7（追記）：heapq でヒープに出し入れでき、リストはヒープの並びになる。空のヒープからは IndexError', () => {
+  const src = 'import heapq\nh = []\nfor x in [5, 3, 8, 1]:\n    heapq.heappush(h, x)\nprint(h)\nprint(heapq.heappop(h), heapq.heappop(h), h)\n';
+  assert.deepEqual(output(src), ['[1, 3, 8, 5]', '1 3 [5, 8]']);
+  assert.equal(shown(src, 'h'), '[5, 8]');
+  assert.throws(() => new PyDebugger('import heapq\nheapq.heappop([])\n'), (e) => {
+    assert.match(e.message, /^IndexError: /);
+    return true;
+  });
+});
+
+test('ADR-013 例8（追記）：sorted(..., reverse=True) でも、同じ値の要素は元の順のまま', () => {
+  const src = 'xs = [(1, "a"), (2, "b"), (1, "c")]\nprint(sorted(xs, key=lambda t: t[0], reverse=True))\n';
+  assert.deepEqual(output(src), ["[(2, 'b'), (1, 'a'), (1, 'c')]"]);
 });
 
 test('ADR-014 例1：not は and・or より強い（not a and b は (not a) and b）', () => {

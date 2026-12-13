@@ -127,6 +127,14 @@ const MUTATIONS = [
   { name: 'dataclasses：frozen の dataclass の属性に代入できてしまう', file: 'src/engine/builtins.js',
     from: '  checkFrozen(obj, name, loc);   // frozen の dataclass（ADR-021）\n', to: '', test: 'tests/oracle.test.js' },
 
+  // heapq と sorted の reverse（ADR-013 の追記）
+  { name: 'heapq：下ろすとき、小さい方ではなく左の子をいつも上げる（ヒープの並びが崩れる）', file: 'src/engine/lib/heapq.js',
+    from: "    if (right < end && !lt(heap[child], heap[right], loc)) child = right;\n", to: '', test: 'tests/oracle.test.js' },
+  { name: 'heapq：heappushpop で比べる向きが逆（先頭より大きい値を押し込むと、そのまま返してしまう）', file: 'src/engine/lib/heapq.js',
+    from: '    if (heap.length && lt(heap[0], item, ctx.loc)) {', to: '    if (heap.length && lt(item, heap[0], ctx.loc)) {', test: 'tests/oracle.test.js' },
+  { name: 'sorted：reverse=True で並べる前に逆にしない（同じ値の要素の順が逆になる）', file: 'src/engine/builtins.js',
+    from: '  if (rev) keyed.reverse();\n  keyed.sort(', to: '  keyed.sort(', test: 'tests/oracle.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

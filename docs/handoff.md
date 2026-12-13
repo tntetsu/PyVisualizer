@@ -2,7 +2,7 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-13。heapq（0.1.5）・__iter__/__next__（0.1.6）を Release・公開。itertools・functools・typing（ADR-022）を実装中（コミットしていない））
+## 0. 最新（2026-12-13。heapq（0.1.5）・__iter__/__next__（0.1.6）を Release・公開。itertools・functools・typing（ADR-022）をコミット f4d14fe（push 済み））
 
 ### 今の状態
 
@@ -16,16 +16,16 @@
 - **台帳 XR-048**：Py の分を済みと書き足し、feature-parity の Py の行を ✓ に（利用者「台帳 XR-048 を済みにしてコミットしてください」。agentic-coding-notes 393fd16。push していない。b2ec94d・6df110e も未 push）。C++ の分が残るので status は open
 - この引継ぎの更新は文書だけなので、コミット・push せず次の作業と一緒に出す（HAR-008）
 
-- **作業中（利用者「typing・itertools・functools を進めてください」。コミットしていない）**：
+- **itertools・functools・typing（ADR-022。利用者「typing・itertools・functools を進めてください」「コミットしてください」）**：
   - エンジン：`src/engine/lib/itertools.js`・`functools.js`・`typing.js`（新規）。interpreter.js：`callFunctionG` に呼べる物（`pyCallG`）の道、`getItem` に型の添字、`binop` に型の `|`、クラスの基底に `pyMroEntry`（Generic[T]）と NamedTuple の「まだ対応していません」、`instantiate` に TypedDict。builtins.js：関数の属性（`pyAttrs`）、`callable()`、`lru_cache` のメソッドの結び付け、`wraps` の名前、クラスの `__mro__`。values.js：写しの部品 `snapshotOf`、関数の repr に wraps の名前。modules.js：itertools・functools・typing・`__future__`（案内の一覧には `__future__` を出さない）。messages-en.js に 22 の訳
   - テスト：tests/cases に 9 本（semantics_itertools・semantics_functools・semantics_typing・output_functools_cmp_to_key・error_ の 5 本）、ADR-022 例1〜3（入れる前のエンジンで 3 件とも失敗することを確かめた）、value-model に 2 件、adr-examples のモジュールの一覧、line-state の道具で `typing.Any` を数えない、わざと壊す確認（mutation）3 通り
   - 文書：ADR-022（新規）、写し 6 つ（README 日英・manual 日英のモジュールの行、development-plan の表、CLAUDE.md の構成）を読んで印を ADR-022 に、library.md／en の扱えないもの（NamedTuple の行、16 個、型注釈を評価しないこと）
   - `npm test` 761 件通過、compare-tracking 139 本すべて同じ。lru_cache の再帰の深さの境目（998 で動き 999 で RecursionError）も CPython と同じ
-  - **重い確認 3 つは通った（2026-12-13）**：1 回目の coverage:check で通っていない行が 8 行。届く式を CPython と比べ、typing の添字・呼び出しの文面、Literal の表示、Annotated・Concatenate の検査を CPython に合わせた（文面は tests/messages-en.test.js で英語表示を CPython と比べ、違う所（itertools の引数の数、Iterable() など）は value-model に。ADR-022 の結果の節）。2 回目：coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）すべて検出。npm test 768 件通過。コミットするかを田中さんに尋ねる
+  - **コミット f4d14fe（2026-12-13。push 済み、CI 49108587106 成功）**：重い確認 3 つは通った（1 回目の coverage:check の抜け 8 行は、typing の文面などを CPython に合わせ、テストを足して解消。test:dom 29 本・2059 件同じ、わざと壊す確認すべて検出、npm test 768 件）。push・Release 0.1.7・公開はそのたびに田中さんの確認を取る
 
 ### 次にやること
 
-1. 重い確認 3 つを田中さんに声をかけてから流す。通ったらコミットするかを尋ねる（push・Release 0.1.7・公開はそのたびに確認）
+1. Release 0.1.7 の途中（利用者「Release 0.1.7 を作って公開してください」）：compare-lib-release は 0.1.6 との違いが新しい 9 本と error_import_unknown（モジュールの一覧）だけ。版を 8 ファイルで 0.1.7 に、library.md/en に変更の記録（コミットしていない）。確認 4 つを流している → コミット・push・CI・build-lib --release・gh release create・公開の run・公開物の確かめ
 2. 残りの候補：`NamedTuple`・`collections.namedtuple`、`IntEnum`・`StrEnum`、`itertools.tee`・`functools.cached_property`。agentic-coding-notes の 3 つのコミット（6df110e・b2ec94d・393fd16）の push は許可を取ってから
 
 ### 利用者とのやり取りで決まっていること

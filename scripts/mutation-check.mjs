@@ -166,7 +166,7 @@ const MUTATIONS = [
   { name: 'IntEnum：辞書のキーでメンバーを値に読み替えない（{3: "x"}[Priority.HIGH] が KeyError）', file: 'src/engine/values.js',
     from: '    x = mixinValue(x);   // IntEnum・StrEnum のメンバーは値と同じキー', to: '    // IntEnum・StrEnum のメンバーは値と同じキー', test: 'tests/oracle.test.js' },
   { name: 'StrEnum：auto() を名前の小文字にしない（整数になる）', file: 'src/engine/lib/classlib.js',
-    from: "raw.cls === AutoClass && cls.enumMixin === 'str') {", to: "raw.cls === AutoClass && false) {", test: 'tests/oracle.test.js' },
+    from: "raw.cls === AutoClass && cls.enumMixin === 'str' && cls.enumStrValue) {", to: "raw.cls === AutoClass && false) {", test: 'tests/oracle.test.js' },
 
   // int・float のメソッドと属性（ADR-025）
   { name: 'int：bit_length() で負の数の絶対値を取らない（(-13).bit_length() が 5 になる）', file: 'src/engine/builtins.js',
@@ -195,6 +195,14 @@ const MUTATIONS = [
     from: '      const low = Math.min(...pos);', to: '      const low = pos[i];', test: 'tests/oracle.test.js' },
   { name: '型の __name__ にモジュールの名前を付けたまま返す（type(chain(...)).__name__ が itertools.chain）', file: 'src/engine/builtins.js',
     from: "    return obj.isType ? n.slice(n.lastIndexOf('.') + 1) : n;", to: '    return n;', test: 'tests/oracle.test.js' },
+
+  // class C(str, Enum)・class N(int, Enum)（ADR-029）
+  { name: 'C(str, Enum)：StrEnum と同じ扱いにする（"%s" % Color.RED が red、auto() が名前の小文字）', file: 'src/engine/lib/classlib.js',
+    from: '  cls.enumStrValue = cls.mro.some(c => c.enumStrValue);', to: '  cls.enumStrValue = !!cls.enumMixin;', test: 'tests/oracle.test.js' },
+  { name: 'C(str, Enum)：%s で値を出す（"%s" % Color.RED が red）', file: 'src/engine/builtins.js',
+    from: "type === 's' ? mixinStrValue(v0) : mixinValue(v0);", to: 'mixinValue(v0);', test: 'tests/oracle.test.js' },
+  { name: 'C(str, Enum)：書式付きの format() で値を出す（format(Color.RED, ">8") が "     red"）', file: 'src/engine/builtins.js',
+    from: '  if (isInstance(v) && v.cls.enumMixin) v = str(v);', to: '  if (isInstance(v) && v.cls.enumMixin) v = mixinValue(v);', test: 'tests/oracle.test.js' },
 
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',

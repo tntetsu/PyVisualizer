@@ -29,7 +29,7 @@ import { typeSubscript, isTypeLike, typeUnion, TypedDictClass, makeTypedDict } f
 import { buildNamedTuple, isNamedTupleClass, namedTupleFromBody, namedTupleFunctional } from './lib/namedtuple.js';
 import { missingItem, isCounter, counterBinop } from './lib/collections.js';
 import {
-  finishClass, checkBases, checkEnumRedefine, checkAbstract, isEnumClass, enumLookup, enumByName, ABCMeta,
+  finishClass, checkBases, checkEnumRedefine, checkAbstract, isEnumClass, enumLookup, enumByName, ABCMeta, builtinTypeBase,
 } from './lib/classlib.js';
 // 駆動役（ADR-015）と書き込みの追跡（ADR-016）は共通コアのもの（JSInterpreter の ADR-019。台帳 XR-030）
 import { drive, Trampoline, PAUSE, TrackedMap, noteHeapWrite } from 'js-interpreter/core';
@@ -1266,13 +1266,17 @@ function* _eval(node, env, rt, depth, callDepth) {
       return undefined;
 
     case 'ClassDeclaration': {
-      const bases = [];
+      const raw = [];
       for (const b of node.bases) {
         const v0 = yield ev(b);
-        const v = v0?.pyMroEntry ?? v0;   // Generic[T]・Protocol[T]・Stack[int] は、そのクラス（ADR-022）
-        if (!isClass(v)) throw new PyError('TypeError', `基底クラスには クラスを書きます（${typeName(v)} が書かれています）`, b.loc);
-        bases.push(v);
+        raw.push(v0?.pyMroEntry ?? v0);   // Generic[T]・Protocol[T]・Stack[int] は、そのクラス（ADR-022）
       }
+      const bases = raw.map((v, i) => {
+        // 組み込みの型（int・str）は、列挙型と一緒なら置き換える（class C(str, Enum)。ADR-029）
+        if (typeof v === 'function' && v.isType) return builtinTypeBase(v.pyName, raw, node.bases[i].loc);
+        if (!isClass(v)) throw new PyError('TypeError', `基底クラスには クラスを書きます（${typeName(v)} が書かれています）`, node.bases[i].loc);
+        return v;
+      });
       // class P(NamedTuple):（ADR-023）。ほかの基底と一緒に書く形（Generic など）はまだ扱わない
       const ntBody = bases.some(b => b.namedTupleBase);
       if (ntBody && bases.length > 1) throw new PyError('NotImplemented', 'NamedTuple とほかの基底クラスを一緒に書く形 はまだ対応していません', node.loc);

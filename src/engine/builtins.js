@@ -9,7 +9,7 @@ import {
   intOp, normInt, makeSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED, ELLIPSIS,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator, clearKeys, userHash, hashKey,
-  PyGenerator, PyCoroutine, generatorResume, checkIterResult, instanceNext, mixinValue, instanceDict, refreshInstanceDict,
+  PyGenerator, PyCoroutine, generatorResume, checkIterResult, instanceNext, mixinValue, mixinStrValue, instanceDict, refreshInstanceDict,
 } from './values.js';
 
 import {
@@ -158,7 +158,8 @@ function toExpEven(x, p) {
 
 export function formatValue(v, spec, loc) {
   if (!spec) return str(v);
-  v = mixinValue(v);   // IntEnum・StrEnum（ADR-024）
+  v = mixinStrValue(v);   // IntEnum・StrEnum（ADR-024）
+  if (isInstance(v) && v.cls.enumMixin) v = str(v);   // class C(str, Enum)：str() の C.RED に書式を当てる（CPython 3.12。ADR-029）
   const m = spec.match(/^(?:(.)?([<>=^]))?([+\- ])?(#)?(0)?(\d*)([,_])?(?:\.(\d+))?([bcdeEfFgGnosxX%]?)$/s);
   if (!m) throw new PyError('ValueError', `書式指定「${spec}」はまだ対応していません`, loc);
   const [, fill0, align0, sign0, alt, zero, width, grouping, prec, type] = m;
@@ -251,7 +252,8 @@ export function percentFormat(fmt, args, loc) {
     if (width === '*') width = String(num(next()));
     if (prec === '*') prec = String(num(next()));
     const v0 = next();
-    const v = type === 'r' || type === 'a' ? v0 : mixinValue(v0);   // IntEnum・StrEnum は値で（%r だけは <P.HIGH: 3>。ADR-024）
+    // IntEnum・StrEnum は値で（%r だけは <P.HIGH: 3>。ADR-024）。class C(str, Enum) の %s は C.RED（ADR-029）
+    const v = type === 'r' || type === 'a' ? v0 : type === 's' ? mixinStrValue(v0) : mixinValue(v0);
     let s;
     switch (type) {
       case 'd': case 'i': case 'u':

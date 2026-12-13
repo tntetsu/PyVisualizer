@@ -83,9 +83,26 @@ const valueFormat = def('__format__', ([self, spec], _k, ctx) => formatValue(sel
 const IntEnum = moduleClass('enum', 'IntEnum', [Enum], { __str__: valueStr, __format__: valueFormat });
 IntEnum.isEnumBase = true;
 IntEnum.enumMixinBase = 'int';
+IntEnum.enumStrValue = true;   // str()・format()・%s も値（ADR-024）
 const StrEnum = moduleClass('enum', 'StrEnum', [Enum], { __str__: valueStr, __format__: valueFormat });
 StrEnum.isEnumBase = true;
 StrEnum.enumMixinBase = 'str';
+StrEnum.enumStrValue = true;
+
+/**
+ * class C(str, Enum)・class N(int, Enum) の基底の int・str の代わりに置くクラス（ADR-029）。値としての振る舞いは IntEnum・StrEnum と同じで、
+ * str()・format()・%s は Enum と同じ C.RED（CPython 3.12）。MRO は CPython と同じ (C, str, Enum, object)
+ */
+const MIXIN_BASES = Object.fromEntries(['int', 'str'].map((t) => {
+  const cls = new PyClass(t, [ObjectClass], {}, { builtin: true });   // repr は <class 'int'>（モジュールの名前を付けない）
+  cls.enumMixinBase = t;
+  return [t, cls];
+}));
+/** 基底に書いた組み込みの型（int・str など）を、列挙型と一緒なら置き換える。ほかは「まだ対応していません」（ADR-029） */
+export function builtinTypeBase(name, bases, loc) {
+  if (MIXIN_BASES[name] && bases.some(b => isClass(b) && b.mro.includes(Enum))) return MIXIN_BASES[name];
+  throw unsupported(`組み込みの型 ${name} を基底にするクラス`, loc);
+}
 
 /** IntEnum の値は int() と同じに整数にし、StrEnum の値は文字列に限る（CPython と同じ） */
 function mixinMemberValue(cls, value, loc) {
@@ -96,7 +113,8 @@ function mixinMemberValue(cls, value, loc) {
     if (isStr(value) && /^\s*[+-]?\d+(_\d+)*\s*$/.test(value)) return normInt(BigInt(value.trim().replace(/_/g, '')));
     throw new PyError('ValueError', `${repr(value)} は整数に変換できません`, loc);
   }
-  if (cls.enumMixin === 'str' && !isStr(value)) throw new PyError('TypeError', `列挙型 StrEnum の値 ${repr(value)} は文字列ではありません`, loc);
+  if (cls.enumMixin === 'str' && !isStr(value) && cls.enumStrValue) throw new PyError('TypeError', `列挙型 StrEnum の値 ${repr(value)} は文字列ではありません`, loc);
+  if (cls.enumMixin === 'str' && !isStr(value)) return str(value);   // class C(str, Enum)：str(値)（CPython と同じ。ADR-029）
   return value;
 }
 
@@ -140,14 +158,15 @@ export function checkBases(name, bases, loc) {
 
 /** 列挙型のクラスができたとき：本体の名前をメンバーに置き換える（メンバーの __init__ は利用者の関数として呼ぶ） */
 function finishEnum(cls, call, loc) {
-  cls.enumMixin = cls.mro.find(c => c.enumMixinBase)?.enumMixinBase;   // IntEnum・StrEnum（ADR-024）
+  cls.enumMixin = cls.mro.find(c => c.enumMixinBase)?.enumMixinBase;   // IntEnum・StrEnum（ADR-024）・class C(str, Enum)（ADR-029）
+  cls.enumStrValue = cls.mro.some(c => c.enumStrValue);
   const members = [];
   const names = new Map();
   const numbers = [];
   for (const [name, raw] of Object.entries(cls.attrs)) {
     if (!isMemberCandidate(name, raw)) continue;
     let value = raw;
-    if (isInstance(raw) && raw.cls === AutoClass && cls.enumMixin === 'str') {   // StrEnum の auto()：名前を小文字にしたもの（ADR-024）
+    if (isInstance(raw) && raw.cls === AutoClass && cls.enumMixin === 'str' && cls.enumStrValue) {   // StrEnum の auto()：名前を小文字にしたもの（ADR-024）
       value = name.toLowerCase();
     } else if (isInstance(raw) && raw.cls === AutoClass) {   // auto()：前の値のいちばん大きい整数＋1（なければ 1。CPython 3.12）
       value = numbers.length ? numbers.reduce((a, b) => (pyCmp(a, b, '<') < 0 ? b : a)) : 1;

@@ -14,8 +14,8 @@
 
 | | 入れるもの | まだ入れないもの |
 |---|---|---|
-| `IntEnum` | 算術・ビット・単項の演算（結果はふつうの `int`）、`==`・`<` などの比較（`int` とも）、`hash`・辞書や集合のキー（`3` と同じキー）、添字（`xs[Priority.HIGH]`）、`int()`・`float()`・`abs()`・`round()`・`divmod()`・`range()`・`hex()` など、`sum()`・`max()`・`sorted()`、`%d`・`format(h, "03d")`、`isinstance(h, int)`。値は `int()` と同じに整数にする（`"12"` は 12、`1.5` は 1、`"x"` は `ValueError`） | `int` のメソッド・属性（`bit_length()`・`real` など。ふつうの `int` でもまだない。→ [ADR-025](ADR-025-int-float-methods.md) で入れた）、`class P(int, Enum)` の書き方 |
-| `StrEnum` | `==`・`<`（`str` とも）、`+`・`*`、`hash`・辞書のキー、添字・`len`・`in`・反復、`str` のメソッド（`upper()`・`split()` など）、`"-".join(...)`、`format(r, ">5")`、`isinstance(r, str)`。`auto()` は名前を小文字にした文字列。値が文字列でなければ `TypeError` | `class C(str, Enum)` の書き方 |
+| `IntEnum` | 算術・ビット・単項の演算（結果はふつうの `int`）、`==`・`<` などの比較（`int` とも）、`hash`・辞書や集合のキー（`3` と同じキー）、添字（`xs[Priority.HIGH]`）、`int()`・`float()`・`abs()`・`round()`・`divmod()`・`range()`・`hex()` など、`sum()`・`max()`・`sorted()`、`%d`・`format(h, "03d")`、`isinstance(h, int)`。値は `int()` と同じに整数にする（`"12"` は 12、`1.5` は 1、`"x"` は `ValueError`） | `int` のメソッド・属性（`bit_length()`・`real` など。ふつうの `int` でもまだない。→ [ADR-025](ADR-025-int-float-methods.md) で入れた）、`class P(int, Enum)` の書き方（→ [ADR-029](ADR-029-enum-mixin-bases.md) で入れた） |
+| `StrEnum` | `==`・`<`（`str` とも）、`+`・`*`、`hash`・辞書のキー、添字・`len`・`in`・反復、`str` のメソッド（`upper()`・`split()` など）、`"-".join(...)`、`format(r, ">5")`、`isinstance(r, str)`。`auto()` は名前を小文字にした文字列。値が文字列でなければ `TypeError` | `class C(str, Enum)` の書き方（→ [ADR-029](ADR-029-enum-mixin-bases.md) で入れた） |
 | 共通 | `str()`・`print`・f 文字列は値（`3`・`red`）、`repr` は `<Priority.HIGH: 3>`。`Priority(3)`・`Color("red")` で値から引く。メンバーにメソッドを書ける | `Flag`・`IntFlag`（「まだ対応していません」のまま） |
 
 ## 利用者に見える例

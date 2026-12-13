@@ -259,6 +259,8 @@ import {
  * メンバーは列挙型のインスタンスのまま（repr は <P.HIGH: 3>）で、演算・比較・hash・添字・in・反復・書式の入口で値に読み替える
  */
 export const mixinValue = (v) => (isInstance(v) && v.cls.enumMixin && Object.prototype.hasOwnProperty.call(v.attrs, 'value') ? v.attrs.value : v);
+/** 文字列にするとき（str・format・%s）の値：IntEnum・StrEnum は値、class C(str, Enum) などはメンバーのまま（str() で C.RED。ADR-029） */
+export const mixinStrValue = (v) => (isInstance(v) && v.cls.enumStrValue ? mixinValue(v) : v);
 
 /** 名前付きタプル（lib/namedtuple.js。ADR-023）のクラスに特殊メソッド name があれば呼んで結果を返す。なければ undefined */
 function namedTupleSpecial(v, name) {

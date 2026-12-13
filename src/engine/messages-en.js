@@ -29,6 +29,7 @@ const UNSUPPORTED = [
   [/^式「(.*)」$/s,                     (x) => `the expression '${x}'`],
   [/^型注釈$/,                          () => 'type annotations'],
   [/^基底クラスの指定「(.*)」$/s,        (x) => `the base class specification '${x}'`],
+  [/^組み込みの型 (\S+) を基底にするクラス$/, (t) => `a class with the built-in type ${t} as a base`],   // ADR-029
   [/^with 文$/,                         () => "the 'with' statement"],
   [/^ドットを含むモジュール名$/,          () => 'module names containing dots'],
   [/^この形の from … import$/,          () => 'this form of from … import'],

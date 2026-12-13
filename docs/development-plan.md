@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-028 -->
+<!-- 反映済み: ADR-029 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -138,6 +138,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **functools.cached_property**（2026-12-14〜） | 初めて引いたときだけメソッドを呼び、結果をインスタンスの属性（同じ名前）に入れる。次からはインスタンスの属性が先に見つかる（データでないデスクリプター）。`del` で消すと計算し直す | [ADR-026](adr/ADR-026-cached-property.md)、`src/engine/lib/functools.js` の `PyCachedProperty`・`builtins.js` の `getAttr` | `tests/cases/` の 3 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **vars() とインスタンスの __dict__**（2026-12-14〜） | `vars(obj)`・`obj.__dict__` は、インスタンスごとに 1 つの辞書（`vars(p) is p.__dict__`）。辞書を書き換えるとインスタンスの属性に書き戻し、属性を書き換えると辞書を作り直す（`self.__dict__.update(options)` が動く）。引数なし・クラス・モジュールはまだ | [ADR-027](adr/ADR-027-vars-instance-dict.md)、`values.js` の `instanceDict`・`refreshInstanceDict` | `tests/cases/` の 2 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **itertools.tee**（2026-12-14〜） | 元のイテレーターから取り出した値を共有の控えに入れ、n 個のイテレーターがそれぞれの位置から読む（いちばん遅いものより前は捨てる）。組み込みの型の `__name__` はモジュールの名前を除く（`chain`・`partial`） | [ADR-028](adr/ADR-028-itertools-tee.md)、`src/engine/lib/itertools.js` の `tee` | `tests/cases/` の 3 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
+| **class C(str, Enum)・class N(int, Enum)**（2026-12-14〜） | 基底の `int`・`str` を、列挙型と一緒なら隠れたクラスに置き換える（MRO は CPython と同じ）。値としての振る舞いは IntEnum・StrEnum と同じで、`str()`・`format()`・`%s` は `C.RED`。列挙型のない `class MyInt(int)` は「まだ対応していません」 | [ADR-029](adr/ADR-029-enum-mixin-bases.md)、`src/engine/lib/classlib.js` の `builtinTypeBase` | `tests/cases/` の 2 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

@@ -855,3 +855,18 @@ test('ADR-028 例3：組み込みの型の __name__ はモジュールの名前�
   const src = 'import itertools, functools\nprint(type(itertools.tee([1])[0]).__name__, type(itertools.chain([1])).__name__, type(functools.partial(print)).__name__)\n';
   assert.deepEqual(output(src), ['_tee chain partial']);
 });
+
+// ── ADR-029：class C(str, Enum)・class N(int, Enum) ─────────────
+test('ADR-029 例1：class Color(str, Enum) のメンバーは文字列として比べ・メソッドが使え、print では Color.RED と出る', () => {
+  const src = 'from enum import Enum\nclass Color(str, Enum):\n    RED = "red"\nprint(Color.RED, Color.RED == "red", Color.RED.upper(), repr(Color.RED))\n';
+  assert.deepEqual(output(src), ["Color.RED True RED <Color.RED: 'red'>"]);
+});
+
+test('ADR-029 例2：class Level(int, Enum) のメンバーは整数として計算でき、MRO に int が入る', () => {
+  const src = 'from enum import Enum\nclass Level(int, Enum):\n    LOW = 1\n    HIGH = 3\nprint(Level.HIGH + 1, Level.HIGH > Level.LOW, Level.__mro__)\n';
+  assert.deepEqual(output(src), ["4 True (<enum 'Level'>, <class 'int'>, <enum 'Enum'>, <class 'object'>)"]);
+});
+
+test('ADR-029 例3：列挙型のない class MyInt(int) は「まだ対応していません」', () => {
+  assert.equal(errorBox('class MyInt(int):\n    pass\n', 'en'), 'NotImplemented: a class with the built-in type int as a base is not supported yet (line 1)');
+});

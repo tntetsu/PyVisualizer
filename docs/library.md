@@ -16,7 +16,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.10.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.11.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 [GitHub の Release](https://github.com/tntetsu/PyVisualizer/releases) から `py-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './py-interpreter-0.1.10.js';
+import { run } from './py-interpreter-0.1.11.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 Release の `py-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node py-interpreter-cli-0.1.10.mjs program.py                  # 出力を表示する
-node py-interpreter-cli-0.1.10.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
-node py-interpreter-cli-0.1.10.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
+node py-interpreter-cli-0.1.11.mjs program.py                  # 出力を表示する
+node py-interpreter-cli-0.1.11.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
+node py-interpreter-cli-0.1.11.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -72,7 +72,7 @@ node py-interpreter-cli-0.1.10.mjs program.py --trace out.json # トレースを
 | `repr(value)` | Python の `repr()` と同じ文字列 |
 | `typeName(value)` | Python の `type(x).__name__` と同じ文字列 |
 | `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
-| `VERSION` | 版（`'0.1.10'`） |
+| `VERSION` | 版（`'0.1.11'`） |
 | `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、PyVisualizer のコミット） |
 
 ### run(source, options?)
@@ -296,6 +296,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | 版 | 日付 | 内容 |
 |---|---|---|
+| 0.1.11 | 2026-12-14 | `functools.cached_property` を使えるようにした（前は `ImportError`）。初めて引いたときだけメソッドを呼び（トレースにフレームを作る）、結果を同じ名前でインスタンスの属性に入れる。次からはメソッドを呼ばない。`del` で消すと計算し直す。トレースの形・値の JSON の形は 0.1.10 と同じ（クラスの属性の `cached_property` は repr の写しで入る）。[ADR-026](adr/ADR-026-cached-property.md) |
 | 0.1.10 | 2026-12-13 | `int`（`bool` も）のメソッド `bit_length()`・`bit_count()`・`as_integer_ratio()`・`is_integer()`・`conjugate()` と属性 `real`・`imag`・`numerator`・`denominator`、`float` の `is_integer()`・`as_integer_ratio()`（ちょうどの分数）・`conjugate()` と属性 `real`・`imag` を使えるようにした（前は `AttributeError`）。引数を渡すと CPython と同じ `TypeError`、`nan`・無限大の `as_integer_ratio()` は `ValueError`・`OverflowError`。`IntEnum` のメンバーでも使える。トレースの形・値の JSON の形は 0.1.9 と同じ。[ADR-025](adr/ADR-025-int-float-methods.md) |
 | 0.1.9 | 2026-12-13 | `enum.IntEnum`・`enum.StrEnum` を使えるようにした（前は `NotImplemented`）。メンバーは演算・比較・`hash`・辞書のキー・添字・`int()`・`len()`・`str` のメソッド・書式で値（`int`・`str`）と同じに振る舞い、`str()`・`print`・f 文字列は値、`repr` は `<Priority.HIGH: 3>`。`StrEnum` の `auto()` は名前の小文字。値が合わなければ `ValueError`・`TypeError`。`Flag`・`IntFlag` はまだ扱えない（Known Limitations）。トレースの形・値の JSON の形は 0.1.8 と同じ（メンバーは `Enum` のメンバーと同じ形）。[ADR-024](adr/ADR-024-intenum-strenum.md) |
 | 0.1.8 | 2026-12-13 | 名前付きタプル：`collections.namedtuple`（`defaults=` も）・`typing.NamedTuple`（クラスの書き方、`NamedTuple("P", [...])`）を使えるようにした（前は `ImportError`・`NotImplemented`）。添字・比較・`hash`・辞書のキーは tuple と同じで、フィールドの名前・`_asdict()`・`_replace()`・`_make()`・`match` のクラスのパターンも使える。値の JSON に足す形：名前付きタプルは `type: "tuple"` のまま `class`・`fields` を足す。`typeName()` はクラスの名前。ほかの値の形は 0.1.7 と同じ。[ADR-023](adr/ADR-023-namedtuple.md) |

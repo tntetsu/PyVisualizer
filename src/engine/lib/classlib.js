@@ -11,7 +11,7 @@
  */
 import {
   PyError, makeTuple, makeDict, dictSet, isList, isDict, isSet, isTuple, repr, pyEq, pyCmp, hashKey, typeName, truthy, NOT_IMPLEMENTED,
-  str, isBool, isInt, isFloat, isStr, normInt,
+  str, isBool, isInt, isFloat, isStr, normInt, refreshInstanceDict,
 } from '../values.js';
 import {
   PyClass, ObjectClass, EXCEPTIONS, MODULE_EXCEPTIONS, isClass, isInstance, makeInstance, classLookup,
@@ -284,6 +284,7 @@ function processDataclass(cls, opts, loc) {
         let v = f.init ? scratch.bindings.get(f.name) : FACTORY;
         if (v === FACTORY) v = ctx.call(f.factory, []);
         self.attrs[f.name] = v;   // frozen でも __init__ では代入できる（CPython は object.__setattr__ を使う）
+        refreshInstanceDict(self);   // __dict__ も合わせる（ADR-027）
         noteHeapWrite();
       }
       const post = classLookup(self.cls, '__post_init__');

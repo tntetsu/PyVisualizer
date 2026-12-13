@@ -823,3 +823,19 @@ test('ADR-026 例2：初めて引いた後は、結果がインスタンスの�
   const src = 'from functools import cached_property\nclass Circle:\n    def __init__(self, r):\n        self.r = r\n    @cached_property\n    def area(self):\n        return 3 * self.r * self.r\nc = Circle(2)\nprint(c.__dict__)\nc.area\nprint(c.__dict__)\nc.r = 10\ndel c.area\nprint(c.area)\n';
   assert.deepEqual(output(src), ["{'r': 2}", "{'r': 2, 'area': 12}", '300']);
 });
+
+// ── ADR-027：vars() とインスタンスの __dict__ ─────────────
+test('ADR-027 例1：vars(p) はインスタンスの属性の辞書で、その辞書を書き換えるとインスタンスの属性も変わる', () => {
+  const src = 'class Point:\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\np = Point(1, 2)\nprint(vars(p))\nd = vars(p)\nd["z"] = 3\nprint(p.z, vars(p) is p.__dict__)\n';
+  assert.deepEqual(output(src), ["{'x': 1, 'y': 2}", '3 True']);
+});
+
+test('ADR-027 例2：self.__dict__.update(options) で、キーワード引数をまとめて属性にできる', () => {
+  const src = 'class Config:\n    def __init__(self, **options):\n        self.__dict__.update(options)\nc = Config(debug=True, level=3)\nprint(c.debug, c.level)\n';
+  assert.deepEqual(output(src), ['True 3']);
+});
+
+test('ADR-027 例3：引数のない vars() とクラスを渡す vars() は「まだ対応していません」', () => {
+  assert.equal(errorBox('x = 1\nprint(vars())\n', 'en'), 'NotImplemented: vars() without an argument is not supported yet (line 2)');
+  assert.equal(errorBox('class A:\n    pass\nprint(vars(A))\n', 'en'), 'NotImplemented: vars() of a class is not supported yet (line 3)');
+});

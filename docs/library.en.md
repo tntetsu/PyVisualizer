@@ -255,7 +255,8 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | `bytearray`, `memoryview` | `bytearray(2)` | NameError |
 | Exception groups (`except*`) | `try:\n    pass\nexcept* ValueError:\n    pass` | SyntaxError (not supported) |
 | Type parameters (Python 3.12) | `def f[T](x): return x` | SyntaxError (not supported) |
-| `dir`, `vars`, `globals`, `locals` | `dir()` | NameError |
+| `dir`, `globals`, `locals` | `dir()` | NameError |
+| `vars()` without an argument, `vars()` of a class or module | `vars()` | NotImplemented (not supported) |
 | `slice` | `slice(0, 1)` | NameError |
 | `ascii` | `ascii("a")` | NameError |
 | `aiter`, `anext` | `anext(it)` | NameError |

@@ -9,7 +9,7 @@ import {
   intOp, normInt, makeSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED, ELLIPSIS,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator, clearKeys, userHash, hashKey,
-  PyGenerator, PyCoroutine, generatorResume, checkIterResult, instanceNext, mixinValue,
+  PyGenerator, PyCoroutine, generatorResume, checkIterResult, instanceNext, mixinValue, instanceDict, refreshInstanceDict,
 } from './values.js';
 
 import {
@@ -591,6 +591,17 @@ export const BUILTINS = {
       throw e;
     }
   }),
+  // vars(obj)：インスタンスの __dict__（ADR-027）。引数なし（locals）・クラス・モジュールはまだ扱わない
+  vars: def('vars', (args, kwargs, ctx) => {
+    if (!args.length) throw new PyError('NotImplemented', '引数のない vars() はまだ対応していません', ctx.loc);
+    argCount('vars', args, 1, 1, ctx.loc);
+    const [obj] = args;
+    if (isInstance(obj) && !obj.cls.enumMembers) return getAttr(obj, '__dict__', ctx.loc);
+    if (isClass(obj)) throw new PyError('NotImplemented', 'vars() にクラスを渡す形はまだ対応していません', ctx.loc);
+    if (isModule(obj)) throw new PyError('NotImplemented', 'vars() にモジュールを渡す形はまだ対応していません', ctx.loc);
+    if (isInstance(obj)) throw new PyError('NotImplemented', 'vars() に列挙型のメンバーを渡す形はまだ対応していません', ctx.loc);
+    throw new PyError('TypeError', 'vars() の引数には __dict__ のあるもの（インスタンスなど）を渡します', ctx.loc);
+  }),
   setattr: def('setattr', (args, _k, ctx) => { setAttr(args[0], attrName(args[1], ctx.loc), args[2], ctx.loc); return null; }),
   delattr: def('delattr', (args, _k, ctx) => { delAttr(args[0], attrName(args[1], ctx.loc), ctx.loc); return null; }),
   // input()：画面の入力欄に書いた行を 1 行ずつ読む（ADR-007）。端末と同じく、プロンプトの後に読んだ行を表示する
@@ -914,14 +925,14 @@ export function setAttr(obj, name, value, loc) {
     }
   }
   if (isTuple(obj) && obj.pyCls) namedTupleSetAttr(obj, name, loc);   // 名前付きタプル（ADR-023）
-  if (isInstance(obj) || isClass(obj)) { obj.attrs[name] = value; noteHeapWrite(); return; }   // 書き換えの後に知らせる（ADR-016）
+  if (isInstance(obj) || isClass(obj)) { obj.attrs[name] = value; refreshInstanceDict(obj); noteHeapWrite(); return; }   // 書き換えの後に知らせる（ADR-016）。__dict__ も合わせる（ADR-027）
   throw new PyError('AttributeError', `${typeName(obj)} には属性を追加できません`, loc);
 }
 
 /** del obj.name */
 export function delAttr(obj, name, loc) {
   checkFrozen(obj, name, loc, true);   // frozen の dataclass（ADR-021）
-  if ((isInstance(obj) || isClass(obj)) && Object.prototype.hasOwnProperty.call(obj.attrs, name)) { delete obj.attrs[name]; noteHeapWrite(); return; }
+  if ((isInstance(obj) || isClass(obj)) && Object.prototype.hasOwnProperty.call(obj.attrs, name)) { delete obj.attrs[name]; refreshInstanceDict(obj); noteHeapWrite(); return; }
   throw noAttr(obj, name, loc);
 }
 
@@ -959,10 +970,11 @@ export function getAttr(obj, name, loc) {
     }
     if (name === '__class__') return obj.cls;
     if (obj.cls.enumMembers && (name === '_name_' || name === '_value_')) return obj.attrs[name.slice(1, -1)];   // 列挙型（ADR-021）
-    if (name === '__dict__') return makeDict(Object.entries(obj.attrs));
+    if (name === '__dict__') return instanceDict(obj, loc);   // 書き換えるとインスタンスに届く辞書（ADR-027）
     if (isCachedProperty(cv)) {   // 初めて引いたときだけメソッドを呼び、結果をインスタンスの属性に入れる（ADR-026）
       const v = invoke(cv.fn, [obj]);
       obj.attrs[name] = v;
+      refreshInstanceDict(obj);   // __dict__ も合わせる（ADR-027）
       noteHeapWrite();   // 書き換えの後に知らせる（ADR-016）
       return v;
     }

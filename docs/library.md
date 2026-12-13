@@ -255,7 +255,8 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `bytearray`・`memoryview` | `bytearray(2)` | NameError |
 | 例外のグループ（`except*`） | `try:\n    pass\nexcept* ValueError:\n    pass` | SyntaxError（not supported） |
 | 型引数（Python 3.12） | `def f[T](x): return x` | SyntaxError（not supported） |
-| `dir`・`vars`・`globals`・`locals` | `dir()` | NameError |
+| `dir`・`globals`・`locals` | `dir()` | NameError |
+| 引数のない `vars()`、クラス・モジュールを渡す `vars()` | `vars()` | NotImplemented（not supported） |
 | `slice` | `slice(0, 1)` | NameError |
 | `ascii` | `ascii("a")` | NameError |
 | `aiter`・`anext` | `anext(it)` | NameError |

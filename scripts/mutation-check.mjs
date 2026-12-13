@@ -71,7 +71,7 @@ const MUTATIONS = [
   { name: '書き込みの追跡：list の要素への代入を知らせない', file: 'src/engine/interpreter.js',
     from: 'if (isList(obj)) { obj[normIndex(obj, key, loc, true)] = value; noteHeapWrite(); return; }', to: 'if (isList(obj)) { obj[normIndex(obj, key, loc, true)] = value; return; }', test: 'tests/write-tracking.test.js' },
   { name: '書き込みの追跡：属性への代入を知らせない（self.n = …）', file: 'src/engine/builtins.js',
-    from: '{ obj.attrs[name] = value; noteHeapWrite(); return; }', to: '{ obj.attrs[name] = value; return; }', test: 'tests/write-tracking.test.js' },
+    from: '{ obj.attrs[name] = value; refreshInstanceDict(obj); noteHeapWrite(); return; }', to: '{ obj.attrs[name] = value; refreshInstanceDict(obj); return; }', test: 'tests/write-tracking.test.js' },
   { name: '書き込みの追跡：defaultdict の読み出しで入れたのを知らせない', file: 'src/engine/interpreter.js',
     from: '      noteHeapWrite();   // defaultdict は読み出しで入れる', to: '      // defaultdict は読み出しで入れる', test: 'tests/write-tracking.test.js' },
   { name: '書き込みの追跡：del xs[0] で、添字を評価する前に知らせる（添字の記録で使われてしまい、消したことが知らされない）', file: 'src/engine/interpreter.js',
@@ -178,9 +178,15 @@ const MUTATIONS = [
 
   // functools.cached_property（ADR-026）
   { name: 'cached_property：結果をインスタンスに入れない（毎回メソッドを呼ぶ）', file: 'src/engine/builtins.js',
-    from: '      obj.attrs[name] = v;\n      noteHeapWrite();   // 書き換えの後に知らせる（ADR-016）\n      return v;', to: '      return v;', test: 'tests/oracle.test.js' },
+    from: '      obj.attrs[name] = v;\n      refreshInstanceDict(obj);   // __dict__ も合わせる（ADR-027）\n      noteHeapWrite();   // 書き換えの後に知らせる（ADR-016）\n      return v;', to: '      return v;', test: 'tests/oracle.test.js' },
   { name: 'cached_property：インスタンスの属性より先に見る（入れた値・上書きした値を無視して呼び直す）', file: 'src/engine/builtins.js',
     from: "    if (Object.prototype.hasOwnProperty.call(obj.attrs, name)) return obj.attrs[name];\n    if (name === 'args' && obj.args)", to: "    if (Object.prototype.hasOwnProperty.call(obj.attrs, name) && !isCachedProperty(cv)) return obj.attrs[name];\n    if (name === 'args' && obj.args)", test: 'tests/oracle.test.js' },
+
+  // vars() とインスタンスの __dict__（ADR-027）
+  { name: '__dict__：辞書を書き換えてもインスタンスに書き戻さない（vars(p)["z"] = 3 の後の p.z が AttributeError）', file: 'src/engine/values.js',
+    from: "        view.keys.forEach((k, i) => { obj.attrs[k] = view.values[i]; });", to: '', test: 'tests/oracle.test.js' },
+  { name: '__dict__：インスタンスを書き換えても辞書を作り直さない（d = vars(p) の後の p.x = 10 が d に出ない）', file: 'src/engine/values.js',
+    from: '  const d = obj.dictView;\n  if (!d) return;', to: '  const d = obj.dictView;\n  return;', test: 'tests/oracle.test.js' },
 
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',

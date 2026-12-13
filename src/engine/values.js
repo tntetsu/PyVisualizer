@@ -475,10 +475,11 @@ export function dictGet(d, k, loc, ...dflt) {
 /** 既にあるキーは値だけを更新する（キーそのものは最初に入れたものを保つ。Python と同じ） */
 export function dictSet(d, k, v, loc) {
   const { info, pos } = findKey(d, d.keys, k, loc);
-  if (pos !== undefined) { d.values[pos] = v; return; }
+  if (pos !== undefined) { d.values[pos] = v; d.viewOf?.(d); return; }
   d.keys.push(k);
   d.values.push(v);
   addKey(d, d.keys, info);
+  d.viewOf?.(d);   // インスタンスの __dict__ なら、インスタンスの属性に書き戻す（ADR-027）
 }
 
 /** キーを削除して値を返す。キーがなければ KeyError */
@@ -489,6 +490,7 @@ export function dictDelete(d, k, loc) {
   d.keys.splice(i, 1);
   d.values.splice(i, 1);
   removeKey(d, i);
+  d.viewOf?.(d);
   return v;
 }
 
@@ -496,6 +498,44 @@ export function dictDelete(d, k, loc) {
 export function clearKeys(c) {
   c._index = null;
   c._hashes = null;
+  c.viewOf?.(c);
+}
+
+// ── インスタンスの __dict__（vars(obj)。ADR-027） ─────────────────────────────
+
+/**
+ * インスタンスの属性（attrs）を見せる辞書。インスタンスごとに 1 つ作り（vars(a) is a.__dict__）、
+ * 辞書を書き換えたら attrs に書き戻す（viewOf）。attrs を書き換えたら refreshInstanceDict で辞書を作り直す
+ */
+export function instanceDict(obj, loc) {
+  let d = obj.dictView;
+  if (!d) {
+    d = makeDict();
+    Object.defineProperty(obj, 'dictView', { value: d, enumerable: false, configurable: true });
+    Object.defineProperty(d, 'syncing', { value: false, writable: true, enumerable: false });
+    Object.defineProperty(d, 'viewOf', {
+      enumerable: false,
+      value: (view) => {
+        if (view.syncing) return;   // 作り直しの最中は書き戻さない（書き戻しても同じになるが、1 つ入れるたびに作り直さないため）
+        const bad = view.keys.find(k => typeof k !== 'string');
+        if (bad !== undefined) throw new PyError('NotImplemented', `__dict__ に文字列でないキー（${repr(bad)}）を入れる形はまだ対応していません`, loc);
+        for (const k of Object.keys(obj.attrs)) delete obj.attrs[k];
+        view.keys.forEach((k, i) => { obj.attrs[k] = view.values[i]; });
+      },
+    });
+  }
+  refreshInstanceDict(obj);
+  return d;
+}
+
+/** インスタンスの attrs を書き換えた後に呼ぶ。__dict__ の辞書を作ったことがあれば、中身を attrs に合わせる */
+export function refreshInstanceDict(obj) {
+  const d = obj.dictView;
+  if (!d) return;
+  d.syncing = true;
+  d.keys.length = 0; d.values.length = 0; d._index = null; d._hashes = null;
+  for (const [k, v] of Object.entries(obj.attrs)) dictSet(d, k, v);
+  d.syncing = false;
 }
 
 export const dictEntries = (d) => d.keys.map((k, i) => [k, d.values[i]]);

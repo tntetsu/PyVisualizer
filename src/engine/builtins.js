@@ -9,7 +9,7 @@ import {
   intOp, normInt, makeSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED, ELLIPSIS,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator, clearKeys, userHash, hashKey,
-  PyGenerator, PyCoroutine, generatorResume, checkIterResult, instanceNext,
+  PyGenerator, PyCoroutine, generatorResume, checkIterResult, instanceNext, mixinValue,
 } from './values.js';
 
 import {
@@ -28,7 +28,7 @@ const defType = (name, fn) => { def(name, fn); fn.isType = true; return fn; };
 
 /** 組み込みの型の名前 → その型の値か */
 const TYPE_TESTS = {
-  int: (v) => isInt(v) || isBool(v), bool: isBool, float: isFloat, str: isStr,
+  int: (v) => isInt(v) || isBool(v) || v?.cls?.enumMixin === 'int', bool: isBool, float: isFloat, str: (v) => isStr(v) || v?.cls?.enumMixin === 'str',   // IntEnum・StrEnum（ADR-024）
   list: (v) => isList(v) && !isDeque(v), tuple: isTuple, dict: isDict, set: isSet, object: () => true,
   // collections（ADR-013）
   Counter: (v) => isDict(v) && v.subtype === 'Counter', defaultdict: (v) => isDict(v) && v.subtype === 'defaultdict', deque: isDeque,
@@ -157,6 +157,7 @@ function toExpEven(x, p) {
 
 export function formatValue(v, spec, loc) {
   if (!spec) return str(v);
+  v = mixinValue(v);   // IntEnum・StrEnum（ADR-024）
   const m = spec.match(/^(?:(.)?([<>=^]))?([+\- ])?(#)?(0)?(\d*)([,_])?(?:\.(\d+))?([bcdeEfFgGnosxX%]?)$/s);
   if (!m) throw new PyError('ValueError', `書式指定「${spec}」はまだ対応していません`, loc);
   const [, fill0, align0, sign0, alt, zero, width, grouping, prec, type] = m;
@@ -248,7 +249,8 @@ export function percentFormat(fmt, args, loc) {
     if (type === '%') return '%';
     if (width === '*') width = String(num(next()));
     if (prec === '*') prec = String(num(next()));
-    const v = next();
+    const v0 = next();
+    const v = type === 'r' || type === 'a' ? v0 : mixinValue(v0);   // IntEnum・StrEnum は値で（%r だけは <P.HIGH: 3>。ADR-024）
     let s;
     switch (type) {
       case 'd': case 'i': case 'u':
@@ -336,6 +338,7 @@ function objectId(v, rt) {
 
 /** hash()：int・bool・整数の float は CPython と同じ値。変更できる値は TypeError */
 function pyHash(v, loc) {
+  v = mixinValue(v);   // IntEnum・StrEnum のメンバーは値と同じ hash（ADR-024）
   if (isList(v) || isDict(v) || isSet(v)) throw new PyError('TypeError', `${typeName(v)} は辞書のキーに使えません（unhashable type: '${typeName(v)}'）`, loc);
   if (isBool(v)) return num(v);
   if (isInt(v)) {
@@ -448,7 +451,8 @@ export const BUILTINS = {
     // 小数になってからは、CPython 3.12 と同じく誤差を補正して足す（Neumaier の方法。sum([0.1] * 10) は 1.0）。
     // 補正するのは小数を足すときだけで、整数を足すときはそのまま（CPython と同じ）
     let c = 0;
-    for (const v of iterate(args[0], ctx.loc)) {
+    for (const v0 of iterate(args[0], ctx.loc)) {
+      const v = mixinValue(v0);   // IntEnum のメンバー（ADR-024）
       if (!isNum(v)) throw new PyError('TypeError', `sum() は数値の並びにしか使えません（${typeName(v)} が含まれています）`, ctx.loc);
       if (!isFloat(acc)) { acc = isFloat(v) ? makeFloat(num(acc) + num(v)) : intOp('+', acc, v); continue; }
       const f = acc.v, x = num(v);
@@ -691,6 +695,14 @@ export const BUILTINS = {
   }),
 };
 
+// IntEnum・StrEnum のメンバーを値として受け取る組み込み関数（int(P.HIGH)・len(C.RED)・range(P.HIGH) など。ADR-024）
+for (const n of ['len', 'range', 'abs', 'int', 'float', 'round', 'chr', 'ord', 'divmod', 'pow', 'hex', 'bin', 'oct']) {
+  const f = BUILTINS[n];
+  const w = (args, kwargs, ctx) => f(args.map(mixinValue), kwargs, ctx);
+  for (const k of Object.keys(f)) w[k] = f[k];
+  BUILTINS[n] = w;
+}
+
 // ── メソッド ────────────────────────────────────────────────────────────────
 
 const LIST_METHODS = {
@@ -735,7 +747,7 @@ const STR_METHODS = {
     return s.split(sep);
   },
   join: (s, [it], _k, ctx) => {
-    const items = [...iterate(it, ctx.loc)];
+    const items = [...iterate(it, ctx.loc)].map(mixinValue);   // StrEnum のメンバーも（ADR-024）
     const bad = items.find(x => !isStr(x));
     if (bad !== undefined) throw new PyError('TypeError', `join() に文字列でない値（${typeName(bad)}）が含まれています`, ctx.loc);
     return items.join(s);
@@ -918,6 +930,9 @@ export function getAttr(obj, name, loc) {
     if (obj.cls.enumMembers && (name === '_name_' || name === '_value_')) return obj.attrs[name.slice(1, -1)];   // 列挙型（ADR-021）
     if (name === '__dict__') return makeDict(Object.entries(obj.attrs));
     if (cv !== undefined) return fromClass(cv, obj.cls, obj);
+    if (obj.cls.enumMixin) {   // IntEnum・StrEnum：int・str のメソッドと属性（ADR-024）
+      try { return getAttr(obj.attrs.value, name, loc); } catch (err) { if (!(err instanceof PyError && err.pyType === 'AttributeError')) throw err; }
+    }
     throw noAttr(obj, name, loc);
   }
   if (isClass(obj)) {

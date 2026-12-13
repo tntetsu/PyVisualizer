@@ -241,7 +241,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | 辞書の `**` 展開 | `d = {**a}` | SyntaxError（not supported） |
 | ドットを含むモジュール名 | `import os.path` | SyntaxError（not supported） |
 | `ABCMeta` 以外の `metaclass` | `class A(metaclass=M): pass` | NotImplemented（not supported） |
-| `IntEnum`・`StrEnum`・`Flag`・`IntFlag`、`Enum("C", "A B")` の形 | `from enum import IntEnum\nclass N(IntEnum):\n    ONE = 1` | NotImplemented（not supported） |
+| `Flag`・`IntFlag`、`Enum("C", "A B")` の形 | `from enum import Flag\nclass N(Flag):\n    ONE = 1` | NotImplemented（not supported） |
 | `dataclass` の `slots`・`kw_only` など、`field` の `kw_only`・`metadata` など | `from dataclasses import dataclass\n@dataclass(slots=True)\nclass P:\n    x: int` | NotImplemented（not supported） |
 | `type` 文 | `type X = int` | SyntaxError（not supported） |
 | f 文字列の入れ子の書式指定 | `f"{x:{w}}"` | SyntaxError（not supported） |

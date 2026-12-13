@@ -11,6 +11,7 @@
  */
 import {
   PyError, makeTuple, makeDict, dictSet, isList, isDict, isSet, isTuple, repr, pyEq, pyCmp, hashKey, typeName, truthy, NOT_IMPLEMENTED,
+  str, isBool, isInt, isFloat, isStr, normInt,
 } from '../values.js';
 import {
   PyClass, ObjectClass, EXCEPTIONS, MODULE_EXCEPTIONS, isClass, isInstance, makeInstance, classLookup,
@@ -18,6 +19,7 @@ import {
 } from '../objects.js';
 import { noteHeapWrite } from 'js-interpreter/core';
 import { bindArgs } from '../interpreter.js';
+import { formatValue } from '../builtins.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -72,8 +74,34 @@ const enumRepr = def('__repr__', ([self]) => `<${self.cls.name}.${self.attrs.nam
 const enumStr = def('__str__', ([self]) => `${self.cls.name}.${self.attrs.name}`);
 export const Enum = moduleClass('enum', 'Enum', [ObjectClass], { __repr__: enumRepr, __str__: enumStr });
 Enum.isEnumBase = true;
+/**
+ * IntEnum・StrEnum（ADR-024）：メンバーは int・str として振る舞う（演算・比較・hash・添字などは values.js の mixinValue で値に読み替える）。
+ * str()・format() は値の str（CPython 3.12 の ReprEnum）。repr は Enum と同じ <P.HIGH: 3>
+ */
+const valueStr = def('__str__', ([self]) => str(self.attrs.value));
+const valueFormat = def('__format__', ([self, spec], _k, ctx) => formatValue(self.attrs.value, spec, ctx.loc));
+const IntEnum = moduleClass('enum', 'IntEnum', [Enum], { __str__: valueStr, __format__: valueFormat });
+IntEnum.isEnumBase = true;
+IntEnum.enumMixinBase = 'int';
+const StrEnum = moduleClass('enum', 'StrEnum', [Enum], { __str__: valueStr, __format__: valueFormat });
+StrEnum.isEnumBase = true;
+StrEnum.enumMixinBase = 'str';
+
+/** IntEnum の値は int() と同じに整数にし、StrEnum の値は文字列に限る（CPython と同じ） */
+function mixinMemberValue(cls, value, loc) {
+  if (cls.enumMixin === 'int') {
+    if (isBool(value)) return value ? 1 : 0;
+    if (isInt(value)) return value;
+    if (isFloat(value)) return normInt(BigInt(Math.trunc(value.v)));
+    if (isStr(value) && /^\s*[+-]?\d+(_\d+)*\s*$/.test(value)) return normInt(BigInt(value.trim().replace(/_/g, '')));
+    throw new PyError('ValueError', `${repr(value)} は整数に変換できません`, loc);
+  }
+  if (cls.enumMixin === 'str' && !isStr(value)) throw new PyError('TypeError', `列挙型 StrEnum の値 ${repr(value)} は文字列ではありません`, loc);
+  return value;
+}
+
 /** まだ対応していない列挙型（基底にすると知らせる） */
-const UNSUPPORTED_ENUMS = Object.fromEntries(['IntEnum', 'StrEnum', 'Flag', 'IntFlag'].map(n => {
+const UNSUPPORTED_ENUMS = Object.fromEntries(['Flag', 'IntFlag'].map(n => {
   const c = moduleClass('enum', n, [Enum]);
   c.unsupportedBase = `enum.${n}`;
   return [n, c];
@@ -111,17 +139,21 @@ export function checkBases(name, bases, loc) {
 }
 
 /** 列挙型のクラスができたとき：本体の名前をメンバーに置き換える（メンバーの __init__ は利用者の関数として呼ぶ） */
-function finishEnum(cls, call) {
+function finishEnum(cls, call, loc) {
+  cls.enumMixin = cls.mro.find(c => c.enumMixinBase)?.enumMixinBase;   // IntEnum・StrEnum（ADR-024）
   const members = [];
   const names = new Map();
   const numbers = [];
   for (const [name, raw] of Object.entries(cls.attrs)) {
     if (!isMemberCandidate(name, raw)) continue;
     let value = raw;
-    if (isInstance(raw) && raw.cls === AutoClass) {   // auto()：前の値のいちばん大きい整数＋1（なければ 1。CPython 3.12）
+    if (isInstance(raw) && raw.cls === AutoClass && cls.enumMixin === 'str') {   // StrEnum の auto()：名前を小文字にしたもの（ADR-024）
+      value = name.toLowerCase();
+    } else if (isInstance(raw) && raw.cls === AutoClass) {   // auto()：前の値のいちばん大きい整数＋1（なければ 1。CPython 3.12）
       value = numbers.length ? numbers.reduce((a, b) => (pyCmp(a, b, '<') < 0 ? b : a)) : 1;
       if (numbers.length) value = typeof value === 'bigint' ? value + 1n : value + 1;
     }
+    value = mixinMemberValue(cls, value, loc);
     if (typeof value === 'number' || typeof value === 'bigint') numbers.push(value);
     const alias = members.find(m => pyEq(m.attrs.value, value));
     if (alias) { names.set(name, alias); cls.attrs[name] = alias; continue; }
@@ -168,7 +200,7 @@ const unique = def('unique', (args, _k, ctx) => {
   return cls;
 });
 
-export const makeEnumModule = () => ({ Enum, auto, unique, ...UNSUPPORTED_ENUMS });
+export const makeEnumModule = () => ({ Enum, IntEnum, StrEnum, auto, unique, ...UNSUPPORTED_ENUMS });
 
 // ── dataclasses ──────────────────────────────────────────────────────────────
 
@@ -354,7 +386,7 @@ export const makeDataclassesModule = () => ({
  * @param {PyClass} cls
  * @param {{abcMeta: boolean, call: (fn: any, args: any[]) => any}} opts call は利用者の関数を呼ぶ（列挙型のメンバーの __init__）
  */
-export function finishClass(cls, { abcMeta = false, call }) {
-  if (isEnumClass(cls)) finishEnum(cls, call);
+export function finishClass(cls, { abcMeta = false, call, loc }) {
+  if (isEnumClass(cls)) finishEnum(cls, call, loc);
   finishAbstract(cls, abcMeta);
 }

@@ -730,10 +730,10 @@ test('ADR-021 例6：... は本体に書けて、変数に入れると変数の�
   assert.equal(shown('def f():\n    ...\n\nf()\nx = ...\n', 'x'), 'Ellipsis');
 });
 
-test('ADR-021 例7：IntEnum などまだ扱わない列挙型を基底にすると「まだ対応していません」', () => {
-  const src = 'from enum import IntEnum\n\nclass N(IntEnum):\n    ONE = 1\n';
-  assert.equal(errorBox(src, 'ja'), 'NotImplemented: enum.IntEnum はまだ対応していません（3行目）');
-  assert.equal(errorBox(src, 'en'), 'NotImplemented: enum.IntEnum is not supported yet (line 3)');
+test('ADR-021 例7：Flag などまだ扱わない列挙型を基底にすると「まだ対応していません」（IntEnum・StrEnum は ADR-024 で入れた）', () => {
+  const src = 'from enum import Flag\n\nclass N(Flag):\n    ONE = 1\n';
+  assert.equal(errorBox(src, 'ja'), 'NotImplemented: enum.Flag はまだ対応していません（3行目）');
+  assert.equal(errorBox(src, 'en'), 'NotImplemented: enum.Flag is not supported yet (line 3)');
 });
 
 // ── ADR-022：itertools・functools・typing ─────────────
@@ -779,4 +779,20 @@ test('ADR-023 例3：変数のビューでは Point(3, 4)、メモリのビュ�
   const p = dbg.trace[dbg.trace.length - 1].env[0].p;
   assert.equal(pythonValueModel.label(p), 'Point');
   assert.deepEqual(pythonValueModel.entries(p), [['x', 3], ['y', 4]]);
+});
+
+// ── ADR-024：IntEnum・StrEnum ─────────────
+test('ADR-024 例1：IntEnum のメンバーは整数として計算・比較・添字に使え、print では値（3）が出る', () => {
+  const src = 'from enum import IntEnum\nclass Priority(IntEnum):\n    LOW = 1\n    HIGH = 3\nh = Priority.HIGH\nprint(h, repr(h), h + 1, h > Priority.LOW, ["a", "b", "c", "d"][h], sorted([2, h, Priority.LOW]))\n';
+  assert.deepEqual(output(src), ['3 <Priority.HIGH: 3> 4 True d [<Priority.LOW: 1>, 2, <Priority.HIGH: 3>]']);
+});
+
+test('ADR-024 例2：StrEnum の auto() は名前を小文字にした文字列で、文字列のメソッドと == "red" が使える', () => {
+  const src = 'from enum import StrEnum, auto\nclass Color(StrEnum):\n    RED = auto()\n    GREEN = auto()\nprint(Color.RED, Color.RED == "red", Color.GREEN.upper(), "/".join(Color))\n';
+  assert.deepEqual(output(src), ['red True GREEN red/green']);
+});
+
+test('ADR-024 例3：IntEnum のメンバーに整数にできない値を書くと ValueError（CPython と同じ）', () => {
+  const src = 'from enum import IntEnum\nclass Size(IntEnum):\n    SMALL = "s"\n';
+  assert.equal(errorBox(src, 'en'), "ValueError: invalid literal for int() with base 10: 's' (line 2)");
 });

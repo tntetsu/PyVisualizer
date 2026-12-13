@@ -353,6 +353,8 @@ const PATTERNS = [
   [null, /^(\w+)\(\) には dataclass のインスタンスを渡します（(.*) が渡されました）$/s, (f) => `${f}() should be called on dataclass instances`],
   [null, /^fields\(\) には dataclass かそのインスタンスを渡します（(.*) が渡されました）$/s, () => 'must be called with a dataclass type or instance'],
 
+  // ── IntEnum・StrEnum（lib/classlib.js。ADR-024） ──
+  [null, /^列挙型 StrEnum の値 (.*) は文字列ではありません$/s,            (v) => `${v} is not a string`],
   // ── 名前付きタプル（lib/namedtuple.js。ADR-023） ──
   [null, /^名前付きタプルのフィールド \S+ には代入できません$/,             () => "can't set attribute"],
   [null, /^ないフィールドの名前です：(\[.*\])$/s,                         (l) => `Got unexpected field names: ${l}`],

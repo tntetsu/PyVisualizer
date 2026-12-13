@@ -254,6 +254,12 @@ import {
   isInstance, isClass, isException, callSpecial, exceptionText, classLookup, toPyException, EXCEPTIONS, invoke,
 } from './objects.js';
 
+/**
+ * IntEnum・StrEnum のメンバーなら、その値（int・str）。ほかはそのまま（ADR-024）。
+ * メンバーは列挙型のインスタンスのまま（repr は <P.HIGH: 3>）で、演算・比較・hash・添字・in・反復・書式の入口で値に読み替える
+ */
+export const mixinValue = (v) => (isInstance(v) && v.cls.enumMixin && Object.prototype.hasOwnProperty.call(v.attrs, 'value') ? v.attrs.value : v);
+
 /** 名前付きタプル（lib/namedtuple.js。ADR-023）のクラスに特殊メソッド name があれば呼んで結果を返す。なければ undefined */
 function namedTupleSpecial(v, name) {
   if (!isTuple(v) || !v.pyCls) return undefined;
@@ -373,6 +379,7 @@ export function userHash(k, loc) {
 function keyInfo(k, loc) {
   let eq = false;
   const h = (x) => {
+    x = mixinValue(x);   // IntEnum・StrEnum のメンバーは値と同じキー（ADR-024）
     if (x === null || x === undefined) return 'N';
     if (isNum(x)) {
       const v = isFloat(x) ? x.v : isBool(x) ? (x ? 1 : 0) : x;
@@ -546,6 +553,7 @@ export function typeName(v) {
 }
 
 export function truthy(v) {
+  v = mixinValue(v);   // IntEnum・StrEnum（ADR-024）
   if (v === null || v === undefined || v === false) return false;
   if (isInt(v)) return v !== 0 && v !== 0n;
   if (isFloat(v)) return v.v !== 0;
@@ -632,6 +640,8 @@ export function str(v) {
 // ── 比較 ──────────────────────────────────────────────────────────────────────
 
 export function pyEq(a, b) {
+  a = mixinValue(a);   // IntEnum・StrEnum は値で比べる（ADR-024）
+  b = mixinValue(b);
   if (isInstance(a) || isInstance(b)) {
     for (const [x, y] of [[a, b], [b, a]]) {
       const r = callSpecial(x, '__eq__', [y]);
@@ -666,6 +676,8 @@ const REFLECTED = { '<': '>', '>': '<', '<=': '>=', '>=': '<=' };
  * 定義がない（NotImplemented）なら、反対側の反射した特殊メソッドを呼ぶ（a > b なら b.__lt__(a)）。
  */
 export function richCompare(a, b, op, loc) {
+  a = mixinValue(a);   // ADR-024
+  b = mixinValue(b);
   if (isInstance(a) || isInstance(b)) {
     const r = callSpecial(a, SPECIAL_CMP[op], [b]);
     if (r !== undefined && r !== NOT_IMPLEMENTED) return truthy(r);
@@ -685,6 +697,8 @@ export const NOT_IMPLEMENTED = Object.freeze({ __notImplemented: true, toString:
 export const ELLIPSIS = Object.freeze({ __ellipsis: true, toString: () => 'Ellipsis', pySnapshot: () => ELLIPSIS });
 
 export function pyCmp(a, b, op, loc) {
+  a = mixinValue(a);   // ADR-024
+  b = mixinValue(b);
   if (isInstance(a) || isInstance(b)) {
     const lt = callSpecial(a, '__lt__', [b]);
     if (lt !== undefined && lt !== NOT_IMPLEMENTED) {
@@ -717,6 +731,7 @@ export function pyCmp(a, b, op, loc) {
  * zip(a, b) は a・b の __iter__ を両方呼んでから __next__ を呼ぶ。台帳 XR-048）
  */
 export function iterate(v, loc) {
+  v = mixinValue(v);   // StrEnum のメンバーは文字を 1 つずつ（ADR-024）
   if (isInstance(v) && classLookup(v.cls, '__iter__') !== undefined) return iterateIterator(callSpecial(v, '__iter__'), loc);
   return iterateValue(v, loc);
 }
@@ -767,6 +782,8 @@ function iterateIterator(it, loc) {
 }
 
 export function contains(container, item, loc) {
+  container = mixinValue(container);   // ADR-024
+  if (isStr(container)) item = mixinValue(item);
   if (isInstance(container)) {
     const r = callSpecial(container, '__contains__', [item]);
     if (r !== undefined) return truthy(r);

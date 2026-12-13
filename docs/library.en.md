@@ -241,7 +241,7 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | `**` unpacking in dicts | `d = {**a}` | SyntaxError (not supported) |
 | Module names with dots | `import os.path` | SyntaxError (not supported) |
 | `metaclass` other than `ABCMeta` | `class A(metaclass=M): pass` | NotImplemented (not supported) |
-| `IntEnum`, `StrEnum`, `Flag`, `IntFlag`, and the form `Enum("C", "A B")` | `from enum import IntEnum\nclass N(IntEnum):\n    ONE = 1` | NotImplemented (not supported) |
+| `Flag`, `IntFlag`, and the form `Enum("C", "A B")` | `from enum import Flag\nclass N(Flag):\n    ONE = 1` | NotImplemented (not supported) |
 | `slots`, `kw_only` and similar arguments of `dataclass`; `kw_only`, `metadata` and similar arguments of `field` | `from dataclasses import dataclass\n@dataclass(slots=True)\nclass P:\n    x: int` | NotImplemented (not supported) |
 | The `type` statement | `type X = int` | SyntaxError (not supported) |
 | Nested format specs in f-strings | `f"{x:{w}}"` | SyntaxError (not supported) |

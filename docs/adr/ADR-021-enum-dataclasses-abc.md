@@ -24,7 +24,7 @@ CPython 3.12.3 で確かめたこと（2026-12-13）：
 | `dataclasses` | `dataclass`（`init`・`repr`・`eq`・`order`・`frozen`）、`field`（`default`・`default_factory`・`init`・`repr`・`compare`）、`__post_init__`、継承、`match` の位置のパターン（`__match_args__`）、`asdict`・`astuple`・`fields`・`replace`・`is_dataclass`・`FrozenInstanceError` | `dataclass` の `slots`・`kw_only`・`unsafe_hash` など、`field` の `kw_only`・`metadata` など、`InitVar`・`ClassVar`・`KW_ONLY` |
 | `abc` | `ABC`・`ABCMeta`（`metaclass=ABCMeta` だけ）・`abstractmethod`（property・classmethod・staticmethod と重ねてもよい） | ほかの metaclass、`abstractproperty` などの古い名前、`register` |
 
-★ `IntEnum`・`StrEnum` は開発でときどき使うが、メンバーを整数・文字列としても計算に使えるようにする必要があり、値の表現（ADR-002）に手が入るので、別の段にする。
+★ `IntEnum`・`StrEnum` は開発でときどき使うが、メンバーを整数・文字列としても計算に使えるようにする必要があり、値の表現（ADR-002）に手が入るので、別の段にする。→ [ADR-024](ADR-024-intenum-strenum.md) で入れた（2026-12-13）
 
 ## 利用者に見える例
 
@@ -38,7 +38,7 @@ CPython 3.12.3 で確かめたこと（2026-12-13）：
 4. `P` に `__post_init__`（`self.y = self.x * 2`）を書いて `p = P(3)` とすると、「人」のステップは `__post_init__` の中で止まるが、`__init__` のフレームは出ない（作った `__init__` には利用者のソースの行がない）。出力は `P(x=3, y=6)`
 5. `@abstractmethod` の `area` を実装しない `Shape(ABC)` で `Shape()` とすると「TypeError: 抽象クラス Shape はインスタンスを作れません（抽象メソッド 'area' を実装していません）」（英語は CPython 3.12 と同じ `Can't instantiate abstract class Shape without an implementation for abstract method 'area'`）
 6. `def f(): ...` が書け、`x = ...` の `x` は変数のビューで `Ellipsis`（以前は構文エラー。値は `{toString: [native]}` と出るところだった）
-7. `class N(IntEnum):` は「NotImplemented: enum.IntEnum はまだ対応していません」
+7. `class N(Flag):` は「NotImplemented: enum.Flag はまだ対応していません」（はじめは `IntEnum` の例だった。`IntEnum`・`StrEnum` は ADR-024 で入れたので、まだ扱わない `Flag` に替えた）
 
 ## 決定
 

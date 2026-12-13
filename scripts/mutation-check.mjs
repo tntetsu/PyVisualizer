@@ -160,6 +160,14 @@ const MUTATIONS = [
   { name: 'NamedTuple：既定値のあるフィールドの後の、既定値のないフィールドを許す', file: 'src/engine/lib/namedtuple.js',
     from: '    else if (defaults.size) throw', to: '    else if (false) throw', test: 'tests/oracle.test.js' },
 
+  // IntEnum・StrEnum（ADR-024）
+  { name: 'IntEnum：演算でメンバーを値に読み替えない（Priority.HIGH + 1 が TypeError）', file: 'src/engine/interpreter.js',
+    from: '  a = mixinValue(a);   // IntEnum・StrEnum のメンバーは値で計算する', to: '  // IntEnum・StrEnum のメンバーは値で計算する', test: 'tests/oracle.test.js' },
+  { name: 'IntEnum：辞書のキーでメンバーを値に読み替えない（{3: "x"}[Priority.HIGH] が KeyError）', file: 'src/engine/values.js',
+    from: '    x = mixinValue(x);   // IntEnum・StrEnum のメンバーは値と同じキー', to: '    // IntEnum・StrEnum のメンバーは値と同じキー', test: 'tests/oracle.test.js' },
+  { name: 'StrEnum：auto() を名前の小文字にしない（整数になる）', file: 'src/engine/lib/classlib.js',
+    from: "raw.cls === AutoClass && cls.enumMixin === 'str') {", to: "raw.cls === AutoClass && false) {", test: 'tests/oracle.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

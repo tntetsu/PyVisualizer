@@ -16,7 +16,7 @@ import {
   PyError, PyRange, makeFloat, floatDivmod, floatPow, makeTuple, makeDict, dictSet, dictGet, dictDelete, dictEntries, dictHas, intOp, normInt, big,
   makeSet, setAdd, setHas, isSet, isSeq, NOT_IMPLEMENTED, ELLIPSIS,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
-  truthy, repr, str, pyEq, pyCmp, richCompare, iterate, contains, pyCloneHook, PyTraceback,
+  truthy, repr, str, pyEq, pyCmp, richCompare, iterate, contains, pyCloneHook, PyTraceback, mixinValue,
   PyIterator, PyGenerator, PyCoroutine, setGeneratorResume,
 } from './values.js';
 import { BUILTINS, getAttr, setAttr, delAttr, formatValue, percentFormat } from './builtins.js';
@@ -180,6 +180,8 @@ const isZero = (v) => num(v) === 0;
 const OP_METHODS = { '+': 'add', '-': 'sub', '*': 'mul', '/': 'truediv', '//': 'floordiv', '%': 'mod', '**': 'pow' };
 
 export function binop(op, a, b, loc) {
+  a = mixinValue(a);   // IntEnum・StrEnum のメンバーは値で計算する（結果はふつうの int・str。ADR-024）
+  b = mixinValue(b);
   if ((isInstance(a) || isInstance(b)) && OP_METHODS[op]) {
     const r = callSpecial(a, `__${OP_METHODS[op]}__`, [b]);
     if (r !== undefined && r !== NOT_IMPLEMENTED) return r;
@@ -306,6 +308,8 @@ function normIndex(seq, key, loc, assign = false) {
 }
 
 export function getItem(obj, key, loc) {
+  key = mixinValue(key);   // ADR-024
+  if (!isEnumClass(obj)) obj = mixinValue(obj);
   if (isDict(obj)) {
     // Counter はない要素を 0、defaultdict は factory() の値を入れて返す（ADR-013）
     if (obj.subtype && !dictHas(obj, key, loc)) {
@@ -326,6 +330,7 @@ export function getItem(obj, key, loc) {
 }
 
 function setItem(obj, key, value, loc) {
+  key = mixinValue(key);   // ADR-024
   // 書き換えの後に知らせる（dictSet は __eq__ を呼びうるので、前に知らせると、その記録で使われてしまう。ADR-016）
   if (isDict(obj)) { dictSet(obj, key, value, loc); noteHeapWrite(); return; }
   if (isList(obj)) { obj[normIndex(obj, key, loc, true)] = value; noteHeapWrite(); return; }
@@ -1302,7 +1307,7 @@ function* _eval(node, env, rt, depth, callDepth) {
         }
       }
       // 列挙型のメンバー・抽象メソッドの並び（ADR-021）。メンバーの __init__ は利用者の関数として呼ぶ
-      finishClass(cls, { abcMeta, call: (fn, a) => {
+      finishClass(cls, { abcMeta, loc: node.loc, call: (fn, a) => {
         const r0 = callFunction(fn, a, {}, rt, d, callDepth, node.loc, env);
         if (r0 instanceof ThrowSignal) throw r0.value;
         return r0;
@@ -1546,7 +1551,8 @@ function* _eval(node, env, rt, depth, callDepth) {
       return truthy(l) ? l : yield ev(node.right);
     }
     case 'UnaryExpression': {
-      const v = yield ev(node.argument);
+      const v0 = yield ev(node.argument);
+      const v = node.operator === 'not' ? v0 : mixinValue(v0);   // IntEnum のメンバーは値で（-P.HIGH。ADR-024）
       // インスタンスの -x・+x は __neg__・__pos__ を呼ぶ（timedelta など。ADR-013）
       if (isInstance(v) && (node.operator === '-' || node.operator === '+')) {
         const r = callSpecial(v, node.operator === '-' ? '__neg__' : '__pos__');

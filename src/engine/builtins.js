@@ -1192,7 +1192,10 @@ function bindMethod(v, self) {
   const isFn = (v && v.__type__ === 'JSFunction') || typeof v === 'function' || v?.pyBindable === true;   // lru_cache で包んだメソッドも（ADR-022）
   if (!isFn) return v;
   const owner = isClass(self) ? self.name : self.cls?.name ?? typeName(self);
-  return def(`${owner}.${v.wrappedName ?? v.name ?? v.pyName}`, (args, kwargs, ctx) => ctx.call(v, [self, ...args], kwargs));
+  const bound = def(`${owner}.${v.wrappedName ?? v.name ?? v.pyName}`, (args, kwargs, ctx) => ctx.call(v, [self, ...args], kwargs));
+  // 評価器は、取り出したメソッドを呼ぶとき、入れ子の駆動役を回さずに元の関数を self 付きで呼ぶ（callFunctionG。ADR-015 の追記）
+  bound.pyBound = { fn: v, self };
+  return bound;
 }
 
 /** クラスの属性 v を、インスタンス inst（なければクラス cls から）取り出したときの値（staticmethod・classmethod・メソッド。ADR-012） */

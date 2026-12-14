@@ -1,6 +1,6 @@
 # PyVisualizer
 
-<!-- 反映済み: ADR-047 -->
+<!-- 反映済み: ADR-048 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — GitHub Pages でホスト中
 
@@ -114,7 +114,7 @@ PyVisualizer は、プログラムを最後まで一気に実行してから、�
 | 関数の引数 | デフォルト引数、キーワード引数、`*args`/`**kwargs`、キーワード専用引数、`f(*xs, **d)` |
 | クラス | `__init__`、メソッド、属性、継承（C3 の MRO）、`super()`、特殊メソッド（`__str__`・`__eq__`・`__lt__`・`__add__`・`__iter__`・`__next__`・`__getitem__`・`__setitem__`・`__format__` など）、ユーザー定義の例外、列挙型（`Enum`）、`@dataclass`、抽象クラス（`ABC`・`@abstractmethod`） |
 | 組み込み関数 | `print`、`input`、`len`、`range`、`abs`、`min`、`max`、`sum`、`sorted`、`reversed`、`enumerate`、`zip`、`map`、`filter`、`any`、`all`、`divmod`、`pow`、`round`、`str`、`int`（基数も）、`float`、`bool`、`list`、`tuple`、`dict`、`set`、`frozenset`、`repr`、`format`、`hex`/`bin`/`oct`、`chr`、`ord`、`iter`、`next`、`isinstance`、`issubclass`、`type`、`callable`、`id`、`hash`、`slice`、`hasattr`、`getattr`、`setattr`、`delattr`、`vars`（インスタンスを渡す形と引数なし）、`locals`、`globals`、`dir`（引数なしと、自作のクラス・インスタンス・モジュール・組み込みの値・例外・dataclass・列挙型を渡す形）、`exit`、リスト・文字列・辞書・集合の主なメソッド |
-| モジュール | `math`、`random`（`seed(整数)` で CPython と同じ乱数の列）、`time`、`datetime`（`date`・`datetime`・`time`・`timedelta`。`f"{d:%Y/%m/%d}"` も）、`collections`（`Counter`・`defaultdict`・`deque`・`namedtuple`）、`copy`、`statistics`、`string`、`asyncio`（`run`・`sleep`・`create_task`・`gather`・`wait_for`・`as_completed`・`Queue`・`Lock`・`Event`・`TaskGroup`。ADR-020）、`enum`（`Enum`・`IntEnum`・`StrEnum`・`class C(str, Enum)`・`auto`・`unique`）、`dataclasses`（`dataclass`・`field`・`asdict`・`astuple`・`fields`・`replace`）、`abc`（`ABC`・`ABCMeta`・`abstractmethod`。ADR-021）、`heapq`（`heappush`・`heappop`・`heapify`・`heapreplace`・`heappushpop`・`nlargest`・`nsmallest`・`merge`。ADR-013）、`itertools`（`count`・`cycle`・`chain`・`groupby`・`islice`・`product`・`permutations`・`combinations`・`tee` など）、`functools`（`reduce`・`partial`・`lru_cache`・`cache`・`wraps`・`total_ordering`・`cmp_to_key`・`cached_property`・`singledispatch`・`singledispatchmethod`）、`typing`（`Optional`・`Union`・`List`・`Callable`・`TypeVar`・`Generic`・`Protocol`・`TypedDict`・`NamedTuple` など。型注釈は評価しない。ADR-022・023）、`json`（`dumps`・`loads`・`JSONDecodeError`。ADR-040）、`re`（`search`・`match`・`findall`・`sub`・`split`・`compile` など。ADR-041）、`sys`（`stdin.readline`・`stdout.write`・`exit`・`setrecursionlimit`・`maxsize`・`argv`。ADR-044）、`bisect`、`operator`（`itemgetter`・`attrgetter`・演算子の関数。ADR-045） |
+| モジュール | `math`、`random`（`seed(整数)` で CPython と同じ乱数の列）、`time`、`datetime`（`date`・`datetime`・`time`・`timedelta`。`f"{d:%Y/%m/%d}"` も）、`collections`（`Counter`・`defaultdict`・`deque`・`namedtuple`）、`copy`、`statistics`、`string`、`asyncio`（`run`・`sleep`・`create_task`・`gather`・`wait_for`・`as_completed`・`Queue`・`Lock`・`Event`・`TaskGroup`。ADR-020）、`threading`（`Thread`・`Lock`・`RLock`・`current_thread` など。ADR-048）、`enum`（`Enum`・`IntEnum`・`StrEnum`・`class C(str, Enum)`・`auto`・`unique`）、`dataclasses`（`dataclass`・`field`・`asdict`・`astuple`・`fields`・`replace`）、`abc`（`ABC`・`ABCMeta`・`abstractmethod`。ADR-021）、`heapq`（`heappush`・`heappop`・`heapify`・`heapreplace`・`heappushpop`・`nlargest`・`nsmallest`・`merge`。ADR-013）、`itertools`（`count`・`cycle`・`chain`・`groupby`・`islice`・`product`・`permutations`・`combinations`・`tee` など）、`functools`（`reduce`・`partial`・`lru_cache`・`cache`・`wraps`・`total_ordering`・`cmp_to_key`・`cached_property`・`singledispatch`・`singledispatchmethod`）、`typing`（`Optional`・`Union`・`List`・`Callable`・`TypeVar`・`Generic`・`Protocol`・`TypedDict`・`NamedTuple` など。型注釈は評価しない。ADR-022・023）、`json`（`dumps`・`loads`・`JSONDecodeError`。ADR-040）、`re`（`search`・`match`・`findall`・`sub`・`split`・`compile` など。ADR-041）、`sys`（`stdin.readline`・`stdout.write`・`exit`・`setrecursionlimit`・`maxsize`・`argv`。ADR-044）、`bisect`、`operator`（`itemgetter`・`attrgetter`・演算子の関数。ADR-045） |
 | まだ使えないもの | ファイルの読み書き（`open()`）、async ジェネレーター・async の内包表記、`Flag`・`IntFlag`、上の表にないモジュール |
 
 CPython と表示が違うところ：
@@ -126,6 +126,7 @@ CPython と表示が違うところ：
 - モジュールの最上位の `globals()`・`locals()`・`dir()` には、プログラムで定義した名前だけが入る（CPython は `__name__`・`__builtins__` などのモジュールの名前も入る）
 - 列挙型の `__members__` は辞書で表示する（CPython は `mappingproxy`）。dataclass の作った `__init__` はステップで止まらない（`__post_init__` は止まる）
 - `asyncio` は仮の時計で動く（`asyncio.sleep()` も待たない。順は CPython と同じ）。待っているタスクがあるのに進められるものがないときは、CPython のように止まったままにならずエラーで止まる。結果を取り出さなかったタスクの例外・`await` しなかったコルーチンの知らせは、プログラムの終わりにコンソールに出す
+- `threading` のスレッドは、ステップ実行で止まる所でだけ切り替わる（順は決まっていて、何度実行しても同じ。CPython は順が変わる）。`time.sleep()` は仮の時計で、0 秒なら次のスレッドに譲る。同期なしで共有の変数・属性・要素を読み書きすると「データ競合の候補」の印が付く。どのスレッドも進めないときは、CPython のように止まったままにならず `Deadlock` のエラーで止まる。`map`・`sorted` などに渡した関数やジェネレーターの中では、スレッドを待たせられない（`NotImplementedError`。for 文で書き直す）
 - 関数の呼び出しの深さの上限は CPython と同じ 1000 段（ADR-015）。ただし、組み込み関数（`map`・`sorted` など）に渡した関数や特殊メソッド（`__str__` など）の中から呼び出しを重ねる再帰は、およそ 500 段で止まる。実行は 50,000 ステップで止める
 
 ---

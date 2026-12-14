@@ -9,6 +9,17 @@
 import { FlowRecorder } from 'js-interpreter/core';
 
 export class PyRecorder extends FlowRecorder {
+  /** データ競合の候補（スレッドの race.js が知らせる。ADR-048）。次のイベントの races に入れる（JavaVisualizer と同じ） */
+  #races = null;
+  noteRace(r) { (this.#races ??= []).push(Object.freeze(r)); }
+  eventExtras() {
+    const extras = super.eventExtras();
+    if (!extras.flows) return extras;
+    const races = this.#races;
+    this.#races = null;
+    return races ? { ...extras, races } : extras;
+  }
+
   /**
    * 記録の深さのずらし（{ d, cd }。null ならずらさない）。ジェネレーター式・遅延の map などを、作った所と違う深さの呼び出しの中で
    * 進めるとき、評価器が渡す深さ（作った時のもの）を、進めている所に合わせる（ADR-018）

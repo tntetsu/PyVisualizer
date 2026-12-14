@@ -12,6 +12,9 @@
  *
  * 出力の比較（oracle.test.js）では見えない、途中の変数の値の誤りを見つけるためのテスト。
  * 例外で終わるプログラムは、例外の直前の変化の扱いが両者で異なるので対象外。
+ *
+ * スレッド（ADR-048）：main 以外のスレッドの変化には「スレッドの名前|」を付け、スレッドごとの列を比べる（スレッドの間の順は、
+ * 切り替える所が本物と違うので比べない）。スレッドを使うプログラムでは、モジュールの変数を比べない（tools/trace_states.py と同じ）。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,6 +86,12 @@ function genexpRegions(source) {
 /** PyDebugger のトレースから、変数の状態の変化の列を作る */
 export function stateChanges(trace, source = null) {
   const regions = source ? genexpRegions(source) : [];
+  const usesThreads = !!source && /^\s*(?:import\s+threading\b|from\s+threading\s+import\b)/m.test(source);
+  /** イベントのスレッドの前置き（main は空） */
+  const threadPrefix = (ev) => {
+    const f = ev.flows?.find(x => x.id === ev.flow);
+    return f?.kind === 'thread' ? `${f.name}|` : '';
+  };
   const lineStarts = source ? [0, ...[...source.matchAll(/\n/g)].map(m => m.index + 1)] : [];
   const inGenexp = (ev) => {
     if (!regions.length || !ev.loc) return false;
@@ -112,12 +121,14 @@ export function stateChanges(trace, source = null) {
     if (!checkpoint) continue;
     const frameName = ev.callDepth === 0 ? '<module>' : ev.callStack[ev.callStack.length - 1].name;
     const cur = {};
-    for (const [k, v] of Object.entries(ev.env[0] ?? {})) {
-      if (!k.startsWith('__') && !isFunctionValue(v)) cur[k] = srepr(v);
+    if (!(usesThreads && ev.callDepth === 0)) {
+      for (const [k, v] of Object.entries(ev.env[0] ?? {})) {
+        if (!k.startsWith('__') && !isFunctionValue(v)) cur[k] = srepr(v);
+      }
     }
     const old = prev.get(key);
     for (const [k, v] of Object.entries(cur)) {
-      if (old[k] !== v) changes.push(`${frameName}:${k}=${v}`);
+      if (old[k] !== v) changes.push(`${threadPrefix(ev)}${frameName}:${k}=${v}`);
     }
     prev.set(key, cur);
   }
@@ -131,6 +142,12 @@ for (const file of files) {
     const expected = JSON.parse(execFileSync('python3', ['-I', join(ROOT, 'tests/tools/trace_states.py'), file], { encoding: 'utf8', input: stdin }));
     assert.equal(expected.error, null);
     const dbg = new PyDebugger(readFileSync(file, 'utf8'), { maxSteps: 2_000_000, stdin });
-    assert.deepEqual(stateChanges(dbg.trace, readFileSync(file, 'utf8')), expected.changes);
+    // スレッドごとに分けて比べる（スレッドを使わないプログラムは、1 つの列のまま）
+    const byThread = (cs) => {
+      const out = {};
+      for (const c of cs) (out[c.match(/^([^:|]*\|)?/)[1] ?? ''] ??= []).push(c);
+      return out;
+    };
+    assert.deepEqual(byThread(stateChanges(dbg.trace, readFileSync(file, 'utf8'))), byThread(expected.changes));
   });
 }

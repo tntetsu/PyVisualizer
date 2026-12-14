@@ -189,7 +189,7 @@ test('ADR-007 例2：入力欄の行が足りないと EOFError になり、入�
 test('ADR-007 例3：import math が使え、用意していないモジュールは ModuleNotFoundError になる（使えるモジュールは ADR-013 で増やした）', () => {
   assert.deepEqual(output('import math\nfrom math import sqrt\nprint(math.floor(2.5), sqrt(2) ** 2 > 1.99)\n'), ['2 True']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re・sys・bisect・operator です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041、sys は ADR-044、bisect・operator は ADR-045 で足した
+    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re・sys・bisect・operator・threading です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041、sys は ADR-044、bisect・operator は ADR-045、threading はスレッドの ADR（ADR-048）で足した
     return true;
   });
 });
@@ -454,7 +454,7 @@ test('ADR-013 例5：copy.copy は中のリストを共有し、copy.deepcopy �
 test('ADR-013 例6：statistics・string が使え、import できないモジュールは使えるモジュールの一覧を案内する', () => {
   assert.deepEqual(output('import statistics, string\nprint(statistics.mean([72, 88, 95]), statistics.median([3, 1, 2]), string.digits)\n'), ['85 2 0123456789']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re・sys・bisect・operator です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041、sys は ADR-044、bisect・operator は ADR-045 で足した
+    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re・sys・bisect・operator・threading です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041、sys は ADR-044、bisect・operator は ADR-045、threading はスレッドの ADR（ADR-048）で足した
     return true;
   });
 });
@@ -505,6 +505,12 @@ test('ADR-015 例2：組み込み関数に渡した関数の中から呼び出�
     assert.match(e.message, /^RecursionError: 関数の呼び出しが深くなりすぎたため停止しました（組み込み関数（map・sorted など）に渡した関数や/);
     return true;
   });
+});
+
+test('ADR-015 例3（追記）：メソッドの再帰も CPython と同じ深さまで動く（self.m(998) は動き、self.m(999) は RecursionError）', () => {
+  const src = 'class A:\n    def m(self, n):\n        if n == 0:\n            return 0\n        return n + self.m(n - 1)\n\n\n'
+    + 'print(A().m(998))\ntry:\n    A().m(999)\nexcept RecursionError:\n    print("RecursionError")\n';
+  assert.deepEqual(output(src), ['498501', 'RecursionError']);
 });
 
 // ADR-016：書き込みを数えて、外側のフレームの写しを作らずに済ませる（台帳 XR-019。見える表示は変わらず、速さだけが変わる）
@@ -1198,4 +1204,105 @@ test('ADR-047 例3：type(x).__name__ とライブラリの typeName() は、モ
   const d = makeInstance(DateClass);
   d.attrs = { year: 2026, month: 12, day: 14 };
   assert.equal(libTypeName(d), 'date');
+});
+
+// ADR-048：スレッド（threading）の段階 1（Thread・Lock・RLock）。★1〜★8 は案 a（田中さん 2026-12-14）
+const THREADS_TWO = (body) => `import threading\nimport time\n\ncount = 0\nsafe = 0\nlock = threading.Lock()\nresults = []\n\n\n${body}`;
+
+test('ADR-048 例1：start() では切り替えず、main が join() で止まったときに、作った順にスレッドが動く', () => {
+  const src = 'import threading\n\n\ndef say(s):\n    print(s)\n\n\na = threading.Thread(target=say, args=("A",))\nb = threading.Thread(target=say, args=("B",))\n'
+    + 'a.start()\nb.start()\nprint("main waits")\na.join()\nb.join()\nprint("done")\n';
+  assert.deepEqual(output(src), ['main waits', 'A', 'B', 'done']);
+});
+
+test('ADR-048 例2：同期なしの count += 1 には競合の候補の印が付き、with lock の safe と append には付かない（値は失われない）', () => {
+  const src = THREADS_TWO('def work(n):\n    global count, safe\n    for _ in range(3):\n        count += 1\n        with lock:\n            safe += 1\n        results.append(n)\n\n\n'
+    + 'ts = [threading.Thread(target=work, args=(i,)) for i in range(2)]\nfor t in ts:\n    t.start()\nfor t in ts:\n    t.join()\nprint(count, safe, len(results))\n');
+  const dbg = new PyDebugger(src);
+  assert.deepEqual(joinConsoleLines(dbg.consoleLogs).map(l => l.text), ['6 6 6']);
+  const races = dbg.trace.flatMap(ev => ev.races ?? []);
+  assert.deepEqual(races.map(r => [r.name, r.line, r.prev.line]), [['count', 13, 13]]);
+  assert.notEqual(races[0].flow, races[0].prev.flow);
+});
+
+test('ADR-048 例3：読んでから time.sleep(0) をはさんで書くと、ほかのスレッドに譲るので、値が半分失われる', () => {
+  const src = THREADS_TWO('def work():\n    global count\n    for _ in range(3):\n        tmp = count\n        time.sleep(0)\n        count = tmp + 1\n\n\n'
+    + 'ts = [threading.Thread(target=work) for _ in range(2)]\nfor t in ts:\n    t.start()\nfor t in ts:\n    t.join()\nprint(count)\n');
+  assert.deepEqual(output(src), ['3']);
+});
+
+test('ADR-048 例4：デッドロックは、どのスレッドが何を待っているかの説明で止まる。自分が持っている Lock をもう一度取ると、その説明も出る', () => {
+  const cross = 'import threading\nimport time\n\na = threading.Lock()\nb = threading.Lock()\n\n\n'
+    + 'def t1():\n    with a:\n        time.sleep(0.1)\n        with b:\n            print("t1")\n\n\n'
+    + 'def t2():\n    with b:\n        time.sleep(0.1)\n        with a:\n            print("t2")\n\n\n'
+    + 'x = threading.Thread(target=t1)\ny = threading.Thread(target=t2)\nx.start()\ny.start()\nx.join()\ny.join()\n';
+  assert.throws(() => new PyDebugger(cross), (e) => {
+    assert.equal(e.cause.pyType, 'Deadlock');
+    assert.match(e.message, /^Deadlock: どのスレッドも進めません（デッドロック）。待っているもの：MainThread → join Thread-1 \(t1\)、Thread-1 \(t1\) → Lock held by Thread-2 \(t2\)、Thread-2 \(t2\) → Lock held by Thread-1 \(t1\)/);
+    return true;
+  });
+  assert.equal(errorBox(cross, 'en').replace(/ \(line \d+\)$/, ''),
+    'Deadlock: no thread can proceed (MainThread waits for join Thread-1 (t1); Thread-1 (t1) waits for Lock held by Thread-2 (t2); Thread-2 (t2) waits for Lock held by Thread-1 (t1))');
+  assert.throws(() => new PyDebugger('import threading\n\nlock = threading.Lock()\nlock.acquire()\nlock.acquire()\n'),
+    /自分が持っている Lock をもう一度 acquire\(\) しました（Lock は入り直せないので、同じスレッドで何度も取るなら RLock を使います）/);
+  // 持ち主が終わった Lock を待つ
+  const forgot = 'import threading\n\nlock = threading.Lock()\n\n\ndef w():\n    lock.acquire()\n\n\nt = threading.Thread(target=w)\nt.start()\nt.join()\nlock.acquire()\n';
+  assert.throws(() => new PyDebugger(forgot), /待っているもの：MainThread → Lock held by Thread-1 \(w\)。Thread-1 \(w\) は Lock を持ったまま終わりました（with を使うと release\(\) を忘れません）/);
+  assert.equal(errorBox(forgot, 'en').replace(/ \(line \d+\)$/, ''),
+    "Deadlock: no thread can proceed (MainThread waits for Lock held by Thread-1 (w)). Thread-1 (w) finished while holding the Lock (a 'with' statement releases it for you)");
+  assert.match(errorBox('import threading\n\nlock = threading.Lock()\nlock.acquire()\nlock.acquire()\n', 'en'),
+    /MainThread tried to acquire a Lock it already holds \(a Lock is not reentrant; use RLock to acquire it again in the same thread\)/);
+});
+
+test('ADR-048 例5：main とほかのスレッドが終わると、daemon のスレッドは途中で打ち切られ、そのことを知らせる', () => {
+  const src = 'import threading\nimport time\n\n\ndef tick():\n    for i in range(5):\n        print("tick", i)\n        time.sleep(0.02)\n\n\n'
+    + 'threading.Thread(target=tick, daemon=True).start()\ntime.sleep(0.05)\nprint("main done")\n';
+  const logs = joinConsoleLines(new PyDebugger(src).consoleLogs);
+  assert.deepEqual(logs.map(l => [l.text, l.level]), [
+    ['tick 0', 'log'], ['tick 1', 'log'], ['tick 2', 'log'], ['main done', 'log'],
+    ['（daemon のスレッド Thread-1 (tick) は、main とほかのスレッドが終わったので、途中で止まりました）', 'warn'],
+  ]);
+});
+
+test('ADR-048 例6：スレッドの中の捕まえなかった例外は、標準エラーと同じ形で知らせ、そのスレッドだけが終わる', () => {
+  const src = 'import threading\n\n\ndef bad():\n    raise ValueError("boom")\n\n\nt = threading.Thread(target=bad)\nt.start()\nt.join()\nprint("after", t.is_alive())\n';
+  const logs = joinConsoleLines(new PyDebugger(src).consoleLogs);
+  assert.deepEqual(logs.map(l => [l.text, l.level]), [['Exception in thread Thread-1 (bad):', 'warn'], ['ValueError: boom', 'warn'], ['after False', 'log']]);
+});
+
+test('ADR-048 例7：スレッドの流れは種類 thread で本物の名前、asyncio のタスクは今までどおり（箱の見出しは「スレッド」「タスク」）', async () => {
+  const src = 'import threading\n\n\ndef work(n):\n    total = n * 2\n    return total\n\n\nt = threading.Thread(target=work, args=(3,))\nt.start()\nt.join()\n';
+  const dbg = new PyDebugger(src);
+  const flows = dbg.trace.find(ev => ev.flows?.some(f => f.kind === 'thread')).flows;
+  assert.deepEqual(flows.map(f => [f.id, f.kind, f.name]), [[1, 'main', 'main'], [2, 'thread', 'Thread-1 (work)']]);
+  // main が join で待つ間の待ちの説明と、スレッドの中の変数
+  const ev = dbg.trace.find(e => e.flow === 2 && e.env[0]?.total === 6);
+  assert.equal(ev.flows.find(f => f.id === 1).wait, 'join Thread-1 (work)');
+  const { createPythonProfile } = await import('../src/lang/python.js');
+  const profile = createPythonProfile({});
+  assert.deepEqual(profile.generatorFlows.words.thread, { ja: 'スレッド', en: 'thread' });
+  assert.deepEqual(profile.generatorFlows.words.async, { ja: 'タスク', en: 'task' });
+  assert.equal(profile.flowLabel({ kind: 'thread', id: 2, name: 'Thread-1 (work)' }), 'Thread-1 (work)');
+  assert.equal(profile.flowStacks, true);   // 最後に実行したプログラムが threading を使う
+  new PyDebugger('def g():\n    yield 1\n\n\nprint(next(g()))\n');
+  assert.equal(profile.flowStacks, false);   // ジェネレーターだけのプログラムは今までどおり
+});
+
+test('ADR-048 例8：組み込みの関数が呼ぶ関数の中では、まだスレッドを止められない（for 文なら動く）', () => {
+  const head = 'import threading\n\n\ndef work():\n    print("w")\n\n\nts = [threading.Thread(target=work) for _ in range(2)]\nfor t in ts:\n    t.start()\n';
+  assert.throws(() => new PyDebugger(`${head}list(map(lambda t: t.join(), ts))\n`), (e) => {
+    assert.match(e.message, /^NotImplementedError: 組み込みの関数（map・sorted など）が呼ぶ関数や、ジェネレーター・コルーチンの中では、まだスレッドを止められません（for 文で書き直します）（11行目）$/);
+    return true;
+  });
+  assert.deepEqual(output(`${head}for t in ts:\n    t.join()\nprint("done")\n`), ['w', 'w', 'done']);
+});
+
+test('ADR-048（ライブラリ）：デッドロックは runtime-error・Deadlock、スレッドの例外は status ok のまま', () => {
+  const r = runLib('import threading\n\nlock = threading.Lock()\nlock.acquire()\nlock.acquire()\n', { lang: 'en' });
+  assert.equal(r.status, 'runtime-error');
+  assert.equal(r.error.type, 'Deadlock');
+  assert.match(r.error.message, /^no thread can proceed \(MainThread waits for Lock held by MainThread\)/);
+  const ok = runLib('import threading\n\n\ndef bad():\n    raise ValueError("boom")\n\n\nt = threading.Thread(target=bad)\nt.start()\nt.join()\nprint("after")\n');
+  assert.equal(ok.status, 'ok');
+  assert.deepEqual(ok.consoleLogs.map(l => [l.text, l.level]), [['Exception in thread Thread-1 (bad):', 'warn'], ['ValueError: boom', 'warn'], ['after', 'log']]);
 });

@@ -126,6 +126,10 @@
           "Async (asyncio)"
         ],
         [
+          "30_threads",
+          "Threads (threading)"
+        ],
+        [
           "25_exceptions",
           "Exceptions (try / except)"
         ]

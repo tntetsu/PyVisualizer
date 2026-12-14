@@ -21,6 +21,23 @@ export const getRuntimeLang = () => runtimeLang;
 /** エンジンのメッセージの本文を、実行中の言語にする */
 export const runtimeBody = (pyType, body) => (runtimeLang === 'en' ? bodyToEnglish(pyType, body) : body);
 
+/**
+ * デッドロックの説明（py-debugger.js の deadlockError）を英語にする。待っているもの「名前 → 待ち」を「、」で区切り、
+ * そのあとに「。」で区切ったよくある原因の説明が続く（待ちの説明はもともと英語）
+ */
+function deadlockToEnglish(rest) {
+  const [list, ...hints] = rest.split('。');
+  const items = list.split('、').map(x => x.replace(' → ', ' waits for '));
+  const en = hints.map((h) => {
+    let m = h.match(/^(.+) は、自分が持っている Lock をもう一度 acquire\(\) しました（Lock は入り直せないので、同じスレッドで何度も取るなら RLock を使います）$/s);
+    if (m) return `${m[1]} tried to acquire a Lock it already holds (a Lock is not reentrant; use RLock to acquire it again in the same thread)`;
+    m = h.match(/^(.+) は (R?Lock) を持ったまま終わりました（with を使うと release\(\) を忘れません）$/s);
+    if (m) return `${m[1]} finished while holding the ${m[2]} (a 'with' statement releases it for you)`;
+    return h;
+  });
+  return `no thread can proceed (${items.join('; ')})${en.map(h => `. ${h}`).join('')}`;
+}
+
 const plural = (n, word) => `${n} ${word}${Number(n) === 1 ? '' : 's'}`;
 const wasWere = (n) => (Number(n) === 1 ? 'was' : 'were');
 
@@ -339,6 +356,28 @@ const PATTERNS = [
     () => "can't send non-None value to a just-started generator"],
   [null, /^ジェネレーターが GeneratorExit を無視しました（close\(\) のあとに yield しています）$/, () => 'generator ignored GeneratorExit'],
   [null, /^ジェネレーターの中で StopIteration が起きました$/,   () => 'generator raised StopIteration'],
+
+  // ── スレッド（ADR-048。threads.js・lib/threading.js・py-debugger.js）。CPython 3.12 と同じ文面 ──
+  [null, /^組み込みの関数（map・sorted など）が呼ぶ関数や、ジェネレーター・コルーチンの中では、まだスレッドを止められません（for 文で書き直します）$/,
+    () => 'blocking a thread inside a function called by a built-in function (map, sorted, ...), a generator or a coroutine is not supported yet (use a for loop)'],
+  [null, /^スレッドは 1 回だけ start\(\) できます$/,             () => 'threads can only be started once'],
+  [null, /^start\(\) する前のスレッドは join\(\) できません$/,   () => 'cannot join thread before it is started'],
+  [null, /^自分自身のスレッドは join\(\) できません（待ち続けて終わらなくなります）$/, () => 'cannot join current thread'],
+  [null, /^持っていない RLock は release\(\) できません$/,       () => 'cannot release un-acquired lock'],
+  [null, /^ロックされていない Lock は release\(\) できません$/,  () => 'release unlocked lock'],
+  [null, /^Thread\.__init__\(\) が呼ばれていません（Thread を継いだクラスの __init__ では super\(\)\.__init__\(\) を呼びます）$/, () => 'thread.__init__() not called'],
+  [null, /^Thread\(\) の位置引数は (\d+) 個までです（(\d+) 個渡されました）$/, (m, n) => `Thread.__init__() takes from 1 to ${Number(m) + 1} positional arguments but ${Number(n) + 1} were given`],
+  [null, /^Thread\(\) に '(\w+)' というキーワード引数はありません$/, (k) => `Thread.__init__() got an unexpected keyword argument '${k}'`],
+  [null, /^Thread\(\) の引数 '(\w+)' が 2 回渡されました$/,     (k) => `Thread.__init__() got multiple values for argument '${k}'`],
+  [null, /^group 引数はまだ使えないので None にします$/,        () => 'group argument must be None for now'],
+  [null, /^kwargs には辞書を渡します（(\S+) が渡されました）$/, (t) => `argument after ** must be a mapping, not ${t}`],
+  [null, /^動き始めたスレッドの daemon は変えられません$/,      () => 'cannot set daemon status of active thread'],
+  [null, /^(\w+)\(\) の timeout には数が必要です（(\S+) が渡されました）$/, (f, t) => `the timeout of ${f}() must be a number, not ${t}`],
+  [null, /^acquire\(\) の timeout に使える負の数は -1（待ち続ける）だけです$/, () => 'timeout value must be positive'],
+  [null, /^blocking=False のときは timeout を指定できません$/, () => "can't specify a timeout for a non-blocking call"],
+  [null, /^(R?Lock)\(\) は引数を取りません$/,                    (n) => `${n}() takes no arguments`],
+  [null, /^スレッドを動かす準備ができていません（評価器の誤り）$/, () => 'the thread scheduler is not ready (an error in PyVisualizer)'],
+  ['Deadlock', /^どのスレッドも進めません（デッドロック）。待っているもの：(.*)$/s, (rest) => deadlockToEnglish(rest)],
 
   // ── async／await と asyncio（ADR-020。interpreter.js・asyncio.js） ──
   [null, /^コルーチンは実行中です（自分自身を await しようとしました）$/, () => 'coroutine already executing'],

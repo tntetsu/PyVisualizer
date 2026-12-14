@@ -8,11 +8,64 @@
  * JSVisualizer の debugger-adapter.js は `import { JSDebugger, ExecutionError } from '../../web/interpreter.bundle.js'`
  * しているので、その名前でも export する（scripts/build-spike.mjs が差し込む）。
  */
-import { TraceDebugger, ExecutionError, finalizePartialTrace, drive } from 'js-interpreter/core';
+import { TraceDebugger, ExecutionError, finalizePartialTrace } from 'js-interpreter/core';
 import { parse } from './parse.js';
-import { evaluate, createRecorder, PyScope, installInvoker } from './interpreter.js';
-import { PyError, resetObjectKeys, makeTuple, isInt, isBool, str } from './values.js';
-import { setRuntimeLang } from './messages-en.js';
+import { evaluate, createRecorder, PyScope, installInvoker, ensureMainFlow } from './interpreter.js';
+import { PyError, resetObjectKeys, makeTuple, isInt, isBool, str, repr } from './values.js';
+import { setRuntimeLang, getRuntimeLang } from './messages-en.js';
+import { Threads, DeadlockError } from './threads.js';
+import { toPyException, exceptionText } from './objects.js';
+
+/** 最後に実行したプログラムがスレッド（threading）を使うか。言語プロファイルの flowStacks が読む（ADR-048） */
+let lastUsesThreads = false;
+export const lastRunUsesThreads = () => lastUsesThreads;
+
+/** スレッドを使うプログラムか（import threading・from threading import …）。止まっているスレッドの変数も写すかを決める */
+const usesThreads = (source) => /^\s*(?:import\s+threading\b|from\s+threading\s+import\b)/m.test(source);
+
+/** 例外の 1 行（ValueError: boom） */
+const excLine = (exc) => {
+  const t = exceptionText(exc, str, repr);
+  return t ? `${exc.cls.name}: ${t}` : exc.cls.name;
+};
+
+/** スケジューラーが評価器に頼むこと（スレッドの中の例外・daemon の打ち切りの知らせ。ADR-048） */
+function threadHooks(rt) {
+  const rec = rt.recorder;
+  const ja = () => getRuntimeLang() === 'ja';
+  return {
+    catchable: (e) => !!toPyException(e),
+    ensureMainFlow: () => ensureMainFlow(rt),
+    // CPython の threading.excepthook と同じく、標準エラーに書き（トレースバックの中の行は書かない）、そのスレッドだけが終わる。
+    // SystemExit は何も書かずに終わる（CPython と同じ）。main は、デッドロックで終えるときだけ、例外の行を書いておく
+    uncaught(th, e) {
+      const exc = toPyException(e);
+      if (exc.cls.name === 'SystemExit') return;
+      if (th.kind === 'main') rec.write(`Traceback (most recent call last):\n${excLine(exc)}\n`, 'warn');
+      else rec.write(`Exception in thread ${th.pyName}:\n${excLine(exc)}\n`, 'warn');
+    },
+    // 本物は何も書かないので、表示言語の説明だけを書く（エラーの文面ではないので、messages-en.js の英訳の表には入れない）
+    daemonCut(ths) {
+      const jaText = (th) => `（daemon のスレッド ${th.pyName} は、main とほかのスレッドが終わったので、途中で止まりました）\n`;
+      const enText = (th) => `(daemon thread ${th.pyName} was stopped because the main thread and the other threads finished)\n`;
+      for (const th of ths) rec.write(ja() ? jaText(th) : enText(th), 'warn');
+    },
+  };
+}
+
+/** デッドロックのエラー（Go・Java と同じく種類は Deadlock。どのスレッドが何を待っているかと、よくある原因の説明。★6 案 a） */
+function deadlockError(e, trace) {
+  const items = e.waiting.map(th => `${th.pyName} → ${th.wait}`);
+  const hints = [];
+  for (const th of e.waiting) {
+    const l = th.blockedOn;
+    if (!l) continue;
+    if (!l.reentrant && l.holder === th) hints.push(`${th.pyName} は、自分が持っている Lock をもう一度 acquire() しました（Lock は入り直せないので、同じスレッドで何度も取るなら RLock を使います）`);
+    else if (l.holder?.state === 'done') hints.push(`${l.holder.pyName} は ${l.name} を持ったまま終わりました（with を使うと release() を忘れません）`);
+  }
+  const body = `どのスレッドも進めません（デッドロック）。待っているもの：${items.join('、')}${hints.map(h => `。${h}`).join('')}`;
+  return new PyError('Deadlock', body, trace[trace.length - 1]?.loc ?? null);
+}
 
 /**
  * Python のノード型の役割（共通コアの NodeCategories）
@@ -48,15 +101,23 @@ export function runPython(source, { maxSteps = 100_000, stdin = '', lang = 'ja',
   setRuntimeLang(lang);
   resetObjectKeys();
   const ast = parse(source);
-  const recorder = createRecorder(maxSteps, { share: shareSnapshots, trackWrites });
+  lastUsesThreads = usesThreads(source);
+  const recorder = createRecorder(maxSteps, { share: shareSnapshots, trackWrites, flowStacks: lastUsesThreads });
   const env = new PyScope(null, 'global');
   // 末尾の改行は空の行として数えない（入力欄の最後で改行しても、余分な行にしない）
   const text = stdin.replace(/\r\n?/g, '\n');
   // stdinNoFinalNewline：最後の行に改行がない（sys.stdin.readline() が CPython と同じく改行なしで返す。ADR-044）
   const rt = { recorder, stdin: text === '' ? [] : text.replace(/\n$/, '').split('\n'), stdinNoFinalNewline: text !== '' && !text.endsWith('\n') };
   installInvoker(rt);
+  // スレッドのスケジューラー（ADR-048）。スレッドを使わないプログラムは、main の駆動役を 1 回動かすだけ（今までと同じ）
+  rt.threads = new Threads(rt, threadHooks(rt));
   try {
-    drive(evaluate(ast, env, rt, 0, 0));   // 評価器はジェネレーター（ADR-015）
+    try {
+      rt.threads.run(evaluate(ast, env, rt, 0, 0));   // 評価器はジェネレーター（ADR-015）
+    } catch (e) {
+      if (e instanceof DeadlockError) throw deadlockError(e, recorder.trace);
+      throw e;
+    }
   } catch (e) {
     // exit()・quit()（捕まえられなかった SystemExit）は、その時点で正常に終わる（ADR-011）
     if (e?.exc?.cls?.name === 'SystemExit') {

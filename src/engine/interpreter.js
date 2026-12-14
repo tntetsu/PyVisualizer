@@ -35,19 +35,22 @@ import {
 import { drive, Trampoline, PAUSE, TrackedMap, noteHeapWrite } from 'js-interpreter/core';
 import { PyRecorder } from './flows.js';
 import { setAsyncHooks, isFuture, emitAsyncWarnings } from './asyncio.js';
+import { setThreadingHooks, threadSnapshotHook } from './lib/threading.js';
 
 export const MAX_RECURSION = 1000;
 
 /** スナップショット用のクローン（tuple の印を保つ） */
-export const cloneValue = createCloner(pyCloneHook);
+// スレッドのインスタンスは、その時の repr を持たせて写す（ADR-048）
+export const cloneValue = createCloner((v, clone, seen) => threadSnapshotHook(v, clone, seen) ?? pyCloneHook(v, clone, seen));
 
 /**
  * Python 用の Recorder：値のクローンに cloneValue を使う。print は recorder.write() で出力の断片として記録する。
  * share：変わっていない写しを前のイベントと共有する（JSInterpreter の ADR-018）。trackWrites：書き込みを数えて、外側のフレームを
  * 写さずに済ませる（ADR-016、共通コアの write-tracking.js）。どちらも既定。false は、あり・なしのトレースを比べるテストに使う
  */
-export function createRecorder(maxSteps = 0, { share = true, trackWrites = true } = {}) {
-  return new PyRecorder(maxSteps, { clone: cloneValue, share, trackWrites });   // 実行の流れ（ジェネレーター。ADR-018）を記録する
+export function createRecorder(maxSteps = 0, { share = true, trackWrites = true, flowStacks = false } = {}) {
+  // 実行の流れ（ジェネレーター。ADR-018）を記録する。flowStacks：スレッドを使うプログラムは、止まっているスレッドの変数も写す（ADR-048）
+  return new PyRecorder(maxSteps, { clone: cloneValue, share, trackWrites, flowStacks });
 }
 
 /** Python のスコープ（関数の呼び出しごと・モジュール）。pyScope に静的に集めたローカル・global・nonlocal を持つ */
@@ -521,6 +524,11 @@ export function callFunction(callee, args, kwargs, rt, depth, callDepth, loc, en
 
 /** 関数を呼ぶ（評価器の中から。`yield callFunctionG(…)`） */
 function* callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env = null) {
+  // 取り出したメソッド（obj.m）：元の関数を self 付きで、この駆動役の上で呼ぶ（入れ子の駆動役を回すと、メソッドの再帰が JS のスタックを
+  // 使って浅い所で止まり、メソッドの中でスレッドが待てない。ADR-015 の追記）
+  if (typeof callee === 'function' && callee.pyBound) {
+    return yield* callFunctionG(callee.pyBound.fn, [callee.pyBound.self, ...args], kwargs, rt, depth, callDepth, loc, env);
+  }
   if (typeof callee === 'function') {
     // 組み込みの関数・メソッドは、引数や self の中身を書き換えうる（list.append・random.shuffle・next など）。控えめに、いつも
     // 終わった後に知らせる（例外で終わっても）。中から利用者の関数を呼び戻すときは、その前にも知らせる（書き換えの後に呼び戻すと、
@@ -726,10 +734,32 @@ function* runWith(node, i, env, rt, d, callDepth) {
   if (i === node.items.length) return yield evaluate(node.body, env, rt, d, callDepth);
   const item = node.items[i];
   const mgr = yield evaluate(item.context, env, rt, d, callDepth);
+  // threading の Lock・RLock（ADR-048）：取れるまで、このスレッドの駆動役の上で止まる
+  if (typeof mgr?.pyEnterG === 'function') {
+    const value = yield* mgr.pyEnterG(item.loc);
+    if (item.target) {
+      const binding = { type: 'WithBinding', loc: item.loc, end: item.end };
+      yield recorded(rt, binding, env, d, callDepth, bindTarget(item.target, value, env, rt, d, callDepth));
+    }
+    try {
+      return yield runWith(node, i + 1, env, rt, d, callDepth);
+    } finally {
+      mgr.pyExit(item.loc);
+    }
+  }
   if (!isInstance(mgr) || classLookup(mgr.cls, '__enter__') === undefined || classLookup(mgr.cls, '__exit__') === undefined) {
     throw new PyError('TypeError', `${typeName(mgr)} は with で使えません（__enter__ と __exit__ がありません）`, item.loc);
   }
-  const value = callSpecial(mgr, '__enter__');
+  // __enter__・__exit__ は、この駆動役の上で呼ぶ（中でスレッドが待てるように。ADR-048）
+  // 深さと位置は、前の呼び方（installInvoker）と同じく、最後のイベントから取る（トレースを前と同じに保つ）
+  const special = function* (name, args) {
+    noteHeapWrite();
+    const last = rt.recorder?.trace[rt.recorder.trace.length - 1];
+    const r = yield callFunctionG(getAttr(mgr, name, item.loc), args, {}, rt, last ? last.depth + 1 : d + 1, callDepth, last?.loc ?? item.loc, env);
+    if (r instanceof ThrowSignal) throw r.value;
+    return r;
+  };
+  const value = yield* special('__enter__', []);
   if (item.target) {
     // as の代入を WithBinding として記録する（「人」のステップが止まる）
     const binding = { type: 'WithBinding', loc: item.loc, end: item.end };
@@ -742,10 +772,10 @@ function* runWith(node, i, env, rt, d, callDepth) {
     const exc = toPyException(err);
     if (!exc) throw err;
     // __exit__ が真を返したら、例外をここで止める
-    if (truthy(callSpecial(mgr, '__exit__', [exc.cls, exc, new PyTraceback()]))) return undefined;
+    if (truthy(yield* special('__exit__', [exc.cls, exc, new PyTraceback()]))) return undefined;
     throw err;
   }
-  callSpecial(mgr, '__exit__', [null, null, null]);
+  yield* special('__exit__', [null, null, null]);
   return r;
 }
 
@@ -901,7 +931,7 @@ function unpackStar(value, elements, star, loc) {
 function* assignTarget(target, value, env, rt, d, callDepth) {
   const ev = (n) => evaluate(n, env, rt, d, callDepth);
   switch (target.type) {
-    case 'Identifier': assignName(target.name, value, env, target.loc); return;
+    case 'Identifier': raceName(rt, target.name, env, true, target.loc); assignName(target.name, value, env, target.loc); return;
     case 'TupleExpression':
     case 'ArrayExpression': {
       const star = target.elements.findIndex(t => t.type === 'SpreadElement');
@@ -914,11 +944,14 @@ function* assignTarget(target, value, env, rt, d, callDepth) {
     }
     case 'MemberExpression': {
       if (!target.computed) {
-        setAttr(yield ev(target.object), target.property.name, value, target.loc);
+        const o = yield ev(target.object);
+        raceAttr(rt, o, target.property.name, target.object, true, target.loc);
+        setAttr(o, target.property.name, value, target.loc);
         return;
       }
       const obj = yield ev(target.object);
       const key = yield* subscriptKey(target.property, ev);
+      raceItem(rt, obj, key, target.object, true, target.loc);
       setItem(obj, key, value, target.loc);
       return;
     }
@@ -1044,14 +1077,15 @@ function makeGenerator(callee, fenv, vals, rt, depth, callDepth, loc) {
   return new PyGenerator(callee.name, 'generator', { state: 'created', t: new Trampoline(fnBody(callee, fenv, vals, rt, depth, callDepth, loc)), flow, rt, d: depth, stackAt: callDepth });
 }
 
-/** 最初の流れを作るときに、それまでの実行を main の流れにする（ジェネレーター・タスク） */
-function ensureMainFlow(rt) {
-  if (rt.mainFlow) return;
+/** 最初の流れを作るときに、それまでの実行を main の流れにする（ジェネレーター・タスク・スレッド） */
+export function ensureMainFlow(rt) {
+  if (rt.mainFlow) return rt.mainFlow;
   rt.mainFlow = { id: 1, name: 'main', kind: 'main', state: 'running', wait: null };
   rt.flowCount = 1;
   rt.curFlow = rt.mainFlow;
   rt.recorder.addFlow(rt.mainFlow);
   rt.recorder.switchFlow(rt.mainFlow, null);
+  return rt.mainFlow;
 }
 
 /** ジェネレーター関数・async 関数の本体（フレームを積んで動かし、return の値を返す） */
@@ -1249,6 +1283,59 @@ function* yieldFrom(src, loc, at) {
 }
 
 setGeneratorResume(resumeGenerator);
+
+setThreadingHooks({
+  /** スレッドの本体（run）を、そのスレッドの駆動役の上で呼ぶ（深さはスレッドの始まりから数える） */
+  callG: (fn, args, kwargs, rt, loc) => callFunctionG(fn, args, kwargs, rt, 0, 0, loc, null),
+  getAttr,
+  isThrow: (r) => r instanceof ThrowSignal,
+});
+
+// ── データ競合の候補（ADR-048 ★3 案 a）：共有する変数・インスタンスの属性・リストや辞書の要素の読み書きを知らせる ──
+
+/** 名前が束縛されているスコープ（組み込みの名前・まだない名前は null） */
+function bindingScope(name, env) {
+  const scope = env.pyScope;
+  const root = rootOf(env);
+  if (!scope || scope.globals.has(name)) return root.bindings.has(name) ? root : null;
+  if (scope.locals.has(name) && !scope.nonlocals.has(name)) return env.bindings.has(name) || env.kind !== 'class' ? env : (root.bindings.has(name) ? root : null);
+  for (let e = env.parent; e && e.pyScope; e = e.parent) if (e.bindings.has(name)) return e;
+  return root.bindings.has(name) ? root : null;
+}
+
+/** 変数の読み書き（スレッドが 2 つ以上のときだけ） */
+function raceName(rt, name, env, write, loc) {
+  const T = rt.threads;
+  if (!T?.race.on) return;
+  const holder = bindingScope(name, env);
+  if (holder) T.access(holder, name, write, loc, name);
+}
+
+/** 式の短い名前（c・self.c・d['k']。競合の候補の表示に使う） */
+function exprName(node) {
+  if (node?.type === 'Identifier') return node.name;
+  if (node?.type === 'MemberExpression' && !node.computed) {
+    const o = exprName(node.object);
+    return o ? `${o}.${node.property.name}` : null;
+  }
+  return null;
+}
+
+/** インスタンスの属性の読み書き（インスタンスの __dict__ にある物だけ。メソッドを引くのは数えない） */
+function raceAttr(rt, obj, attr, objNode, write, loc) {
+  const T = rt.threads;
+  if (!T?.race.on || !isInstance(obj)) return;
+  if (!write && !Object.prototype.hasOwnProperty.call(obj.attrs, attr)) return;
+  T.access(obj, `.${attr}`, write, loc, `${exprName(objNode) ?? obj.cls.name}.${attr}`);
+}
+
+/** リスト・辞書の要素の読み書き（a[i]・d[k]。スライスは数えない） */
+function raceItem(rt, obj, key, objNode, write, loc) {
+  const T = rt.threads;
+  if (!T?.race.on || !(isList(obj) || isDict(obj)) || key instanceof PySlice) return;
+  const k = typeof key === 'string' || typeof key === 'number' || typeof key === 'boolean' ? key : repr(key);
+  T.access(obj, typeof k === 'string' ? `k:${k}` : k, write, loc, `${exprName(objNode) ?? typeName(obj)}[${repr(key)}]`);
+}
 
 setAsyncHooks({
   resume: resumeGenerator,
@@ -1541,26 +1628,32 @@ function* _eval(node, env, rt, depth, callDepth) {
       const op = node.operator.slice(0, -1);
       const t = node.left;
       if (t.type === 'Identifier') {
+        raceName(rt, t.name, env, false, t.loc);
         const cur = lookup(t.name, env, t.loc);
         const rhs = yield ev(node.right);
         // list の += はその場で延長する（別名の変数からも変化が見える）
         const value = op === '+' && isList(cur) ? (cur.push(...iterate(rhs, node.loc)), noteHeapWrite(), cur) : binop(op, cur, rhs, node.loc);
+        raceName(rt, t.name, env, true, t.loc);
         assignName(t.name, value, env, t.loc);
         return value;
       }
       if (t.type === 'MemberExpression' && t.computed) {   // a[i] += 1・a[1:3] += [9]（スライスは ADR-038）
         const obj = yield ev(t.object);
         const key = yield* subscriptKey(t.property, ev);
+        raceItem(rt, obj, key, t.object, false, t.loc);
         const cur = getItem(obj, key, t.loc);
         const value = binop(op, cur, yield ev(node.right), node.loc);
+        raceItem(rt, obj, key, t.object, true, t.loc);
         setItem(obj, key, value, t.loc);
         return value;
       }
       if (t.type === 'MemberExpression' && !t.computed) {   // self.count += 1
         const obj = yield ev(t.object);
+        raceAttr(rt, obj, t.property.name, t.object, false, t.loc);
         const cur = getAttr(obj, t.property.name, t.loc);
         const rhs = yield ev(node.right);
         const value = op === '+' && isList(cur) ? (cur.push(...iterate(rhs, node.loc)), cur) : binop(op, cur, rhs, node.loc);
+        raceAttr(rt, obj, t.property.name, t.object, true, t.loc);
         setAttr(obj, t.property.name, value, t.loc);   // 書き込みの追跡には setAttr が知らせる（ADR-016）
         return value;
       }
@@ -1573,6 +1666,7 @@ function* _eval(node, env, rt, depth, callDepth) {
       if (node.pyKind === 'ellipsis') return ELLIPSIS;
       return node.pyKind === 'float' ? makeFloat(node.value) : node.value;
     case 'Identifier':
+      raceName(rt, node.name, env, false, node.loc);
       return lookup(node.name, env, node.loc);
     case 'TemplateLiteral': {
       let s = node.quasis[0].value.cooked;
@@ -1642,8 +1736,13 @@ function* _eval(node, env, rt, depth, callDepth) {
     }
     case 'MemberExpression': {
       const obj = yield ev(node.object);
-      if (!node.computed) return getAttr(obj, node.property.name, node.loc);
-      return getItem(obj, yield* subscriptKey(node.property, ev), node.loc);
+      if (!node.computed) {
+        raceAttr(rt, obj, node.property.name, node.object, false, node.loc);
+        return getAttr(obj, node.property.name, node.loc);
+      }
+      const key = yield* subscriptKey(node.property, ev);
+      raceItem(rt, obj, key, node.object, false, node.loc);
+      return getItem(obj, key, node.loc);
     }
     case 'ArrayExpression':  return yield spreadElements(node.elements, env, rt, d, callDepth);
     case 'TupleExpression':  return makeTuple(yield spreadElements(node.elements, env, rt, d, callDepth));

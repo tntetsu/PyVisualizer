@@ -140,7 +140,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `env` | Copy of the variables: an array of name → value maps, innermost scope first (the last one holds the module's variables) |
 | `value` | Result of the evaluation (`exit` only; read with `toJSON` / `repr`) |
 | `matchIdx` | Index of the matching `enter` / `exit` |
-| `flow` | Number of the execution flow (only in programs with generators or asyncio tasks; 1 is the main program) |
+| `flow` | Number of the execution flow (only in programs with generators, asyncio tasks or threads; 1 is the main program) |
 
 Other fields (`frameEnvs`, `globalBlockVars`, etc.) are for the screen and are not promised (`traceToJSON` omits them).
 
@@ -246,7 +246,7 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | The `type` statement | `type X = int` | SyntaxError (not supported) |
 | Reading and writing files | `open("a.txt")` | NotImplemented (not supported) |
 | `json.dump` and `json.load` (they use files), and `cls=` in `json` | `import json\njson.dump([1], None)` | NotImplemented (not supported) |
-| Modules other than these 21 (and `__future__`): `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string`, `asyncio`, `enum`, `dataclasses`, `abc`, `heapq`, `itertools`, `functools`, `typing`, `json`, `re`, `sys`, `bisect`, `operator` | `import os` | ModuleNotFoundError |
+| Modules other than these 22 (and `__future__`): `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string`, `asyncio`, `threading`, `enum`, `dataclasses`, `abc`, `heapq`, `itertools`, `functools`, `typing`, `json`, `re`, `sys`, `bisect`, `operator` | `import os` | ModuleNotFoundError |
 | `\N{name}` in regular expressions | `import re\nre.compile(r"\N{EM DASH}")` | NotImplemented (not supported) |
 | `eval`, `exec`, `compile` | `eval("1")` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
@@ -282,6 +282,7 @@ The full supported range is the same as [the "Supported Python" section of the R
 | Non-deterministic values | Unseeded `random`, `time.time()` and `datetime.now()` change on every run. For identical results, use `random.seed(integer)` (it gives the same sequence as CPython) |
 | `time.sleep()` | Does not wait; only advances the clock |
 | `asyncio` | The event loop runs on a virtual clock (`asyncio.sleep()` does not wait; it only advances the clock). The order matches CPython, but if a long computation runs in between, the order of timers can differ (in CPython the clock keeps moving during the computation). When tasks are waiting and nothing can proceed, it stops with `RuntimeError` instead of hanging like CPython. Notices about task exceptions that were never retrieved and coroutines that were never awaited (CPython's stderr text) are written to the output at the end of the program (`level` `'warn'` in `consoleLogs`). The supported range of asyncio is in [ADR-020](adr/ADR-020-async-await-asyncio.md) (Japanese) |
+| `threading` | Threads switch only where step execution stops, in a fixed order (the same on every run; in CPython it varies). `time.sleep()` uses the virtual clock, and 0 seconds yields to the next thread. When no thread can proceed, it stops with an error whose `error.type` is `'Deadlock'` instead of hanging like CPython (it is not a Python exception, so `try` cannot catch it). An uncaught exception in a thread writes `Exception in thread NAME:` and the last line (`ValueError: boom`) to the output with `level` `'warn'` (the traceback lines in between are not written). Threads cannot be made to wait inside functions passed to `map`, `sorted` and the like, or inside generators (`NotImplementedError`). Unsynchronized shared reads and writes go into the event's `races` (the data race candidates on screen; not a promised field). See [ADR-048](adr/ADR-048-threads.md) (Japanese) |
 | Display | Sets are shown in insertion order (CPython uses hash order). Default instance forms (`<__main__.Dog object>`) and `<generator object f>` have no address |
 | `re` | Flags (`re.I` and so on) are plain `int`s (`print(re.I)` prints `2`, not CPython's `re.IGNORECASE`). Matching backtracks; a repeat whose body is not a run of single-character items (such as `(?:ab|c)*`) raises `RecursionError` from the host stack after a few hundred repetitions (`\w+`, `(?:ab)*`, `(\d,)*`, and `(?:a|b)*` are fine on long strings). See [ADR-041](adr/ADR-041-re.md) |
 | Concurrency | Execution runs synchronously to the end (`run` blocks until it returns). To keep a page responsive during long runs, call it in a Web Worker |

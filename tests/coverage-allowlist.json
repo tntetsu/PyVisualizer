@@ -29,12 +29,6 @@
       "why": "crypto.getRandomValues のない環境のため。Node 22 とブラウザにはあるので届かない"
     }
   ],
-  "src/engine/objects.js": [
-    {
-      "code": "return null;",
-      "why": "例外に変換できないエラー（エンジンの内部の誤り）のため。PyError の種類はすべて EXCEPTIONS にある（守り）"
-    }
-  ],
   "src/engine/parse.js": [
     {
       "code": "else unsupported(`デコレーター「${text(d).trim()}」`, d);",
@@ -50,6 +44,12 @@
     {
       "code": "return e;",
       "why": "convertError は re-core.js の ReError・ReOverflow・ReUnsupported だけを受ける所で呼ぶ。それ以外の JS のエラーはエンジンの不具合で、そのまま投げ直す守り"
+    }
+  ],
+  "src/engine/messages-en.js": [
+    {
+      "code": "return h;",
+      "why": "デッドロックの説明の後ろに付く原因の説明は、py-debugger.js の deadlockError が作る 2 つの文型だけで、どちらも上で英語にする（守り。ADR-048）"
     }
   ]
 }

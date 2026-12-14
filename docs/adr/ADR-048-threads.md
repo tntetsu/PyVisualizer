@@ -1,11 +1,10 @@
-# ADR-048（案）: スレッド（threading）— 扱う範囲と見せ方の案
+# ADR-048: スレッド（threading）— 扱う範囲と見せ方
 
-- ステータス: 採用（2026-12-14。田中さんが ★1〜★8 を勧める案（案 a）のとおりに決めた。実装はまだ。C++ の段階 1 が済んでから作る）
-- 日付: 2026-12-14
-- 置き場: `docs/drafts/`（下書き）。決まってから段階 1 を作るときに `docs/adr/` へ移す（番号はそのときの次の番号にする）
-- 台帳: XR-053（スレッドを Java・Python・C++ にも足すかを決める）。**田中さんの決定（2026-12-14）**：C++ と Python の両方で扱う。C++ を先に作り、Python は C++ が済んでから、Java と C++ を手本に作る
-- 関係：[ADR-015](../adr/ADR-015-evaluator-trampoline.md)（ジェネレーター＋駆動役）・[ADR-018](../adr/ADR-018-generators-as-flows.md)（流れ）・[ADR-020](../adr/ADR-020-async-await-asyncio.md)（asyncio：自前のイベントループと仮の時計）・[ADR-013](../adr/ADR-013-more-modules.md) の `time.sleep`（仮の時計）。
-  手本：JavaVisualizer の ADR-023 と `src/engine/threads.js`（スケジューラー）・`src/engine/race.js`（ベクトル時計。GoVisualizer の写し）、CppVisualizer の ADR-048（`docs/drafts/` の下書き。★1〜★6 は案 a で決まった）
+- ステータス: 採用（2026-12-14。田中さんが ★1〜★8 を勧める案（案 a）のとおりに決めた。段階 1 は 2026-12-15 に作った（下の「段階 1 で決めたこと」）。段階 2 はまだ）
+- 日付: 2026-12-14（段階 1：2026-12-15）
+- 台帳: XR-053（スレッドを Java・Python・C++ にも足すかを決める）。**田中さんの決定（2026-12-14）**：C++ と Python の両方で扱う。C++ を先に作り、Python は C++ が済んでから、Java と C++ を手本に作る（C++ は 12-14 に段階 1〜3 を公開した）
+- 関係：[ADR-015](ADR-015-evaluator-trampoline.md)（ジェネレーター＋駆動役。段階 1 の前に、取り出したメソッドの呼び出しも駆動役の上で動くように直した：ADR-015 の追記）・[ADR-018](ADR-018-generators-as-flows.md)（流れ）・[ADR-020](ADR-020-async-await-asyncio.md)（asyncio：自前のイベントループと仮の時計）・[ADR-013](ADR-013-more-modules.md) の `time.sleep`（仮の時計）。
+  手本：JavaVisualizer の ADR-023 と `src/engine/threads.js`（スケジューラー）・`src/engine/race.js`（ベクトル時計。GoVisualizer の写し）、CppVisualizer の ADR-048（★1〜★6 は案 a で決まった）
 
 ## 背景
 
@@ -160,3 +159,51 @@ Python に固有のことは **GIL**（グローバルインタープリター�
 - テスト：`tests/cases/threads_*.py`（出力・スレッドごとの変数の状態）、ADR の例、わざと壊す確認（mutation）の表、`scripts/compare-traces.mjs` でスレッドのないプログラムのトレースが変わらないこと、test:dom
 - サンプル：2 つのスレッドの `join` と `Lock` の数え上げ（★2・★4 の `time.sleep(0)` で失われる様子）。段階 2 で `queue.Queue` の生産者と消費者・`ThreadPoolExecutor`
 - 文書：library.md 日英（Known Limitations・変更の記録）・README 日英・マニュアル日英（使える範囲の表と「CPython と違うところ」：GIL・止まる所だけで切り替える・デッドロックで止まる・daemon の打ち切りの注意）・開発計画・反映済みの印
+
+## 段階 1 で決めたこと（2026-12-15）
+
+★1 の表の段階 1（`Thread`・`Lock`・`RLock`）を作った。しくみは JavaVisualizer の `threads.js`・`race.js` を写した（`src/engine/threads.js`・`src/engine/race.js`、モジュールは `src/engine/lib/threading.js`）。
+
+### 段階 1 の前に直したこと（ADR-015 の追記）
+
+`obj.m(…)` は、取り出したメソッドを入れ子の駆動役で呼んでいた。メソッドの中で待つ形（`with self.lock:`・`self.helper()` の中の `join`）が ★8 のエラーになり、メソッドの再帰も約 550 段で止まっていた（CPython では動く `self.m(990)` が `RecursionError`）。取り出したメソッドは、元の関数を self 付きで同じ駆動役の上で呼ぶようにした。`with` の `__enter__`・`__exit__` も同じく駆動役の上で呼ぶ（自作の文脈管理の中で待てる）。全サンプル・テストケースのトレースは前と同じ（`scripts/compare-traces.mjs`）。
+
+### 扱うもの
+
+- `threading.Thread`（`target`・`args`・`kwargs`・`name`・`daemon`・`group=None`、`Thread` を継いだクラスの `run`・`super().__init__(…)`）、`start`・`join`・`join(timeout)`・`run`・`is_alive`、属性 `name`・`daemon`（代入できる）、`repr`
+- `threading.Lock()`・`RLock()`（`acquire()`・`acquire(blocking, timeout)`・`release`・`locked`・`with`）、`current_thread()`・`main_thread()`・`active_count()`・`enumerate()`
+- スレッドが動いているときの `time.sleep`（仮の時計。0 は譲る）
+- エラー：CPython と同じ `RuntimeError`（2 回目の `start()`・`start()` 前の `join()`・自分自身の `join()`・動き始めたスレッドの `daemon` の変更・ロックされていない `Lock` の `release()`・持っていない `RLock` の `release()`）、`ValueError`（`blocking=False` と `timeout`・-1 でない負の `timeout`）、`Thread.__init__()` を呼ばずに `start()` したとき
+
+### しくみで決めたこと
+
+- **スレッドを使わないプログラムは今までと同じ**：main の駆動役を 1 回動かすだけ。流れは最初の `start()` で足す。`time.sleep` は、スレッドが動いていなければ今までどおり時計を進めるだけ
+- **流れの番号はジェネレーター・タスクと同じ数え方**（`rt.flowCount`）。main の流れ（`main`）は今のまま（asyncio のトレースを変えない）。`threading.current_thread().name` は本物と同じ `MainThread`
+- **待ちの説明**は本物の名前の短い英語：`join Thread-1 (work)`・`Lock held by Thread-2 (w)`・`RLock held by …`・`sleep 0.1 s`
+- **Lock を手放したら、待っている列の先頭に渡す**（先入れ先出し。本物の順は決まっていないが、ステップ実行で何度戻っても同じ順にする）
+- **競合の候補（★2・★3）**：共有する変数（スコープと名前）・インスタンスの属性（インスタンスの `__dict__` にある物。メソッドを引くのは数えない）・リストと辞書の要素（スライスは数えない）の読み書きを知らせる。組み込みのメソッドの呼び出し（`append` など）は知らせない。同期は `start`・`join`・`Lock`／`RLock`。候補の名前は `count`・`self.n`・`d['k']`（式の形）
+- **止まっているスレッドの変数も描く**（`flowStacks`）のは、`threading` を使うプログラムだけ（言語プロファイルの `flowStacks` が、最後に実行したプログラムで決まる）。ジェネレーター・asyncio だけのプログラムの見え方は変えない
+- **画面の言葉**（`messages`）：「データ競合の候補：ほかのスレッドが同期なしで読み書きする（今の CPython では GIL のためにたまたま値が失われないことが多いが、言語は約束していない）」、流れを追うボタンの説明は「この流れ（スレッド・タスク・ジェネレーター）」、まだ動いていない流れは「{line} 行目で作られ、まだ動いていない」。後ろの 2 つは、これまでジェネレーター・タスクにも Go の言葉（ゴルーチン・go 文）が出ていたのを直した
+- **スレッドの値**：`Thread` のインスタンスの属性には利用者が入れた物だけが見え、`repr` は `<Thread(Thread-1 (work), started)>`（本物の ident の数は書かない）。`Lock` は `<locked _thread.lock object>`、`RLock` は `<locked _thread.RLock object owner=Thread-1 (w) count=2>`（本物の `owner` は ident の数なので、スレッドの名前にした）
+- **知らせ**：スレッドの中の捕まえなかった例外は、出力に `Exception in thread Thread-1 (bad):` と `ValueError: boom` を `level: 'warn'` で書く（CPython のトレースバックの中の行は書かない）。`SystemExit` は何も書かない（本物と同じ）。daemon の打ち切りの注意は、表示言語の説明だけ（本物は何も書かない）
+- **デッドロック**：エラーの種類は `Deadlock`（Python の例外ではないので `try` では捕まえられない）。日本語は「どのスレッドも進めません（デッドロック）。待っているもの：MainThread → join Thread-1 (t1)、…」、英語は `Deadlock: no thread can proceed (MainThread waits for join Thread-1 (t1); …)`。位置は最後に動いていた所（Java と同じ）。インタープリター単体では `status: 'runtime-error'`・`error.type: 'Deadlock'`
+
+### 利用者に見える例
+
+テストは `tests/adr-examples.test.js` の「ADR-048 例1〜8」と「ADR-048（ライブラリ）」。直す前のコードで 9 件とも失敗することを確かめた。CPython との比較は `tests/cases/threads_*.py`（5 本。`threads_sleep_anyorder.py` は行を並べ替えて比べる）と `tests/cases/error_threads_*.py`（6 本）。
+
+1. **止まる所だけで切り替える**：`a`・`b` の 2 つのスレッドがそれぞれ `A`・`B` を表示し、`main` が `a.start()`・`b.start()`・`print("main waits")`・`a.join()`・`b.join()`・`print("done")` とすると、出力はいつも `main waits`・`A`・`B`・`done`（本物は順が変わる）
+2. **競合の候補**：2 つのスレッドが `count += 1`（`Lock` なし）・`with lock: safe += 1`・`results.append(n)` を 3 回ずつ行うと、結果は `6 6 6`。`count` にだけ ⚠ が付く（`safe` と `results` には付かない）
+3. **値が失われる**：`tmp = count`・`time.sleep(0)`・`count = tmp + 1` を 2 つのスレッドで 3 回ずつ行うと `3`
+4. **デッドロック**：2 つの `Lock` を逆の順で取り合うと「どのスレッドも進めません（デッドロック）。待っているもの：MainThread → join Thread-1 (t1)、Thread-1 (t1) → Lock held by Thread-2 (t2)、Thread-2 (t2) → Lock held by Thread-1 (t1)」で止まる。同じスレッドが `Lock` を 2 回 `acquire()` すると「…MainThread は、自分が持っている Lock をもう一度 acquire() しました（Lock は入り直せないので、同じスレッドで何度も取るなら RLock を使います）」。持ち主が終わった `Lock` を待つと「Thread-1 (w) は Lock を持ったまま終わりました（with を使うと release() を忘れません）」
+5. **daemon**：daemon のスレッドが `time.sleep(0.02)` をはさんで `tick` を 5 回出し、`main` が `time.sleep(0.05)` の後に `main done` を出すと、出力は `tick 0`・`tick 1`・`tick 2`・`main done` と「（daemon のスレッド Thread-1 (tick) は、main とほかのスレッドが終わったので、途中で止まりました）」
+6. **スレッドの中の例外**：出力に `Exception in thread Thread-1 (bad):`・`ValueError: boom`（`warn`）が出て、`main` は続く
+7. **見出し**：スレッドの流れは種類 `thread`、見出しは `Thread-1 (work)`。`main` が `join` で待つ間の待ちは `join Thread-1 (work)`。メモリのビューの止まっている流れの箱の見出しは「スレッド」（asyncio は「タスク」のまま）
+8. **★8**：`list(map(lambda t: t.join(), ts))` は「組み込みの関数（map・sorted など）が呼ぶ関数や、ジェネレーター・コルーチンの中では、まだスレッドを止められません（for 文で書き直します）」（`NotImplementedError`）。`for t in ts: t.join()` は動く
+
+### 本物との比べ方（作って決めたこと）
+
+- 出力（`tests/oracle.test.js`）：標準エラーに書くもの（`warn`）は標準出力の比較から外し、スレッドの中の例外の組（`Exception in thread 名前:` と最後の行）は、CPython の標準エラーから取り出して別に比べる。名前に `_anyorder` を含む題材は行を並べ替えて比べる
+- 変数の状態の変化（`tests/line-state.test.js`・`tests/tools/trace_states.py`）：CPython 側は `threading.settrace` でほかのスレッドも追い、main 以外の変化に「スレッドの名前|」を付ける。比べる側はスレッドごとの列を比べる。スレッドを使うプログラムでは、モジュールの変数を比べない（スレッドが共有して書き換えるので、main が見る時点が本物と違う）。`Thread` を継いだクラスのインスタンスは、`Thread` の中の属性を除き、スレッドの `repr` の ident の数を除いて比べる
+- 共有する数の結果（★2）と daemon の打ち切り（本物は時間で決まる）は CPython と比べず、ADR の例のテストで確かめる
+

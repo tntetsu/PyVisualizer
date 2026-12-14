@@ -4,7 +4,7 @@
  * JSVisualizer の src/lang/index.js の LanguageProfile の形。値の表現は ADR-002、トレースへの追加は ADR-003。
  */
 import { python } from '@codemirror/lang-python';
-import { PyDebugger, ExecutionError } from '../engine/py-debugger.js';
+import { PyDebugger, ExecutionError, lastRunUsesThreads } from '../engine/py-debugger.js';
 import {
   PyFloat, PyRange, PySlice, ELLIPSIS, NOT_IMPLEMENTED, PyIterator, PyGenerator, PyCoroutine, isTuple, isSet, isDict, num, repr, strRepr,
 } from '../engine/values.js';
@@ -145,7 +145,25 @@ export const createPythonProfile = (samples, { groups, defaultSample } = {}) => 
   // ジェネレーター（種類 generator の流れ）は、メモリのビューの箱の見出しを「ジェネレーター」にし、途中まで使って
   // 終わっても「リーク」と書かない（JSVisualizer の台帳 XR-031。ADR-018）
   // asyncio のタスク（流れの種類 async）の箱は「タスク」（ADR-020 の決定 9。JS の async 関数と同じ口 words）
-  generatorFlows: { word: { ja: 'ジェネレーター', en: 'generator' }, words: { async: { ja: 'タスク', en: 'task' } }, leak: false },
+  // threading のスレッド（流れの種類 thread）の箱は「スレッド」（ADR-048 ★7 案 a）
+  generatorFlows: { word: { ja: 'ジェネレーター', en: 'generator' }, words: { async: { ja: 'タスク', en: 'task' }, thread: { ja: 'スレッド', en: 'thread' } }, leak: false },
+  // スレッドの流れの見出しは本物の名前（Thread-1 (work)。Java と同じく本物の name）。ほかの流れは今までどおり（ADR-048 ★7）
+  flowLabel: (f) => (f.kind === 'thread' ? f.name : `${f.kind} ${f.id}`),
+  // スレッドを使うプログラムだけ、止まっているスレッドの変数も描く（Go・Java と同じ）。ジェネレーター・asyncio の見え方は変えない
+  get flowStacks() { return lastRunUsesThreads(); },
+  // 画面の言葉の差し替え（Go の「ゴルーチン」「go 文」。ADR-048 ★7。Java の 3 つのキーと同じ）
+  messages: {
+    ja: {
+      'race-var': 'データ競合の候補：ほかのスレッドが同期なしで読み書きする（今の CPython では GIL のためにたまたま値が失われないことが多いが、言語は約束していない）',
+      'flow-follow-title': 'ステップのボタンで、この流れ（スレッド・タスク・ジェネレーター）のイベントだけに止まる（ほかの流れのイベントは飛ばす）',
+      'memoryview-flow-not-started': '{line} 行目で作られ、まだ動いていない',
+    },
+    en: {
+      'race-var': 'Data race candidate: another thread reads or writes it without synchronization (CPython often happens not to lose updates because of the GIL, but the language does not guarantee it)',
+      'flow-follow-title': 'Step buttons stop only at events of this flow (thread, task or generator); events of other flows are skipped',
+      'memoryview-flow-not-started': 'created at line {line}, not running yet',
+    },
+  },
   // 終わったときに await で待ったままのタスクは「待ったまま終わった」（JS と同じ。ジェネレーターは途中まで使うのがふつうなので印なし）
   flowEnd: (f) => (f.kind === 'async' && f.state === 'waiting' ? 'waiting' : null),
   samples,

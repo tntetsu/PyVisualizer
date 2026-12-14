@@ -117,6 +117,18 @@ const MUTATIONS = [
   { name: 'async：止まったコルーチンを再開するとき、記録の深さのずらしを数え直す（呼び出しの記録がずれる）', file: 'src/engine/interpreter.js',
     from: "    if (im.state === 'suspended' && im.shift !== undefined) shift = im.shift;", to: "    if (false) shift = im.shift;", test: 'tests/debugger.test.js' },
 
+  // スレッド（threading。ADR-048）と、取り出したメソッドの呼び出し（ADR-015 の追記）
+  { name: 'threading：release() で、待っているスレッドに Lock を渡さない（待っているスレッドが進めない）', file: 'src/engine/threads.js',
+    from: '    const next = l.waiters.shift();', to: '    const next = undefined;', test: 'tests/oracle.test.js' },
+  { name: 'threading：RLock を持ち主がもう一度取れない（入り直しでデッドロック）', file: 'src/engine/threads.js',
+    from: '    } else if (l.reentrant && l.holder === me) {', to: '    } else if (false) {', test: 'tests/oracle.test.js' },
+  { name: 'threading：sleep(0) で次のスレッドに譲らない（値が失われない）', file: 'src/engine/threads.js',
+    from: '    if (secs <= 0) {\n      this.queue.push(me);', to: '    if (secs <= 0) {\n      return;', test: 'tests/adr-examples.test.js' },
+  { name: '競合の候補：Lock を取ったスレッドが、手放したスレッドの時計を受け取らない（with lock の中にも印が付く）', file: 'src/engine/race.js',
+    from: '    if (s) join(this.#vc(g), s[side]);', to: '    if (false) join(this.#vc(g), s[side]);', test: 'tests/adr-examples.test.js' },
+  { name: 'メソッド：取り出したメソッドを入れ子の駆動役で呼ぶ（メソッドの中で待てない・再帰が浅く止まる）', file: 'src/engine/interpreter.js',
+    from: "  if (typeof callee === 'function' && callee.pyBound) {", to: '  if (false) {', test: 'tests/adr-examples.test.js' },
+
   // enum・dataclasses・abc（ADR-021）
   { name: 'abc：抽象メソッドの並びに、基底から受け継いだ実装のない抽象メソッドを入れない（派生でもインスタンスを作れてしまう）', file: 'src/engine/lib/classlib.js',
     from: '  for (const b of cls.bases) for (const k of b.abstracts ?? []) if (isAbstract(classLookup(cls, k))) names.add(k);\n', to: '', test: 'tests/oracle.test.js' },

@@ -462,13 +462,23 @@ export const makeTimeModule = () => ({
   perf_counter: def('perf_counter', (_a, _k, ctx) => makeFloat(perf(ctx.rt))),
   monotonic: def('monotonic', (_a, _k, ctx) => makeFloat(perf(ctx.rt))),
   process_time: def('process_time', (_a, _k, ctx) => makeFloat(perf(ctx.rt))),
-  // 待たずに、実行ごとの仮の時計を進める（time() や datetime.now() は進んだ時刻になる）
-  sleep: def('sleep', ([s], _k, ctx) => {
-    if (!isNum(s)) throw new PyError('TypeError', `time.sleep() には数が必要です（${typeName(s)} が渡されました）`, ctx.loc);
-    if (num(s) < 0) throw new PyError('ValueError', 'time.sleep() に負の数は使えません', ctx.loc);
-    ctx.rt.clockOffset = (ctx.rt.clockOffset ?? 0) + num(s);
-    return null;
-  }),
+  // 待たずに、実行ごとの仮の時計を進める（time() や datetime.now() は進んだ時刻になる）。
+  // スレッドが動いているときは、スケジューラーの仮の時計で眠る（ほかのスレッドが動ける。0 なら譲る。ADR-048 ★4）ので、
+  // 評価器の駆動役の上で止まれる「呼べる物」（pyCallG）にする
+  sleep: {
+    pyName: 'sleep',
+    name: 'sleep',
+    pyRepr() { return '<built-in function sleep>'; },
+    toString() { return this.pyRepr(); },
+    * pyCallG([s], _k, h) {
+      if (!isNum(s)) throw new PyError('TypeError', `time.sleep() には数が必要です（${typeName(s)} が渡されました）`, h.loc);
+      if (num(s) < 0) throw new PyError('ValueError', 'time.sleep() に負の数は使えません', h.loc);
+      const T = h.rt.threads;
+      if (T?.active) { yield* T.sleep(num(s), h.loc); return null; }
+      h.rt.clockOffset = (h.rt.clockOffset ?? 0) + num(s);
+      return null;
+    },
+  },
   strftime: def('strftime', ([fmt], _k, ctx) => strftime(nowDatetime(ctx.rt, ctx.loc), fmt)),
   ctime: def('ctime', (_a, _k, ctx) => strftime(nowDatetime(ctx.rt, ctx.loc), '%c')),
 });

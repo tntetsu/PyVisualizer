@@ -250,7 +250,7 @@ export function binop(op, a, b, loc) {
       }
       break;
     case '%':
-      if (isStr(a)) return percentFormat(a, b, loc);
+      if (isStr(a)) return percentFormat(a, b, loc, getItem);
       if (nums) {
         if (isZero(b)) throw zeroDiv(loc, '%', !ints);
         return ints ? intOp('%', a, b) : fl(a, b, (x, y) => floatDivmod(x, y)[1]);

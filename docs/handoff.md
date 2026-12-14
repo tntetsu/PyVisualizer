@@ -2,7 +2,7 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-14。0.1.9〜0.1.16 を Release・公開）
+## 0. 最新（2026-12-14。0.1.9〜0.1.17 を Release・公開）
 
 ### 今の状態
 
@@ -12,14 +12,17 @@
 - **田中さん「次の候補 2 つを進めてください」（コミットした・push していない。重い確認 3 つは通った：coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）41 通り検出）**
   - ADR-036 dir() の組み込みの値・例外・dataclass・抽象基底クラス・列挙型：src/engine/dir-names.js（新規。CPython 3.12 の dir() の表を python3 で出して写した）、builtins.js の classDirNames（MRO のクラスごとに名前を足す）・enumClassDir・enumMemberDir。関数・int/str を混ぜた列挙型・名前付きタプル・__slots__ は NotImplemented（文面を変えた）。tests/cases/semantics_dir_builtins.py（CPython と同じ）、ADR-036 例1〜5（f4a9ebe のエンジンで 5 件とも失敗）、ADR-032 例4・ADR-035 例3〜4 をまだ扱わないものに変えた。文書：ADR-036、ADR-032・035 に追記、写し 6 つの印、README・manual・library.md／en・開発計画書・CLAUDE.md の構成。npm test 917 件通過
   - coverage-allowlist の古い登録（parse.js のデコレーターの unsupported）：届いたらファイルに書く印を入れて全テストを流し、0 回だった（本当に届かない。測り方のぶれ）。外すと失敗する回が出るので残し、"unstable": true を付けて、coverage-check.mjs が古い登録として出さないようにした（c656557）
+- **0.1.17（田中さん「おねがいします」で push・Release・公開）**：c656557 カバレッジの unstable の印、4057c58 dir() の組み込みの値・例外・dataclass・列挙型（ADR-036）、版上げ ded8d23（どれも重い確認 3 つが通ってからコミット）。compare-lib-release：0.1.16 との違いは semantics_dir_builtins（新規）と semantics_dir_object（0.1.16 の dir(object()) が 27 個を返していたバグが直った分）の日英 4 件。push 済み（CI 49205190375 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.17 、公開 run 49205387540 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.17.js は手元の配布物と同じ sha256）
 - この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
 
 ### 次にやること
 
-1. 0.1.17（田中さん「おねがいします」で push・Release・公開を進めている）：版上げをコミットした（重い確認 3 つは通った：coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）2 通り検出）。compare-lib-release：0.1.16 との違いは semantics_dir_builtins（新規）と semantics_dir_object（0.1.16 の dir(object()) が __dict__ などを含めて 27 個を返していたバグが直った分）の日英 4 件。この後：3 つのコミット（c656557・4057c58・版上げ）の push → CI → Release → 公開
+1. 田中さん「開発でよく使う re・json のモジュールと frozenset・slice・%(name)s から進めてください」：%(name)s（ADR-037）はコミットした（push していない。重い確認 3 つは通った：coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）57 通り検出）。次は slice と、自作のクラスの添字の特殊メソッド（__getitem__・__setitem__・__delitem__。今は c[3] が「not subscriptable」で止まる）を ADR-038 にする。その後 frozenset → json → re の順に、1 つずつ ADR・テスト・重い確認・コミット
+2. その後、Known Limitations の残りの「開発でよく・ときどき使うもの」を片づける：import os.path のようなドットを含むモジュール名、f 文字列の入れ子の書式指定、async ジェネレーター・async の内包表記・aiter／anext、dataclass の kw_only・slots と field の kw_only・metadata、functools.partialmethod、vars() のクラス・モジュール、dir() の関数など。sys・os などのモジュールも候補
 
 ### 利用者とのやり取りで決まっていること
 
+- 使う場面が限られるもの（複素数・@ 演算子・bytes・except*・型引数・type 文・ABCMeta 以外の metaclass・Flag・eval/exec・ascii など）は、今は実装しない。ファイルの読み書き（open）は、ほかの言語と一緒に検討する（2026-12-14、田中さん）
 - push・タグの push・公開（ワークフローの手動の実行）は、その回ごとに利用者の確認を取る
 - 説明では `mutation:check` を「わざと壊す確認（mutation）」と両方書く
 - ハーネスは学期中は CppVisualizer の写し。共有の置き場は学期後に agentic-coding-notes に作る（台帳 XR-009）

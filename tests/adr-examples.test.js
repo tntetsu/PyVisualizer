@@ -996,3 +996,17 @@ test('ADR-036 例5：int を混ぜた列挙型は「まだ対応していませ�
   const src = 'from enum import IntEnum\nclass P(IntEnum):\n    A = 1\nprint(dir(P.A))\n';
   assert.equal(errorBox(src, 'en'), "NotImplemented: dir() of class 'P' or its instances is not supported yet (enums mixed with int or str, named tuples, classes with __slots__, etc.) (line 4)");
 });
+
+// ── ADR-037：% 書式の名前付きの形 %(名前)s ─────────────
+test('ADR-037 例1：%(名前)s で辞書の値を名前で埋め込める（幅・精度も）', () => {
+  const src = 'user = {"name": "Ann", "score": 87.456}\nprint("%(name)s: %(score).1f" % user)\n';
+  assert.deepEqual(output(src), ['Ann: 87.5']);
+});
+
+test('ADR-037 例2：辞書にない名前は KeyError', () => {
+  assert.equal(errorBox('print("%(name)s %(age)d" % {"name": "Ann"})\n', 'en'), "KeyError: 'age' (line 1)");
+});
+
+test('ADR-037 例3：辞書でない値を渡すと TypeError', () => {
+  assert.equal(errorBox('print("%(name)s" % ("Ann",))\n', 'en'), 'TypeError: format requires a mapping (line 1)');
+});

@@ -1,6 +1,6 @@
 # PyVisualizer
 
-<!-- 反映済み: ADR-036 -->
+<!-- 反映済み: ADR-037 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — GitHub Pages でホスト中
 
@@ -110,7 +110,7 @@ PyVisualizer は、プログラムを最後まで一気に実行してから、�
 |---|---|
 | 値 | `int`（大きな整数も正確に計算。`bit_length()`・`bit_count()` などのメソッド）、`float`（`is_integer()`・`as_integer_ratio()`）、`str`、`bool`、`None`、`list`、`tuple`、`dict`、`set`、`range` |
 | 文 | 代入（アンパック、`first, *rest = xs`、`+=` など、`a = b = 0`、スライスへの代入、型注釈付きの代入）、`del`、`if`/`elif`/`else`、`while`、`for`（どちらも `else` 付き可）、`break`/`continue`、`def`/`return`（型注釈も可）、`yield`/`yield from`、`async def`/`await`/`async for`/`async with`、`pass`、`global`/`nonlocal`、`class`、デコレーター（自作・`@property`・`@staticmethod`・`@classmethod`）、`try`/`except`/`else`/`finally`、`raise`、`assert`、`with`（自作のコンテキストマネージャー）、`match`/`case`、`import`/`from … import …` |
-| 式 | 算術（`//`・`%`・`**` も Python の意味で）、比較の連鎖、`and`/`or`/`not`、`in`、`is`、負の添字、スライス、条件式、`lambda`、`:=`、`[*a, *b]`、`{**a, **b}`、f 文字列（`{x=}`・`!r`・書式指定）、`"{}".format()`、`%` 書式、内包表記（リスト・辞書・集合）、ジェネレーター式 |
+| 式 | 算術（`//`・`%`・`**` も Python の意味で）、比較の連鎖、`and`/`or`/`not`、`in`、`is`、負の添字、スライス、条件式、`lambda`、`:=`、`[*a, *b]`、`{**a, **b}`、f 文字列（`{x=}`・`!r`・書式指定）、`"{}".format()`、`%` 書式（`%(name)s` も）、内包表記（リスト・辞書・集合）、ジェネレーター式 |
 | 関数の引数 | デフォルト引数、キーワード引数、`*args`/`**kwargs`、キーワード専用引数、`f(*xs, **d)` |
 | クラス | `__init__`、メソッド、属性、継承（C3 の MRO）、`super()`、特殊メソッド（`__str__`・`__eq__`・`__lt__`・`__add__`・`__iter__`・`__next__` など）、ユーザー定義の例外、列挙型（`Enum`）、`@dataclass`、抽象クラス（`ABC`・`@abstractmethod`） |
 | 組み込み関数 | `print`、`input`、`len`、`range`、`abs`、`min`、`max`、`sum`、`sorted`、`reversed`、`enumerate`、`zip`、`map`、`filter`、`any`、`all`、`divmod`、`pow`、`round`、`str`、`int`（基数も）、`float`、`bool`、`list`、`tuple`、`dict`、`set`、`repr`、`format`、`hex`/`bin`/`oct`、`chr`、`ord`、`iter`、`next`、`isinstance`、`issubclass`、`type`、`callable`、`id`、`hash`、`hasattr`、`getattr`、`setattr`、`delattr`、`vars`（インスタンスを渡す形と引数なし）、`locals`、`globals`、`dir`（引数なしと、自作のクラス・インスタンス・モジュール・組み込みの値・例外・dataclass・列挙型を渡す形）、`exit`、リスト・文字列・辞書・集合の主なメソッド |

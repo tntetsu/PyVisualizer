@@ -1,6 +1,6 @@
 # PyVisualizer
 
-<!-- 反映済み: ADR-036 -->
+<!-- 反映済み: ADR-037 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — Hosted on GitHub Pages
 
@@ -110,7 +110,7 @@ Syntax errors show the offending line and an explanation of common causes (a mis
 |---|---|
 | Values | `int` (arbitrary precision; methods such as `bit_length()` and `bit_count()`), `float` (`is_integer()`, `as_integer_ratio()`), `str`, `bool`, `None`, `list`, `tuple`, `dict`, `set`, `range` |
 | Statements | assignment (unpacking, `first, *rest = xs`, `+=` etc., `a = b = 0`, slice assignment, annotated assignment), `del`, `if`/`elif`/`else`, `while`, `for` (both with optional `else`), `break`/`continue`, `def`/`return` (type annotations allowed), `yield`/`yield from`, `async def`/`await`/`async for`/`async with`, `pass`, `global`/`nonlocal`, `class`, decorators (your own, `@property`, `@staticmethod`, `@classmethod`), `try`/`except`/`else`/`finally`, `raise`, `assert`, `with` (your own context managers), `match`/`case`, `import`/`from … import …` |
-| Expressions | arithmetic (`//`, `%`, `**` with Python semantics), chained comparisons, `and`/`or`/`not`, `in`, `is`, negative indices, slices, conditional expressions, `lambda`, `:=`, `[*a, *b]`, `{**a, **b}`, f-strings (`{x=}`, `!r`, format specs), `"{}".format()`, `%` formatting, comprehensions (list / dict / set), generator expressions |
+| Expressions | arithmetic (`//`, `%`, `**` with Python semantics), chained comparisons, `and`/`or`/`not`, `in`, `is`, negative indices, slices, conditional expressions, `lambda`, `:=`, `[*a, *b]`, `{**a, **b}`, f-strings (`{x=}`, `!r`, format specs), `"{}".format()`, `%` formatting (including `%(name)s`), comprehensions (list / dict / set), generator expressions |
 | Arguments | default arguments, keyword arguments, `*args`/`**kwargs`, keyword-only arguments, `f(*xs, **d)` |
 | Classes | `__init__`, methods, attributes, inheritance (C3 MRO), `super()`, special methods (`__str__`, `__eq__`, `__lt__`, `__add__`, `__iter__`, `__next__`, etc.), user-defined exceptions, enums (`Enum`), `@dataclass`, abstract classes (`ABC`, `@abstractmethod`) |
 | Built-ins | `print`, `input`, `len`, `range`, `abs`, `min`, `max`, `sum`, `sorted`, `reversed`, `enumerate`, `zip`, `map`, `filter`, `any`, `all`, `divmod`, `pow`, `round`, `str`, `int` (with base), `float`, `bool`, `list`, `tuple`, `dict`, `set`, `repr`, `format`, `hex`/`bin`/`oct`, `chr`, `ord`, `iter`, `next`, `isinstance`, `issubclass`, `type`, `callable`, `id`, `hash`, `hasattr`, `getattr`, `setattr`, `delattr`, `vars` (of an instance or without an argument), `locals`, `globals`, `dir` (without an argument, or of a user-defined class, an instance, a module, a built-in value, an exception, a dataclass or an enum), `exit`, and the main methods of list, str, dict, and set |

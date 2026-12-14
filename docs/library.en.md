@@ -244,7 +244,6 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | `slots`, `kw_only` and similar arguments of `dataclass`; `kw_only`, `metadata` and similar arguments of `field` | `from dataclasses import dataclass\n@dataclass(slots=True)\nclass P:\n    x: int` | NotImplemented (not supported) |
 | The `type` statement | `type X = int` | SyntaxError (not supported) |
 | Nested format specs in f-strings | `f"{x:{w}}"` | SyntaxError (not supported) |
-| Named `%` formats | `"%(n)s" % {"n": 1}` | NotImplemented (not supported) |
 | Reading and writing files | `open("a.txt")` | NotImplemented (not supported) |
 | Modules other than these 16 (and `__future__`): `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string`, `asyncio`, `enum`, `dataclasses`, `abc`, `heapq`, `itertools`, `functools`, `typing` | `import re` | ModuleNotFoundError |
 | `eval`, `exec`, `compile` | `eval("1")` | NameError |

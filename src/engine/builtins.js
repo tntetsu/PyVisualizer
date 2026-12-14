@@ -240,19 +240,27 @@ export function formatValue(v, spec, loc) {
  * 文字列の % 書式（printf 形式）。fmt % args。
  * 対応：%[-+ 0][幅][.精度](d i s r f F e E g G x X o c %)。%(名前)s の形は未対応。
  */
-export function percentFormat(fmt, args, loc) {
+export function percentFormat(fmt, args, loc, getItem = null) {
   const list = isTuple(args) ? [...args] : [args];
+  // 辞書（と __getitem__ を持つ物・リスト）なら %(名前)s で引ける（CPython：タプル・文字列でない mapping。ADR-037）
+  const mapping = !isTuple(args) && !isStr(args) && (isDict(args) || isList(args) || (isInstance(args) && classLookup(args.cls, '__getitem__') !== undefined));
   let k = 0;
   const next = () => {
     if (k >= list.length) throw new PyError('TypeError', '% 書式に対して値が足りません', loc);
     return list[k++];
   };
-  const out = fmt.replace(/%(\([^)]*\))?([-+ 0#]*)(\*|\d+)?(?:\.(\*|\d+))?([diouxXeEfFgGcrsa%])/g, (all, key, flags, width, prec, type) => {
-    if (key) throw new PyError('NotImplemented', '%(名前)s の形の書式はまだ対応していません', loc);
+  const lookup = (name) => {
+    if (!mapping) throw new PyError('TypeError', '%(名前)s の形の書式には辞書が必要です', loc);
+    k = Infinity;   // 名前で引いた後は、名前のない % は値を取れない（CPython と同じ）
+    return isInstance(args) ? callSpecial(args, '__getitem__', [name]) : getItem(args, name, loc);
+  };
+  // %(名前) の名前の中の丸括弧は、対になっていれば名前に含める（CPython：'%(a(b))s'）
+  const out = fmt.replace(/%(\((?:[^()]|\([^()]*\))*\))?([-+ 0#]*)(\*|\d+)?(?:\.(\*|\d+))?([diouxXeEfFgGcrsa%])/g, (all, key, flags, width, prec, type) => {
+    const fromKey = key ? lookup(key.slice(1, -1)) : undefined;
     if (type === '%') return '%';
     if (width === '*') width = String(num(next()));
     if (prec === '*') prec = String(num(next()));
-    const v0 = next();
+    const v0 = key ? fromKey : next();
     // IntEnum・StrEnum は値で（%r だけは <P.HIGH: 3>。ADR-024）。class C(str, Enum) の %s は C.RED（ADR-029）
     const v = type === 'r' || type === 'a' ? v0 : type === 's' ? mixinStrValue(v0) : mixinValue(v0);
     let s;
@@ -288,7 +296,7 @@ export function percentFormat(fmt, args, loc) {
     }
     return s;
   });
-  if (k < list.length && isTuple(args)) throw new PyError('TypeError', '% 書式に対して値が多すぎます', loc);
+  if (k < list.length && isTuple(args) && !mapping) throw new PyError('TypeError', '% 書式に対して値が多すぎます', loc);
   return out;
 }
 

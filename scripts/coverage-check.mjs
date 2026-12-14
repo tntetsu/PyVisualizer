@@ -13,6 +13,8 @@
  * 理由のない行があれば終了コード 1。古い登録は、表示するだけで失敗にはしない：Node のカバレッジは、テストのファイルごとの
  * プロセスの結果を合わせるときに、実際には通っていない行（守りの throw など）を通ったと数えることがある（2026-11-26、
  * テストのファイルを足しただけで interpreter.js の throw の行が「通った」になった。どのテストを単独で流しても 0 回）。
+ * 届かないことを確かめたのに、流すたびに「通った」と「通っていない」を行き来する登録には "unstable": true を付ける。
+ * その登録は古い登録として出さない（外すと、通っていないと数えられた回に失敗するため。2026-12-14）
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -71,7 +73,7 @@ for (const l of readFileSync(lcovFile, 'utf8').split('\n')) {
 const allow = JSON.parse(readFileSync(ALLOW, 'utf8'));
 const allowed = (u) => (allow[u.file] ?? []).find(a => a.code === u.code && (a.nth ?? 0) === u.nth);
 const fresh = uncovered.filter(u => !allowed(u));
-const stale = Object.entries(allow).flatMap(([f, list]) => list.filter(a => !uncovered.some(u => u.file === f && u.code === a.code && u.nth === (a.nth ?? 0))).map(a => ({ file: f, ...a })));
+const stale = Object.entries(allow).flatMap(([f, list]) => list.filter(a => !a.unstable && !uncovered.some(u => u.file === f && u.code === a.code && u.nth === (a.nth ?? 0))).map(a => ({ file: f, ...a })));
 
 console.log(`カバレッジ：行 ${(100 * lh / lf).toFixed(1)}%（${lh}/${lf}）・分岐 ${(100 * brh / brf).toFixed(1)}%（${brh}/${brf}）`);
 console.log(`通っていない行 ${uncovered.length} 行（理由を登録済み ${uncovered.length - fresh.length} 行）`);

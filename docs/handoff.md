@@ -6,14 +6,14 @@
 
 ### 今の状態
 
-- 0.1.18 まで push・Release・公開済み（経緯は handoff-history.md の先頭）。fb0feab・09505f2（引継ぎだけ）は push していない（次の作業のコミットと一緒に出す）
+- **0.1.19（田中さん「進めてください」で push・Release・公開）**：fd3aa93（ADR-042）・b866ac1（ADR-043）・版上げ 3aaaad9。compare-lib-release：0.1.18 との違いは新しいテストケース 5 本 × 日英の 10 件だけ（semantics_genexp_tuple_target は 0.1.18 で読み取りが止まらないので、このとき足した --skip で除いた）。push 済み（CI 49226862924 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.19 、公開 run 49227169021 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.19.js は手元の配布物と同じ sha256）
 - **田中さん「「開発でよく・ときどき使うもの」の片づけをお願いします」→「進めてください」**（このセッション）。1 つずつ ADR・テスト・重い確認 3 つ・コミットで進める
   - fd3aa93 ADR-042 f 文字列の入れ子の書式指定（`f"{x:>{w}.{p}f}"`）と、括弧のないジェネレーター式の受け手が組のとき（`sum(v for k, v in d.items())`）に読み取りが止まらなかった前からのバグの直し。重い確認 3 つが通ってからコミットした（coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）36 通り検出）
   - ADR-043 書式化の `__format__`（自作のクラス・date・datetime。書式指定が空でも呼ぶ）、数・文字列でない値の書式指定は TypeError、書式のエラーの文面と順・`z`・小数の `#` を CPython と同じに。tests/format.test.js をエラーの文面まで比べるように強めた。tests/cases の 3 本、ADR-043 例1〜4（fd3aa93 のエンジンで失敗を確かめた）、わざと壊す確認（mutation）の表に 2 通り足し、1 通りを書き換えた行に合わせた。文書：ADR-043、写し 6 つの印、README・manual・開発計画書。npm test 1030 件通過。重い確認 3 つが通ってからコミットした（coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）49 通り検出）
 
 ### 次にやること
 
-1. **0.1.19（田中さん「進めてください」で push・Release・公開）**：版上げ（compare-lib-release：0.1.18 との違いは新しいテストケース 5 本 × 日英の 10 件だけ。semantics_genexp_tuple_target は 0.1.18 で読み取りが止まらないので --skip で除いた。--skip はこのとき足した）→ 重い確認 → コミット → push・CI → Release py-interpreter-v0.1.19 → 公開（**途中**）
+1. 0.1.19 は済んだ（このファイルの「今の状態」）。この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
 2. 次の候補：import os.path のようなドットを含むモジュール名、async ジェネレーター・async の内包表記・aiter／anext、dataclass の kw_only・slots と field の kw_only・metadata、functools.partialmethod、vars() のクラス・モジュール、dir() の関数、datetime.time など。sys・os などのモジュールも候補
 
 ### 利用者とのやり取りで決まっていること

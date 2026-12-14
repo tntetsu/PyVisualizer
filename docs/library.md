@@ -16,7 +16,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.21.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.22.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 [GitHub の Release](https://github.com/tntetsu/PyVisualizer/releases) から `py-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './py-interpreter-0.1.21.js';
+import { run } from './py-interpreter-0.1.22.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 Release の `py-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node py-interpreter-cli-0.1.21.mjs program.py                  # 出力を表示する
-node py-interpreter-cli-0.1.21.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
-node py-interpreter-cli-0.1.21.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
+node py-interpreter-cli-0.1.22.mjs program.py                  # 出力を表示する
+node py-interpreter-cli-0.1.22.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
+node py-interpreter-cli-0.1.22.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -72,7 +72,7 @@ node py-interpreter-cli-0.1.21.mjs program.py --trace out.json # トレースを
 | `repr(value)` | Python の `repr()` と同じ文字列 |
 | `typeName(value)` | Python の `type(x).__name__` と同じ文字列 |
 | `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
-| `VERSION` | 版（`'0.1.21'`） |
+| `VERSION` | 版（`'0.1.22'`） |
 | `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、PyVisualizer のコミット） |
 
 ### run(source, options?)
@@ -300,6 +300,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | 版 | 日付 | 内容 |
 |---|---|---|
+| 0.1.22 | 2026-12-15 | `threading`（`Thread`・`Lock`・`RLock`・`current_thread`・`main_thread`・`active_count`・`enumerate`）。スレッドは止まる所でだけ切り替わり（順は決まっている）、`time.sleep` は仮の時計で 0 秒なら譲る。スレッドは実行の流れ（`flow`、`flows` の種類 `thread`）になる。どのスレッドも進めないときは `error.type` が `'Deadlock'`。スレッドの中の捕まえなかった例外を出力に `level: 'warn'` で書く。取り出したメソッド（`obj.m(…)`）の再帰が CPython と同じく 1000 段まで動くようにした（前は約 550 段で `RecursionError`）。[ADR-048](adr/ADR-048-threads.md)・[ADR-015](adr/ADR-015-evaluator-trampoline.md) の追記 |
 | 0.1.21 | 2026-12-14 | `exit("文")`・`sys.exit("文")` の文を出力に `level: 'warn'` で書くようにした（CPython は標準エラーに出す。前は何も出さなかった）。エラーの文面の型の名前を、CPython と同じく C で書かれた型にモジュールの名前を付けた形にした（`datetime.date`・`datetime.time`・`datetime.timedelta`・`re.Pattern`・`re.Match`・`_io.TextIOWrapper`。前は `date` など）。`type(x).__name__`・`typeName()`・値の JSON は変わらない（`date`）。捕まえた例外の文面がトレースに写るので、その文面も変わる。[ADR-047](adr/ADR-047-exit-message-and-c-type-names.md) |
 | 0.1.20 | 2026-12-14 | `sys`（`stdin` の `readline()`・`read()`・`readlines()`・`for line in sys.stdin`、`stdout`・`stderr` の `write()`、`exit()`・`setrecursionlimit()`・`getrecursionlimit()`・`maxsize`・`argv`。`sys.stdin` は `input()` と同じ `stdin` の行を続きから読み、読んだ行を出力に書く。`sys.stderr` の出力は `level: 'warn'`。[ADR-044](adr/ADR-044-sys.md)）、`bisect`・`operator`（`itemgetter`・`attrgetter`・`methodcaller` と演算子の関数。[ADR-045](adr/ADR-045-bisect-operator.md)）を import できるようにした。`datetime.time` と `datetime` の `time()`・`combine(date, time)`（[ADR-046](adr/ADR-046-datetime-time.md)）。`aiter`・`anext`（前は `NameError`）と `functools.partialmethod`（前は `ImportError`）は、使うと `NotImplemented`。import できないモジュールの案内の一覧に `sys`・`bisect`・`operator`。トレースの形・値の JSON の形は 0.1.19 と同じ |
 | 0.1.19 | 2026-12-14 | f 文字列の入れ子の書式指定（`f"{x:>{w}.{p}f}"`。書式指定は値の後・`!r` の前に作る。[ADR-042](adr/ADR-042-fstring-nested-spec.md)）。書式化で、自作のクラスの `__format__` を呼ぶようにした（書式指定が空でも。前は黙って `str()`）。`date`・`datetime` の書式指定は `strftime` の書式（`f"{d:%Y/%m/%d}"`。前は `NotImplemented`）。`None`・リスト・`__format__` のないインスタンスに書式指定を付けると CPython と同じ `TypeError: unsupported format string passed to NoneType.__format__`（前は黙って通した）。書式のエラーの種類・英語の文面・検査の順を CPython と同じにした（`Unknown format code 'd' for object of type 'float'`・`Cannot specify ',' with 's'.` など）。`z` の指定、`format(1e20, "#")` の `1.e+20`（[ADR-043](adr/ADR-043-format-dunder.md)）。直したもの：括弧のないジェネレーター式の受け手が組のとき（`sum(v for k, v in d.items())`）に読み取りが止まらなかった（ほかの引数と並べたら `SyntaxError: Generator expression must be parenthesized`）。トレースの形・値の JSON の形は 0.1.18 と同じ（`__format__` を持つ自作のクラスの値を書式化すると、`__format__` のフレームが出る） |

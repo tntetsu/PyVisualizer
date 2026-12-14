@@ -6,20 +6,20 @@
 
 ### 今の状態
 
-- 0.1.21 までは push・Release・公開済み（[handoff-history.md](handoff-history.md) の 2026-12-14 の節）。その後の引継ぎの更新（文書だけ）と、ADR-048 の 2 つのコミット（702fc02 案・441b1ef ★1〜★8 を案 a で決定）は**まだ push していない**
-- **田中さん「Cppのスレッドを進めました」「Javaのスレッドも参照してください」**（2026-12-15）：C++ の段階 1〜3 が済んだので、Python の段階 1（`Thread`・`Lock`・`RLock`）を、JavaVisualizer の threads.js・race.js を写して作っている。**コミットしていない**（作業ツリーにある）
-  - 先に見つけた前からのバグ：取り出したメソッド（`obj.m(…)`）を入れ子の駆動役で呼んでいて、メソッドの中で待てず、メソッドの再帰も約 550 段で止まっていた → 元の関数を self 付きで同じ駆動役の上で呼ぶ（`pyBound`）。`with` の `__enter__`・`__exit__` も駆動役の上で。ADR-015 に追記、tests/cases/recursion_method.py、ADR-015 例3（追記）
-  - 作ったもの：src/engine/threads.js・race.js・lib/threading.js、評価器の競合の候補の知らせ（名前・属性・要素）、`time.sleep` をスレッドの待ちに、デッドロック・スレッドの中の例外・daemon の打ち切りの文面（日英）、言語プロファイル（`thread` の言葉・見出し・`flowStacks`・`messages`）、サンプル 30_threads.py、tests/cases の 11 本（threads_*・error_threads_*）、ADR-048 例1〜8・ライブラリの例（HEAD のエンジンで失敗を確かめた）、oracle・line-state のスレッドの比べ方、わざと壊す確認（mutation）の表に 5 通り
-  - 文書：ADR-048 を docs/adr/ へ移して「段階 1 で決めたこと」を書いた、写し 6 つの印、README・manual・library.md の Known Limitations、開発計画書、CLAUDE.md。CI の画面のタグを `multilang-2026.12.12` に上げた（言語プロファイルの `messages` を使うため）
-  - 確かめたこと：npm test 1130 件通過。compare-tracking：228 本・197505 イベントがあり・なしで同じ。compare-traces（HEAD のエンジンで控えた 430 件。/tmp/claude-1000/s/838032135403/scratchpad/before.json）：1 回目に `with` の `__enter__`・`__exit__` の記録の深さと位置が前と違う（semantics_coverage・semantics_phase6_syntax）のを見つけ、前と同じく最後のイベントから取るように直した（2 本は前と同じになった）。全件の流し直しの結果は下の「残り」。semantics_sys.py の比べ方に 1 本 200 秒かかるのは前から（HEAD でも同じ）
-  - 直した後の流し直し：npm test 1130 件通過、compare-traces は 430 件のうち違うのは error_import_unknown の日英 2 件だけ（一覧に threading。意図どおり）
-  - 残り：重い確認 3 つ（coverage:check・test:dom（画面のタグも違うので `--base-visualizer multilang-2026.12.07.3`）・わざと壊す確認（mutation））は、田中さん「流してください」（12-15）で流した。1 回目：test:dom（`--base-visualizer multilang-2026.12.07.3`）の違いは 28_generators・29_asyncio の流れを追うボタンの説明（「この流れ（スレッド・タスク・ジェネレーター）」。意図どおり）だけ。coverage:check で理由のない行 19 行・わざと壊す確認（mutation）で 1 通りの見逃し（Lock を待っているスレッドに渡す所をどのテストも通っていなかった）→ tests/cases/threads_lock_handoff.py を足し、ADR-048 例4 に「持ったまま終わった」の日英と英語の入り直しの説明を足し、allowlist を直した（messages-en の守りの return h を登録、通るようになった objects.js の登録を外した）。2 回目（ふつうの test:dom で印を書く）を流している（ログ cov2.log・dom2.log・mut2.log）。通ったら、ADR-015 の直しとスレッドを分けてコミットするか 1 つにするかを決めてコミット。scratchpad の HEAD の worktree（/tmp/claude-1000/s/838032135403/scratchpad/head）を `git worktree remove` で消す。依頼元（agentic-coding-notes のセッション）にコミットの番号を知らせる
+- **7c5b6d7 スレッド（threading）の段階 1（ADR-048）と、取り出したメソッドを駆動役の上で呼ぶ直し（ADR-015 の追記）をコミットした（push していない）**。田中さん「Cppのスレッドを進めました」「Javaのスレッドも参照してください」（2026-12-15）で、JavaVisualizer の threads.js・race.js を写して作った
+  - 作ったもの：src/engine/threads.js・race.js・lib/threading.js（Thread・Lock・RLock・current_thread など）、競合の候補の知らせ、`time.sleep` をスレッドの待ちに、デッドロック・スレッドの中の例外・daemon の打ち切りの文面（日英）、言語プロファイル（`thread`・見出し・`flowStacks`・`messages`）、サンプル 30_threads.py、tests/cases 13 本、ADR-048 例1〜8・ライブラリの例・ADR-015 例3（追記）、わざと壊す確認（mutation）の表に 5 通り。CI の画面のタグを `multilang-2026.12.12` に上げた
+  - 前からのバグ：`obj.m(…)` を入れ子の駆動役で呼んでいて、メソッドの中で待てず、メソッドの再帰も約 550 段で止まっていた → 直した（`with` の `__enter__`・`__exit__` も。記録の深さと位置は前と同じ）
+  - 確かめたこと（田中さん「流してください」で重い確認）：npm test 通過。compare-traces は 430 件のうち error_import_unknown の日英 2 件だけ違う（一覧に threading）。compare-tracking 228 本同じ。coverage:check 理由のない行 0（1 回目に出た 19 行は threads_lock_handoff.py と ADR-048 例4 の追加で埋めた）。わざと壊す確認（mutation）：1 回目は Lock を待つスレッドに渡す所の 1 通りを見逃した → 同じテストの追加で、流し直しで 20 通り検出。test:dom：28_generators・29_asyncio の流れを追うボタンの説明が「この流れ（スレッド・タスク・ジェネレーター）」に変わった（意図どおり）だけ
+- **push していないコミット**：7e782e1（引継ぎ）・702fc02・441b1ef（ADR-048 の案と決定）・7c5b6d7（段階 1）
+- **田中さん「１，２，３，すべて進めてください」（12-15）**：台帳 XR-053 に段階 1 を書いた（agentic-coding-notes 5c5e388。台帳は push しない）。0.1.22 の版上げをコミットした。compare-lib-release：0.1.21 との違いはスレッドの題材 13 本と error_import_unknown（一覧に threading）の日英 28 件だけ。版上げの後の確認：coverage:check 理由のない行 0、test:dom 30 本すべて同じ、わざと壊す確認（mutation）変わった 2 通り検出。続けて push・Release 0.1.22・公開（どれも田中さんの許可済み）
+- 依頼元（agentic-coding-notes のセッション「台帳のXR-029・037の完了状況」）は終わっていて知らせられなかった（12-15。いま動いているのは別のセッション 1 つだけ）。台帳 XR-053 の Python の段落（agentic-coding-notes で未コミット）に段階 1 が 7c5b6d7 で済んだことを足すかは、田中さんに尋ねる
 
 ### 次にやること
 
-1. 上の「残り」。push・Release（0.1.22）・公開は、田中さんの確認を取ってから
-2. 段階 2（ADR-048 の ★1 の表：`Condition`・`Event`・`Semaphore`・`queue.Queue`・`concurrent.futures`）は段階 1 の後に田中さんと決める
-3. 次の候補：学期後に XR-001（作業ブランチのマージ）・XR-009（ハーネスの共有の置き場）
+1. push（4 つのコミット）・Release 0.1.22（compare-lib-release で 0.1.21 と比べてから。library.md の変更の記録）・公開は、田中さんの確認を取ってから
+2. 台帳 XR-053 への段階 1 の記録（上の「今の状態」）
+3. 段階 2（ADR-048 の ★1 の表：`Event`・`Condition`・`Semaphore`・`queue.Queue`・`concurrent.futures`）は段階 1 の後に田中さんと決める
+4. 次の候補：学期後に XR-001（作業ブランチのマージ）・XR-009（ハーネスの共有の置き場）
 
 ### 利用者とのやり取りで決まっていること
 

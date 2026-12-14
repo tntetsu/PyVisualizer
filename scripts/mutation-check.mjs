@@ -214,6 +214,14 @@ const MUTATIONS = [
   { name: '実行の始めに、番号の数だけ戻して表を作り直さない（2 回目の実行で {ValueError: 1, MyErr: 2} のキーがぶつかる）', file: 'src/engine/values.js',
     from: 'export function resetObjectKeys() { funcIds = new WeakMap(); nextFuncId = 1; }', to: 'export function resetObjectKeys() { nextFuncId = 1; }', test: 'tests/value-model.test.js' },
 
+  // dict.update のキーワード引数・組の並び（ADR-031）
+  { name: 'dict.update：キーワード引数を入れない', file: 'src/engine/builtins.js',
+    from: '  for (const [k, v] of Object.entries(kwargs ?? {})) dictSet(d, k, v, loc);', to: '', test: 'tests/oracle.test.js' },
+  { name: 'dict.update：keys() を持つ物を辞書として読まない（キーを組として読む）', file: 'src/engine/builtins.js',
+    from: "    else if (isInstance(src) && classLookup(src.cls, 'keys') !== undefined) {", to: '    else if (false) {', test: 'tests/oracle.test.js' },
+  { name: 'dict.update：組の並びの何番目かを数えない（いつも 0 番目と書く）', file: 'src/engine/builtins.js',
+    from: '        dictSet(d, kv[0], kv[1], loc);\n        i++;', to: '        dictSet(d, kv[0], kv[1], loc);', test: 'tests/oracle.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

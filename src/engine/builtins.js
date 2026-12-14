@@ -527,17 +527,7 @@ export const BUILTINS = {
   set:   defType('set', (args, _k, ctx) => makeSet(args.length ? [...iterate(args[0], ctx.loc)] : [], ctx.loc)),
   dict:  defType('dict', (args, kwargs, ctx) => {
     const d = makeDict();
-    if (args.length) {
-      if (isDict(args[0])) dictEntries(args[0]).forEach(([k, v]) => dictSet(d, k, v, ctx.loc));
-      else {
-        for (const pair of iterate(args[0], ctx.loc)) {
-          const kv = [...iterate(pair, ctx.loc)];
-          if (kv.length !== 2) throw new PyError('ValueError', 'dict() の要素は (キー, 値) の 2 つ組でなければなりません', ctx.loc);
-          dictSet(d, kv[0], kv[1], ctx.loc);
-        }
-      }
-    }
-    for (const [k, v] of Object.entries(kwargs)) dictSet(d, k, v, ctx.loc);
+    dictUpdateFrom(d, args, kwargs, 'dict', ctx.loc);
     return d;
   }),
   round: def('round', (args, _k, ctx) => {
@@ -806,6 +796,40 @@ const STR_METHODS = {
   removesuffix: (s, [p]) => (p && s.endsWith(p) ? s.slice(0, -p.length) : s),
 };
 
+/**
+ * dict(...)・d.update(...) の中身：辞書か (キー, 値) の組の並びを 1 つと、キーワード引数を、この順に d に入れる（CPython と同じ）。
+ * 組の並びの要素が並びでない・長さが 2 でないときの文面は、何番目の要素かを書く（CPython：dictionary update sequence element #0 ...）
+ */
+function dictUpdateFrom(d, args, kwargs, fname, loc) {
+  if (args.length > 1) throw new PyError('TypeError', `${fname}() は位置引数を 1 個までしか受け取りません（${args.length} 個渡されました）`, loc);
+  if (args.length) {
+    const src = args[0];
+    if (isDict(src)) dictEntries(src).forEach(([k, v]) => dictSet(d, k, v, loc));
+    else if (isInstance(src) && classLookup(src.cls, 'keys') !== undefined) {
+      // keys() を持つ物は辞書として読む：keys() のキーごとに src[キー]（CPython と同じ）
+      for (const k of iterate(callSpecial(src, 'keys'), loc)) {
+        if (classLookup(src.cls, '__getitem__') === undefined) throw new PyError('TypeError', `${typeName(src)} には [ ] で添字を付けられません`, loc);
+        dictSet(d, k, callSpecial(src, '__getitem__', [k]), loc);
+      }
+    } else {
+      let i = 0;
+      for (const pair of iterate(src, loc)) {
+        let kv;
+        try { kv = [...iterate(pair, loc)]; } catch (e) {
+          if (e instanceof PyError && e.pyType === 'TypeError' && e.pyMessage === `${typeName(pair)} は繰り返し（for など）に使えません`) {
+            throw new PyError('TypeError', `辞書の更新の並びの ${i} 番目の要素 ${repr(pair)} は (キー, 値) の組に変換できません`, loc);
+          }
+          throw e;
+        }
+        if (kv.length !== 2) throw new PyError('ValueError', `辞書の更新の並びの ${i} 番目の要素の長さが ${kv.length} です（(キー, 値) の 2 つ組でなければなりません）`, loc);
+        dictSet(d, kv[0], kv[1], loc);
+        i++;
+      }
+    }
+  }
+  for (const [k, v] of Object.entries(kwargs ?? {})) dictSet(d, k, v, loc);
+}
+
 const DICT_METHODS = {
   get: (d, [k, dflt = null], _k, ctx) => dictGet(d, k, ctx.loc, dflt),
   keys: (d) => [...d.keys],
@@ -820,11 +844,7 @@ const DICT_METHODS = {
     if (!dictHas(d, k, ctx.loc)) dictSet(d, k, dflt, ctx.loc);
     return dictGet(d, k, ctx.loc);
   },
-  update: (d, [other], _k, ctx) => {
-    if (!isDict(other)) throw new PyError('NotImplemented', 'update() には辞書を渡してください', ctx.loc);
-    dictEntries(other).forEach(([k, v]) => dictSet(d, k, v, ctx.loc));
-    return null;
-  },
+  update: (d, args, kwargs, ctx) => { dictUpdateFrom(d, args, kwargs, 'update', ctx.loc); return null; },
   copy: (d) => makeDict(dictEntries(d)),
   clear: (d) => { d.keys.length = 0; d.values.length = 0; clearKeys(d); return null; },
 };

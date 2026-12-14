@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-030 -->
+<!-- 反映済み: ADR-031 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -140,6 +140,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **itertools.tee**（2026-12-14〜） | 元のイテレーターから取り出した値を共有の控えに入れ、n 個のイテレーターがそれぞれの位置から読む（いちばん遅いものより前は捨てる）。組み込みの型の `__name__` はモジュールの名前を除く（`chain`・`partial`） | [ADR-028](adr/ADR-028-itertools-tee.md)、`src/engine/lib/itertools.js` の `tee` | `tests/cases/` の 3 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **class C(str, Enum)・class N(int, Enum)**（2026-12-14〜） | 基底の `int`・`str` を、列挙型と一緒なら隠れたクラスに置き換える（MRO は CPython と同じ）。値としての振る舞いは IntEnum・StrEnum と同じで、`str()`・`format()`・`%s` は `C.RED`。列挙型のない `class MyInt(int)` は「まだ対応していません」 | [ADR-029](adr/ADR-029-enum-mixin-bases.md)、`src/engine/lib/classlib.js` の `builtinTypeBase` | `tests/cases/` の 2 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **functools.singledispatch**（2026-12-14〜） | 最初の引数の型の MRO の順に、register した関数を探す（組み込みの型は名前で数え、bool は int の派生）。`@f.register`（型注釈から）・`register(int)`・`register(int, g)`・`dispatch`・`registry`。型注釈は今までどおり評価せず、文字列を残して register のときに名前を引く | [ADR-030](adr/ADR-030-singledispatch.md)、`src/engine/lib/functools.js` の `PySingleDispatch`・`interpreter.js` の `resolveFirstAnnotation` | `tests/cases/` の 3 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
+| **dict.update のキーワード引数・組の並び**（2026-12-14〜） | `d.update(b=2)`・`d.update([("c", 3)], a=0)`・`d.update(zip(...))`、`keys()` と `__getitem__` を持つ物（CPython と同じ順：位置引数の後にキーワード引数）。`dict(...)` と同じ関数で組み立てる。組の長さ・並びでない要素・位置引数 2 つの文面は CPython と同じ（何番目の要素かを書く） | [ADR-031](adr/ADR-031-dict-update-arguments.md)、`builtins.js` の `dictUpdateFrom` | `tests/cases/` の 4 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

@@ -886,3 +886,18 @@ test('ADR-030 例3：型注釈のない関数に @register を付けると TypeE
   const src = 'from functools import singledispatch\n@singledispatch\ndef show(x):\n    return x\n@show.register\ndef _(x):\n    return x\n';
   assert.equal(errorBox(src, 'en'), 'TypeError: Invalid first argument to `register()`: <function _>. Use either `@register(some_class)` or plain `@register` on an annotated function. (line 5)');
 });
+
+// ── ADR-031：dict.update のキーワード引数・組の並び ─────────────
+test('ADR-031 例1：d.update にキーワード引数と (キー, 値) の組の並びを渡せる', () => {
+  const src = 'd = {"a": 1}\nd.update(b=2)\nd.update([("c", 3)], a=0)\nprint(d)\n';
+  assert.deepEqual(output(src), ["{'a': 0, 'b': 2, 'c': 3}"]);
+});
+
+test('ADR-031 例2：keys() と __getitem__ を持つ自作のクラスは辞書として読む', () => {
+  const src = 'class Pairs:\n    def keys(self):\n        return ["u"]\n    def __getitem__(self, k):\n        return k * 2\nd = {}\nd.update(Pairs())\nprint(d)\n';
+  assert.deepEqual(output(src), ["{'u': 'uu'}"]);
+});
+
+test('ADR-031 例3：組の長さが 2 でないと、何番目の要素かを書いた ValueError', () => {
+  assert.equal(errorBox('d = {}\nd.update([("a", 1), ("b", 2, 3)])\n', 'en'), 'ValueError: dictionary update sequence element #1 has length 3; 2 is required (line 2)');
+});

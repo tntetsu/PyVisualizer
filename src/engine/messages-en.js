@@ -49,7 +49,8 @@ const UNSUPPORTED = [
   [/^register\(\) で、型注釈「(.*)」から型を決める形$/s, (t) => `deriving the type from the annotation '${t}' in register()`],   // ADR-030
   [/^組み込みの型 (\S+) を基底にするクラス$/, (t) => `a class with the built-in type ${t} as a base`],   // ADR-029
   [/^with 文$/,                         () => "the 'with' statement"],
-  [/^ドットを含むモジュール名$/,          () => 'module names containing dots'],
+  [/^この形のモジュール名$/,              () => 'this form of module name'],
+  [/^ドットを含む名前$/,                  () => 'names containing dots'],
   [/^この形の from … import$/,          () => 'this form of from … import'],
   [/^del の対象「(.*)」$/s,             (x) => `deleting '${x}'`],
   [/^match 文$/,                        () => "the 'match' statement"],
@@ -378,6 +379,28 @@ const PATTERNS = [
   [null, /^(R?Lock)\(\) は引数を取りません$/,                    (n) => `${n}() takes no arguments`],
   [null, /^スレッドを動かす準備ができていません（評価器の誤り）$/, () => 'the thread scheduler is not ready (an error in PyVisualizer)'],
   ['Deadlock', /^どのスレッドも進めません（デッドロック）。待っているもの：(.*)$/s, (rest) => deadlockToEnglish(rest)],
+  // 段階 2（Event・Condition・Semaphore・queue・concurrent.futures）
+  [null, /^(\S+)\(\) の位置引数は (\d+) 個までです（(\d+) 個渡されました）$/, (f, m, n) => `${f}() takes at most ${m} positional arguments (${n} given)`],
+  [null, /^(\S+)\(\) に '(\w+)' というキーワード引数はありません$/, (f, k) => `${f}() got an unexpected keyword argument '${k}'`],
+  [null, /^(\S+)\(\) の引数 '(\w+)' が 2 回渡されました$/,       (f, k) => `${f}() got multiple values for argument '${k}'`],
+  [null, /^(\S+)\(\) には (\w+) が必要です$/,                     (f, k) => `${f}() missing 1 required positional argument: '${k}'`],
+  [null, /^(\S+)\(\) は引数を取りません$/,                        (f) => `${f}() takes no arguments`],
+  [null, /^ロックを持っていない Condition は (wait|notify)\(\) できません（with cond: の中で呼びます）$/, (w) => `cannot ${w} on un-acquired lock`],
+  [null, /^BoundedSemaphore を、acquire\(\) した回数より多く release\(\) しました$/, () => 'Semaphore released too many times'],
+  [null, /^release\(\) の n は 1 以上にします$/,                  () => 'n must be one or more'],
+  [null, /^(\S+)\(\) の value は 0 以上にします$/,                () => 'semaphore initial value must be >= 0'],
+  [null, /^Condition\(\) の lock には Lock か RLock を渡します（(\S+) が渡されました）$/, (t) => `the lock of Condition() must be a Lock or an RLock, not ${t}`],
+  [null, /^task_done\(\) を、get\(\) した回数より多く呼びました$/, () => 'task_done() called too many times'],
+  [null, /^'timeout' には 0 以上の数を渡します$/,                () => "'timeout' must be a non-negative number"],
+  [null, /^timeout には数が必要です（(\S+) が渡されました）$/,    (t) => `'<' not supported between instances of '${t}' and 'int'`],
+  [null, /^キューを使う準備ができていません（評価器の誤り）$/,    () => 'the queue is not ready (an error in PyVisualizer)'],
+  [null, /^shutdown\(\) した Executor には、新しい仕事を submit\(\) できません$/, () => 'cannot schedule new futures after shutdown'],
+  [null, /^プログラムの終わりの後には、新しい仕事を submit\(\) できません$/, () => 'cannot schedule new futures after interpreter shutdown'],
+  [null, /^(\S+)\(\) には Future の並びを渡します（(\S+) が入っていました）$/, (_f, t) => `'${t}' object has no attribute '_condition'`],
+  [null, /^ThreadPoolExecutor の initializer はまだ対応していません$/, () => 'the initializer of ThreadPoolExecutor is not supported yet'],
+  [null, /^max_workers は 1 以上にします$/,                      () => 'max_workers must be greater than 0'],
+  [null, /^max_workers には整数が必要です（(\S+) が渡されました）$/, (t) => `'<=' not supported between instances of '${t}' and 'int'`],
+  [null, /^return_when には ALL_COMPLETED・FIRST_COMPLETED・FIRST_EXCEPTION のどれかを渡します（(.+) が渡されました）$/, (v) => `Invalid return condition: ${v}`],
 
   // ── async／await と asyncio（ADR-020。interpreter.js・asyncio.js） ──
   [null, /^コルーチンは実行中です（自分自身を await しようとしました）$/, () => 'coroutine already executing'],

@@ -20,8 +20,8 @@ import { toPyException, exceptionText } from './objects.js';
 let lastUsesThreads = false;
 export const lastRunUsesThreads = () => lastUsesThreads;
 
-/** スレッドを使うプログラムか（import threading・from threading import …）。止まっているスレッドの変数も写すかを決める */
-const usesThreads = (source) => /^\s*(?:import\s+threading\b|from\s+threading\s+import\b)/m.test(source);
+/** スレッドを使うプログラムか（import threading・from threading import …・concurrent.futures）。止まっているスレッドの変数も写すかを決める */
+const usesThreads = (source) => /^\s*(?:import\s+(?:threading|concurrent\.futures)\b|from\s+(?:threading|concurrent\.futures)\s+import\b)/m.test(source);
 
 /** 例外の 1 行（ValueError: boom） */
 const excLine = (exc) => {
@@ -43,6 +43,10 @@ function threadHooks(rt) {
       if (exc.cls.name === 'SystemExit') return;
       if (th.kind === 'main') rec.write(`Traceback (most recent call last):\n${excLine(exc)}\n`, 'warn');
       else rec.write(`Exception in thread ${th.pyName}:\n${excLine(exc)}\n`, 'warn');
+    },
+    // Future.add_done_callback の関数の例外：CPython の logging と同じく、標準エラーに書いて続ける（ADR-048 の段階 2）
+    callbackError(f, exc) {
+      rec.write(`exception calling callback for ${f.pyRepr()}\n${excLine(exc)}\n`, 'warn');
     },
     // 本物は何も書かないので、表示言語の説明だけを書く（エラーの文面ではないので、messages-en.js の英訳の表には入れない）
     daemonCut(ths) {

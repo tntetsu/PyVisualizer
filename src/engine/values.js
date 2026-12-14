@@ -21,7 +21,9 @@ export class PyError extends Error {
    * @param {{line:number,column:number}} [loc]
    */
   constructor(pyType, message, loc) {
-    super(`${pyType}: ${message}${loc ? `（${loc.line}行目）` : ''}`);
+    // 文が空なら型の名前だけ（queue.Empty など。CPython と同じ。ADR-048 の段階 2）
+    const at = loc ? '（' + loc.line + '行目）' : '';
+    super(pyType + (message ? ': ' + message : '') + at);
     this.name = pyType;
     this.pyType = pyType;
     this.pyMessage = message;   // except で捕まえたときの例外の引数（str(e)）
@@ -434,7 +436,8 @@ function keyInfo(k, loc) {
       const uh = userHash(x, loc);
       if (uh !== null) { eq = true; return `u:${String(uh)}`; }
     }
-    if (isFunc(x) || isInstance(x) || isClass(x)) {
+    // 同じ物かで比べる組み込みの物（Future・Lock など。印 pyIdentityHash。ADR-048 の段階 2）
+    if (isFunc(x) || isInstance(x) || isClass(x) || x?.pyIdentityHash === true) {
       if (!funcIds.has(x)) funcIds.set(x, nextFuncId++);
       return `f:${funcIds.get(x)}`;
     }

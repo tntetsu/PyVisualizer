@@ -130,6 +130,10 @@
           "Threads (threading)"
         ],
         [
+          "31_queue_pool",
+          "Queue and thread pool"
+        ],
+        [
           "25_exceptions",
           "Exceptions (try / except)"
         ]

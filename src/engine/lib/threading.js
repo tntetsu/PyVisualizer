@@ -17,6 +17,8 @@ import { PyClass, ObjectClass, makeInstance, makeProperty } from '../objects.js'
 /** @type {{ callG: Function, getAttr: Function, isThrow: Function }|null} */
 let hooks = null;
 export function setThreadingHooks(h) { hooks = h; }
+/** 評価器の部品（lib/futures.js も使う） */
+export const threadingHooks = () => hooks;
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
 
@@ -176,7 +178,7 @@ export class PyThreadLock {
   pyRepr() {
     const st = this.st;
     if (!this.reentrant) return `<${st.count ? 'locked' : 'unlocked'} _thread.lock object>`;
-    return `<${st.count ? 'locked' : 'unlocked'} _thread.RLock object owner=${st.count ? st.holder.pyName : 'None'} count=${st.count}>`;
+    return `<${st.count ? 'locked' : 'unlocked'} _thread.RLock object owner=${st.count ? st.holder.pyName : '0'} count=${st.count}>`;
   }
   toString() { return this.pyRepr(); }
   pySnapshot() { return snapshotOf(this.pyTypeName, this.pyRepr()); }
@@ -218,6 +220,182 @@ export class PyThreadLock {
   }
 }
 
+// ── 段階 2：Event・Condition・Semaphore・BoundedSemaphore（ADR-048） ─────────────────────────────
+
+/** timeout の引数（None は null）。負の数は 0 として扱う（CPython の Event.wait・Condition.wait・Semaphore.acquire と同じ） */
+function waitSeconds(v, fname, loc) {
+  const t = seconds(v, fname, loc);
+  return t === null ? null : Math.max(t, 0);
+}
+
+/** 位置引数とキーワード引数を、名前の並びに合わせる（既定は defaults） */
+function bindArgs(fname, names, defaults, args, kwargs, loc) {
+  if (args.length > names.length) throw new PyError('TypeError', `${fname}() の位置引数は ${names.length} 個までです（${args.length} 個渡されました）`, loc);
+  const out = { ...defaults };
+  args.forEach((v, i) => { out[names[i]] = v; });
+  for (const [k, v] of Object.entries(kwargs)) {
+    if (!names.includes(k)) throw new PyError('TypeError', `${fname}() に '${k}' というキーワード引数はありません`, loc);
+    if (names.indexOf(k) < args.length) throw new PyError('TypeError', `${fname}() の引数 '${k}' が 2 回渡されました`, loc);
+    out[k] = v;
+  }
+  return out;
+}
+
+/** 段階 2 の同期の物の共通の形（repr の写し・型の名前） */
+class SyncObject {
+  constructor(rt) { Object.defineProperty(this, 'rt', { value: rt, enumerable: false }); }
+  toString() { return this.pyRepr(); }
+  pySnapshot() { return snapshotOf(this.pyTypeName, this.pyRepr()); }
+  get T() { return threads(this.rt, null); }
+}
+
+/** threading.Event() */
+export class PyEvent extends SyncObject {
+  constructor(rt) { super(rt); Object.defineProperty(this, 'st', { value: threads(rt, null).newEvent(), enumerable: false }); }
+  get pyTypeName() { return 'Event'; }
+  pyRepr() { return `<threading.Event: ${this.st.flag ? 'set' : 'unset'}>`; }
+  pyGetAttr(name) {
+    const ev = this;
+    switch (name) {
+      case 'is_set': return def('Event.is_set', () => ev.st.flag);
+      case 'set': return def('Event.set', () => { ev.T.eventSet(ev.st); noteHeapWrite(); return null; });
+      case 'clear': return def('Event.clear', () => { ev.st.flag = false; noteHeapWrite(); return null; });
+      case 'wait': return genMethod('Event.wait', function* (args, kwargs, h) {
+        const a = bindArgs('Event.wait', ['timeout'], { timeout: null }, args, kwargs, h.loc);
+        return yield* ev.T.eventWait(ev.st, waitSeconds(a.timeout, 'wait', h.loc), h.loc);
+      });
+      default: return undefined;
+    }
+  }
+}
+
+/** threading.Condition(lock=None)：ロックを渡さなければ RLock を作る */
+export class PyCondition extends SyncObject {
+  constructor(rt, lock) {
+    super(rt);
+    Object.defineProperty(this, 'lock', { value: lock, enumerable: false });
+    Object.defineProperty(this, 'st', { value: threads(rt, null).newCondition(lock.st), enumerable: false });
+  }
+  get pyTypeName() { return 'Condition'; }
+  pyRepr() { return `<Condition(${this.lock.pyRepr()}, ${this.st.waiters.length})>`; }
+
+  * waitG(timeout, loc) {
+    const r = yield* this.T.condWait(this.st, timeout, loc);
+    noteHeapWrite();
+    return r;
+  }
+
+  /** wait_for(predicate, timeout)：CPython の Condition.wait_for と同じ手順（仮の時計で残りの時間を数える） */
+  * waitForG(pred, timeout, h) {
+    const loc = h.loc;
+    // 条件の関数は、呼んだ所の深さで呼ぶ（h.call）
+    const call = function* () {
+      const r = yield h.call(pred, [], {});
+      if (hooks.isThrow(r)) throw r.value;
+      return r;
+    };
+    let result = yield* call();
+    let end = null;
+    let wait = timeout;
+    while (!truthy(result)) {
+      if (wait !== null) {
+        if (end === null) end = this.T.now + wait;
+        else {
+          wait = end - this.T.now;
+          if (wait <= 0) break;
+        }
+      }
+      yield* this.waitG(wait, loc);
+      result = yield* call();
+    }
+    return result;
+  }
+
+  * pyEnterG(loc) { return yield* this.lock.pyEnterG(loc); }
+  pyExit(loc) { this.lock.pyExit(loc); }
+
+  pyGetAttr(name) {
+    const c = this;
+    switch (name) {
+      case 'acquire': return this.lock.pyGetAttr('acquire');
+      case 'release': return this.lock.pyGetAttr('release');
+      case '__enter__': return this.lock.pyGetAttr('__enter__');
+      case '__exit__': return this.lock.pyGetAttr('__exit__');
+      case 'wait': return genMethod('Condition.wait', function* (args, kwargs, h) {
+        const a = bindArgs('Condition.wait', ['timeout'], { timeout: null }, args, kwargs, h.loc);
+        return yield* c.waitG(waitSeconds(a.timeout, 'wait', h.loc), h.loc);
+      });
+      case 'wait_for': return genMethod('Condition.wait_for', function* (args, kwargs, h) {
+        const a = bindArgs('Condition.wait_for', ['predicate', 'timeout'], { timeout: null }, args, kwargs, h.loc);
+        if (a.predicate === undefined) throw new PyError('TypeError', 'Condition.wait_for() には predicate が必要です', h.loc);
+        return yield* c.waitForG(a.predicate, waitSeconds(a.timeout, 'wait_for', h.loc), h);
+      });
+      case 'notify': return def('Condition.notify', (args, kwargs, ctx) => {
+        const a = bindArgs('Condition.notify', ['n'], { n: 1 }, args, kwargs, ctx.loc);
+        if (!isNum(a.n) || isBool(a.n)) throw new PyError('TypeError', `notify() の n には整数が必要です（${typeName(a.n)} が渡されました）`, ctx.loc);
+        c.T.condNotify(c.st, Math.max(0, Number(a.n)), ctx.loc);
+        noteHeapWrite();
+        return null;
+      });
+      case 'notify_all': return def('Condition.notify_all', (_a, _k, ctx) => { c.T.condNotify(c.st, null, ctx.loc); noteHeapWrite(); return null; });
+      default: return undefined;
+    }
+  }
+}
+
+/** threading.Semaphore(value=1)・BoundedSemaphore(value=1) */
+export class PySemaphore extends SyncObject {
+  constructor(rt, value, bounded) {
+    super(rt);
+    this.bounded = bounded;
+    Object.defineProperty(this, 'st', { value: threads(rt, null).newSemaphore(value, bounded), enumerable: false });
+  }
+  get pyTypeName() { return this.bounded ? 'BoundedSemaphore' : 'Semaphore'; }
+  pyRepr() {
+    return `<threading.${this.pyTypeName}: value=${this.st.value}${this.bounded ? `/${this.st.bound}` : ''}>`;
+  }
+
+  * acquireG(args, kwargs, loc) {
+    const a = bindArgs(`${this.pyTypeName}.acquire`, ['blocking', 'timeout'], { blocking: true, timeout: null }, args, kwargs, loc);
+    const blocking = truthy(a.blocking);
+    const timeout = seconds(a.timeout, 'acquire', loc);
+    if (!blocking && timeout !== null) throw new PyError('ValueError', 'blocking=False のときは timeout を指定できません', loc);
+    const ok = yield* this.T.semAcquire(this.st, blocking, timeout === null ? null : Math.max(timeout, 0), loc);
+    noteHeapWrite();
+    return ok;
+  }
+
+  release(n, loc) {
+    if (!isNum(n) || isBool(n)) throw new PyError('TypeError', `release() の n には整数が必要です（${typeName(n)} が渡されました）`, loc);
+    if (Number(n) < 1) throw new PyError('ValueError', 'release() の n は 1 以上にします', loc);
+    this.T.semRelease(this.st, Number(n), loc);
+    noteHeapWrite();
+    return null;
+  }
+
+  * pyEnterG(loc) { yield* this.acquireG([], {}, loc); return true; }
+  pyExit(loc) { this.release(1, loc); }
+
+  pyGetAttr(name) {
+    const s = this;
+    switch (name) {
+      case 'acquire': return genMethod(`${this.pyTypeName}.acquire`, function* (args, kwargs, h) { return yield* s.acquireG(args, kwargs, h.loc); });
+      case 'release': return def(`${this.pyTypeName}.release`, (args, kwargs, ctx) => s.release(bindArgs(`${s.pyTypeName}.release`, ['n'], { n: 1 }, args, kwargs, ctx.loc).n, ctx.loc));
+      case '__enter__': return genMethod('__enter__', function* (_a, _k, h) { yield* s.acquireG([], {}, h.loc); return true; });
+      case '__exit__': return def('__exit__', (_a, _k, ctx) => s.release(1, ctx.loc));
+      default: return undefined;
+    }
+  }
+}
+
+function makeSemaphore(args, kwargs, ctx, bounded) {
+  const fname = bounded ? 'BoundedSemaphore' : 'Semaphore';
+  const a = bindArgs(`${fname}.__init__`, ['value'], { value: 1 }, args, kwargs, ctx.loc);
+  if (!isNum(a.value) || isBool(a.value) || !Number.isInteger(Number(a.value))) throw new PyError('TypeError', `${fname}() の value には整数が必要です（${typeName(a.value)} が渡されました）`, ctx.loc);
+  if (Number(a.value) < 0) throw new PyError('ValueError', `${fname}() の value は 0 以上にします`, ctx.loc);
+  return new PySemaphore(ctx.rt, Number(a.value), bounded);
+}
+
 /** main のスレッドのインスタンス（_MainThread。current_thread()・main_thread() が返す） */
 function mainObject(rt, T, MainCls) {
   let obj = MAIN_OBJ.get(rt);
@@ -234,10 +412,18 @@ export function makeThreadingModule() {
   const Thread = makeThreadClass();
   const MainThread = new PyClass('_MainThread', [Thread], {}, { builtin: true });
   MainThread.moduleName = 'threading';
+  // ThreadPoolExecutor が作ったスレッドには、Thread のインスタンスがない（要るときに作る。CPython では Thread のインスタンス）
+  const objectOf = (th) => {
+    if (!th.obj) {
+      th.obj = makeInstance(Thread);
+      INFO.set(th.obj, th);
+    }
+    return th.obj;
+  };
   const current = (ctx) => {
     const T = threads(ctx.rt, ctx.loc);
     const th = T.cur;
-    return th === T.main ? mainObject(ctx.rt, T, MainThread) : th.obj;
+    return th === T.main ? mainObject(ctx.rt, T, MainThread) : objectOf(th);
   };
   return {
     Thread,
@@ -249,12 +435,23 @@ export function makeThreadingModule() {
       if (args.length) throw new PyError('TypeError', 'RLock() は引数を取りません', ctx.loc);
       return new PyThreadLock(ctx.rt, true);
     }),
+    Event: def('Event', (args, _kw, ctx) => {
+      if (args.length) throw new PyError('TypeError', 'Event.__init__() は引数を取りません', ctx.loc);
+      return new PyEvent(ctx.rt);
+    }),
+    Condition: def('Condition', (args, kwargs, ctx) => {
+      const a = bindArgs('Condition.__init__', ['lock'], { lock: null }, args, kwargs, ctx.loc);
+      if (a.lock !== null && !(a.lock instanceof PyThreadLock)) throw new PyError('TypeError', `Condition() の lock には Lock か RLock を渡します（${typeName(a.lock)} が渡されました）`, ctx.loc);
+      return new PyCondition(ctx.rt, a.lock ?? new PyThreadLock(ctx.rt, true));
+    }),
+    Semaphore: def('Semaphore', (args, kwargs, ctx) => makeSemaphore(args, kwargs, ctx, false)),
+    BoundedSemaphore: def('BoundedSemaphore', (args, kwargs, ctx) => makeSemaphore(args, kwargs, ctx, true)),
     current_thread: def('current_thread', (_a, _k, ctx) => current(ctx)),
     main_thread: def('main_thread', (_a, _k, ctx) => mainObject(ctx.rt, threads(ctx.rt, ctx.loc), MainThread)),
     active_count: def('active_count', (_a, _k, ctx) => threads(ctx.rt, ctx.loc).list.filter(t => t.state !== 'done').length),
     enumerate: def('enumerate', (_a, _k, ctx) => {
       const T = threads(ctx.rt, ctx.loc);
-      return T.list.filter(t => t.state !== 'done').map(t => (t === T.main ? mainObject(ctx.rt, T, MainThread) : t.obj));
+      return T.list.filter(t => t.state !== 'done').map(t => (t === T.main ? mainObject(ctx.rt, T, MainThread) : objectOf(t)));
     }),
   };
 }

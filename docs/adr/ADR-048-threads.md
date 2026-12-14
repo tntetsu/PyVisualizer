@@ -1,6 +1,6 @@
 # ADR-048: スレッド（threading）— 扱う範囲と見せ方
 
-- ステータス: 採用（2026-12-14。田中さんが ★1〜★8 を勧める案（案 a）のとおりに決めた。段階 1 は 2026-12-15 に作った（下の「段階 1 で決めたこと」）。段階 2 はまだ）
+- ステータス: 採用（2026-12-14。田中さんが ★1〜★8 を勧める案（案 a）のとおりに決めた。段階 1 は 2026-12-15 に作った（下の「段階 1 で決めたこと」）。段階 2 も 2026-12-15 に作り、★9・★10 は案 a に決めた（下の「段階 2」））
 - 日付: 2026-12-14（段階 1：2026-12-15）
 - 台帳: XR-053（スレッドを Java・Python・C++ にも足すかを決める）。**田中さんの決定（2026-12-14）**：C++ と Python の両方で扱う。C++ を先に作り、Python は C++ が済んでから、Java と C++ を手本に作る（C++ は 12-14 に段階 1〜3 を公開した）
 - 関係：[ADR-015](ADR-015-evaluator-trampoline.md)（ジェネレーター＋駆動役。段階 1 の前に、取り出したメソッドの呼び出しも駆動役の上で動くように直した：ADR-015 の追記）・[ADR-018](ADR-018-generators-as-flows.md)（流れ）・[ADR-020](ADR-020-async-await-asyncio.md)（asyncio：自前のイベントループと仮の時計）・[ADR-013](ADR-013-more-modules.md) の `time.sleep`（仮の時計）。
@@ -207,3 +207,46 @@ Python に固有のことは **GIL**（グローバルインタープリター�
 - 変数の状態の変化（`tests/line-state.test.js`・`tests/tools/trace_states.py`）：CPython 側は `threading.settrace` でほかのスレッドも追い、main 以外の変化に「スレッドの名前|」を付ける。比べる側はスレッドごとの列を比べる。スレッドを使うプログラムでは、モジュールの変数を比べない（スレッドが共有して書き換えるので、main が見る時点が本物と違う）。`Thread` を継いだクラスのインスタンスは、`Thread` の中の属性を除き、スレッドの `repr` の ident の数を除いて比べる
 - 共有する数の結果（★2）と daemon の打ち切り（本物は時間で決まる）は CPython と比べず、ADR の例のテストで確かめる
 
+
+## 段階 2（2026-12-15。★9・★10 は田中さんが勧める案（案 a）のとおりに決めた）
+
+★1 の表の段階 2（`Event`・`Condition`・`Semaphore`・`BoundedSemaphore`・`queue`・`concurrent.futures`）を作った。CPython 3.12.3 で、名前・文面・順を確かめた。
+
+### CPython で確かめたこと（段階 2）
+
+- `ThreadPoolExecutor` は、submit のたびに「空いているスレッドがなければ、上限まで 1 つ足す」（`_adjust_thread_count`）。スレッドの名前は `ThreadPoolExecutor-0_0`（2 つめの Executor は `-1_0`。`thread_name_prefix="w"` なら `w_0`）。仕事の列から 1 つずつ取る
+- 既定の `max_workers` は `min(32, CPU の数 + 4)` で、機械で変わる（手元の機械では 20）
+- main が終わると、shutdown していない Executor のスレッドにも終わりの印が送られ、プログラムは終わる（`threading._register_atexit`）
+- `Executor.map` はすぐに戻り、結果は取り出すたびに待つ（仕事の例外は、その結果を取り出した所で投げる）。`as_completed` も取り出すたびに待つ
+- `Future` の repr は `<Future at 0x… state=finished returned int>`。`queue.Empty`・`queue.Full` は引数のない例外（`Empty()`）。`concurrent.futures.TimeoutError` は組み込みの `TimeoutError`
+- 文面：`cannot wait on un-acquired lock`・`cannot notify on un-acquired lock`・`Semaphore released too many times`・`task_done() called too many times`・`cannot schedule new futures after shutdown`・`max_workers must be greater than 0`・`Invalid return condition: 'x'`
+
+### ★9 `executor.map` と `as_completed` の待ち方
+
+評価器は、組み込みの関数（`list()`・`sorted()` など）が回すイテレーターの中では止まれない（★8）。本物は取り出すたびに待つので、そのまま写すと `list(ex.map(f, xs))`（よく書く形）が ★8 のエラーになる。
+
+- **案 a（勧める）**：`map` は、呼んだ所ですべての仕事が終わるまで待ち、結果を順に返す（例外は本物と同じく、その結果を取り出した所で投げる）。`as_completed` は、for 文の各回で待つ（終わった順に 1 つずつ。画面では main が「as_completed」で待つ）。`list(as_completed(fs))` のように組み込みの関数で回して、まだ終わっていない物があれば ★8 と同じエラー。結果と順は本物と同じで、違うのは main の仕事と、ほかのスレッドの仕事の交ざり方だけ（本物でも決まらない）
+- 案 b：`map` も `as_completed` も、呼んだ所ですべてを待つ（どの書き方でも動くが、`as_completed` で「終わった物から順に処理する」様子が見えない）
+- 案 c：どちらも for 文の各回で待つ（本物の交ざり方に近いが、`list(ex.map(...))` が ★8 のエラーになる）
+
+### ★10 既定の `max_workers`
+
+本物は機械の CPU の数で変わる（スレッドの名前と、同時に動くスレッドの数が変わる）。
+
+- **案 a（勧める）**：8（CPU が 4 つの機械と同じ。`min(32, 4 + 4)`）。どの機械でも同じ結果になる
+- 案 b：`max_workers` を書かないと、エラーにして書かせる（本物では動くプログラムが動かない）
+- 案 c：ブラウザの CPU の数（`navigator.hardwareConcurrency`）を使う（本物に近いが、機械で結果が変わる）
+
+### 案のまま進めた所（段階 2）
+
+- 待ちの説明は `Event.wait`・`Condition.wait`・`Semaphore.acquire`・`Queue.get`・`Queue.put`・`Queue.join`・`Future.result`・`as_completed`・`wait`。デッドロックの説明にもそのまま出る
+- 同期（競合の候補の「先に起きた」）：`Event.set` → `wait`、`notify` → `wait`、`Semaphore.release` → `acquire`、`Queue.put` → `get`、`task_done` → `join`、仕事の終わり → `result`
+- `PriorityQueue` は CPython と同じく heapq の手順（同じ優先度の物の順も CPython と同じ）
+- repr はアドレスを書かない：`<threading.Event: set>`・`<threading.Semaphore: value=2>`・`<threading.BoundedSemaphore: value=1/2>`・`<Condition(<unlocked _thread.RLock object owner=0 count=0>, 0)>`・`<queue.Queue object>`・`<Future state=finished returned int>`。段階 1 の `RLock` の repr も、ロックされていないときの `owner=None` を CPython と同じ `owner=0` に直した
+- `add_done_callback` の関数は、もう終わっていれば呼んだスレッドで、まだなら仕事を終えたスレッドで呼ぶ（本物と同じ）。関数の例外は、本物の logging と同じく出力に `exception calling callback for <Future …>` と例外の行を `warn` で書き、続ける
+- `import concurrent.futures`・`from concurrent.futures import …`・`import concurrent.futures as cf` を読めるようにした（ドットを含むモジュール名。`import os.path` は今までどおり `os` がないので ModuleNotFoundError）。相対の import（`from . import x`）は扱わない
+- 扱わないもの：`ThreadPoolExecutor` の `initializer`（「まだ対応していません」）、`Future.set_result` など Executor を作る側の API、`queue.SimpleQueue`、`threading.Barrier`・`Timer`・`local`（★1 のとおり）
+
+### 段階 2 で見つけて直した、前からのバグ
+
+- `str(KeyError("k"))` が `k` だった（CPython は `'k'`。引数が 1 つの KeyError の str は repr）。自分で作った KeyError だけを直した（エンジンが投げる KeyError の文は、もとから `'k'` の形）

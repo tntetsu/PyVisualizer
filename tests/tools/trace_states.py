@@ -91,7 +91,7 @@ def main():
     gen_frames = {}  # id(frame) → ジェネレーターのフレーム（id が使い回されないように持っておく）
 
     with open(path, encoding='utf-8') as f:
-        uses_threads = re.search(r'^\s*(?:import\s+threading\b|from\s+threading\s+import\b)', f.read(), re.M) is not None
+        uses_threads = re.search(r'^\s*(?:import\s+(?:threading|concurrent\.futures)\b|from\s+(?:threading|concurrent\.futures)\s+import\b)', f.read(), re.M) is not None
 
     def snapshot(frame):
         co = frame.f_code

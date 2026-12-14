@@ -129,6 +129,20 @@ const MUTATIONS = [
   { name: 'メソッド：取り出したメソッドを入れ子の駆動役で呼ぶ（メソッドの中で待てない・再帰が浅く止まる）', file: 'src/engine/interpreter.js',
     from: "  if (typeof callee === 'function' && callee.pyBound) {", to: '  if (false) {', test: 'tests/adr-examples.test.js' },
 
+  // スレッドの段階 2（Event・Condition・Semaphore・queue・concurrent.futures。ADR-048）
+  { name: 'queue：満杯でも put を待たせない（生産者と消費者の交ざり方が変わる）', file: 'src/engine/threads.js',
+    from: '    const full = () => q.maxsize > 0 && q.items.length >= q.maxsize;', to: '    const full = () => false;', test: 'tests/adr-examples.test.js' },
+  { name: 'Condition：wait() から戻るときにロックを取り直さない', file: 'src/engine/threads.js',
+    from: '    yield* this.acquire(l, true, null, loc);\n    l.count = saved;', to: '    l.count = saved;', test: 'tests/oracle.test.js' },
+  { name: 'Semaphore：release() で待っているスレッドに渡さず、値だけを増やす（待っているスレッドが進めない）', file: 'src/engine/threads.js',
+    from: '      if (!this.wakeFrom(s.waiters, 1)) s.value += 1;', to: '      s.value += 1;', test: 'tests/oracle.test.js' },
+  { name: 'ThreadPoolExecutor：空いているスレッドがあってもスレッドを足す（スレッドの名前が本物と変わる）', file: 'src/engine/lib/futures.js',
+    from: '    if (idle.value > 0) { idle.value -= 1; return; }', to: '', test: 'tests/oracle.test.js' },
+  { name: 'ThreadPoolExecutor：main が終わってもスレッドに終わりの印を送らない（デッドロックになる）', file: 'src/engine/lib/futures.js',
+    from: '    if (this.st.threads.length) this.#put(null);', to: '', test: 'tests/oracle.test.js' },
+  { name: 'import a.b：a ではなく a.b を名前に結ぶ', file: 'src/engine/interpreter.js',
+    from: "assignName(alias ?? name.split('.')[0], alias ? m : importModule(name.split('.')[0], node.loc, rt), env, node.loc);", to: 'assignName(alias ?? name, m, env, node.loc);', test: 'tests/oracle.test.js' },
+
   // enum・dataclasses・abc（ADR-021）
   { name: 'abc：抽象メソッドの並びに、基底から受け継いだ実装のない抽象メソッドを入れない（派生でもインスタンスを作れてしまう）', file: 'src/engine/lib/classlib.js',
     from: '  for (const b of cls.bases) for (const k of b.abstracts ?? []) if (isAbstract(classLookup(cls, k))) names.add(k);\n', to: '', test: 'tests/oracle.test.js' },

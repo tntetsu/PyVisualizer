@@ -171,7 +171,8 @@ export function toPyException(err) {
     const cls = EXCEPTIONS[err.pyType] ?? MODULE_EXCEPTIONS[err.pyType];
     if (!cls) return null;
     // str(e) は実行したときの表示言語にする（英語表示なら CPython と同じ文面。ADR-010）
-    const e = makeException(cls, [runtimeBody(err.pyType, err.pyMessage ?? err.message)]);
+    // 引数のない例外（queue.Empty・Full：str は空、repr は Empty()。ADR-048）は pyArgs に空の並びを持つ
+    const e = makeException(cls, err.pyArgs ?? [runtimeBody(err.pyType, err.pyMessage ?? err.message)]);
     if (err.pyAttrs) Object.assign(e.attrs, err.pyAttrs);   // json.JSONDecodeError の msg・pos など（ADR-040）
     e.engineError = err;   // 捕まえずに実行が止まったときに、元の日本語のメッセージを出すため
     return e;
@@ -188,6 +189,9 @@ export function exceptionText(exc, strFn, reprFn) {
     return `${isStr(args[0]) ? args[0] : strFn(args[0])} (${n} sub-exception${n === 1 ? '' : 's'})`;
   }
   if (args.length === 0) return '';
+  // KeyError は引数が 1 つなら repr（CPython の KeyError.__str__。キーが文字列だと 'k' と引用符が付く）。エンジンが投げた KeyError の
+  // 引数は、もう説明の文（英語は 'z' と引用符つき）なので、そのまま
+  if (args.length === 1 && !exc.engineError && exc.cls.mro?.includes(EXCEPTIONS.KeyError)) return reprFn(args[0]);
   if (args.length === 1) return isStr(args[0]) ? args[0] : strFn(args[0]);
   return reprFn(args);
 }

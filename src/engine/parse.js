@@ -500,18 +500,26 @@ export function parse(src) {
         // import a [as b], ... / from a import x [as y], ... / from a import *
         const isFrom = isTok(c[0], 'from');
         const importIdx = c.findIndex(k => isTok(k, 'import'));
-        const parseNames = (nodes) => splitBy(nodes, [',']).filter(g => g.length).map(g => {
-          if (g.some(k => isTok(k, '.'))) unsupported('ドットを含むモジュール名', g[0]);
-          return { name: text(g[0]), alias: g.length === 3 && isTok(g[1], 'as') ? text(g[2]) : null };
+        // ドットを含むモジュール名（import concurrent.futures）は、名前と「.」をつないだ 1 つの名前にする（ADR-048 の段階 2）
+        const dotted = (g) => {
+          if (!g.length || g.length % 2 === 0 || g.some((k, i) => (i % 2 ? !isTok(k, '.') : isTok(k, '.')))) unsupported('この形のモジュール名', g[0] ?? n);
+          return g.map(text).join('');
+        };
+        const parseNames = (nodes, allowDots) => splitBy(nodes, [',']).filter(g => g.length).map(g => {
+          const asIdx = g.findIndex(k => isTok(k, 'as'));
+          const head = asIdx >= 0 ? g.slice(0, asIdx) : g;
+          if (!allowDots && head.length !== 1) unsupported('ドットを含む名前', g[0]);
+          return { name: dotted(head), alias: asIdx >= 0 && g.length === asIdx + 2 ? text(g[asIdx + 1]) : null };
         });
-        if (!isFrom) return [mk('ImportStatement', n.from, n.to, { names: parseNames(c.slice(1)) })];
+        if (!isFrom) return [mk('ImportStatement', n.from, n.to, { names: parseNames(c.slice(1), true) })];
         const moduleNodes = c.slice(1, importIdx);
-        if (moduleNodes.length !== 1) unsupported('この形の from … import', n);
+        // 相対の import（from . import x・from .m import x）は扱わない（ファイルは 1 つ）
+        if (!moduleNodes.length || isTok(moduleNodes[0], '.')) unsupported('この形の from … import', n);
         const rest = c.slice(importIdx + 1).filter(k => !isTok(k, '(', ')'));
         return [mk('ImportFromStatement', n.from, n.to, {
-          module: text(moduleNodes[0]),
+          module: dotted(moduleNodes),
           star: rest.length === 1 && isTok(rest[0], '*'),
-          names: rest.length === 1 && isTok(rest[0], '*') ? [] : parseNames(rest),
+          names: rest.length === 1 && isTok(rest[0], '*') ? [] : parseNames(rest, false),
         })];
       }
       case 'RaiseStatement': {

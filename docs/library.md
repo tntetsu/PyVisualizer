@@ -246,7 +246,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `type` 文 | `type X = int` | SyntaxError（not supported） |
 | ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
 | ファイルを使う `json.dump`・`json.load`、`json` の `cls=` | `import json\njson.dump([1], None)` | NotImplemented（not supported） |
-| 次の 22 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`threading`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing`・`json`・`re`・`sys`・`bisect`・`operator` | `import os` | ModuleNotFoundError |
+| 次の 24 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`threading`・`queue`・`concurrent.futures`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing`・`json`・`re`・`sys`・`bisect`・`operator` | `import os` | ModuleNotFoundError |
 | 正規表現の `\N{名前}` | `import re\nre.compile(r"\N{EM DASH}")` | NotImplemented（not supported） |
 | `eval`・`exec`・`compile` | `eval("1")` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
@@ -282,7 +282,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | 決まらない値 | 種のない `random`、`time.time()`・`datetime.now()` は実行ごとに変わる。同じ結果がほしいときは `random.seed(整数)` を使う（CPython と同じ乱数の列になる） |
 | `time.sleep()` | 待たずに、時刻だけを進める |
 | `asyncio` | イベントループは仮の時計で動く（`asyncio.sleep()` は待たずに時刻だけを進める。順は CPython と同じ。ただし長い計算をはさむと、CPython では計算の間も時計が進むので、タイマーの順が変わることがある）。待っているタスクがあるのに進められるものがないときは、CPython のように止まったままにならず `RuntimeError` で止まる。結果を取り出さなかったタスクの例外・`await` しなかったコルーチンの知らせ（CPython の標準エラーの文）は、プログラムの終わりに出力に書く（`consoleLogs` の `level` が `'warn'`）。asyncio の範囲は [ADR-020](adr/ADR-020-async-await-asyncio.md) |
-| `threading` | スレッドはステップ実行で止まる所でだけ切り替わり、順は決まっている（何度実行しても同じ。CPython は変わる）。`time.sleep()` は仮の時計で、0 秒なら次のスレッドに譲る。どのスレッドも進めないときは、CPython のように止まったままにならず、`error.type` が `'Deadlock'` のエラーで止まる（Python の例外ではないので `try` で捕まえられない）。スレッドの中の捕まえなかった例外は、`Exception in thread 名前:` と最後の行（`ValueError: boom`）を `level` が `'warn'` で出力に書く（CPython のトレースバックの中の行は書かない）。`map`・`sorted` などに渡した関数やジェネレーターの中では、スレッドを待たせられない（`NotImplementedError`）。同期なしの共有の読み書きは、イベントの `races` に入る（画面の「データ競合の候補」。約束する欄ではない）。範囲は [ADR-048](adr/ADR-048-threads.md) |
+| `threading` | スレッドはステップ実行で止まる所でだけ切り替わり、順は決まっている（何度実行しても同じ。CPython は変わる）。`time.sleep()` は仮の時計で、0 秒なら次のスレッドに譲る。どのスレッドも進めないときは、CPython のように止まったままにならず、`error.type` が `'Deadlock'` のエラーで止まる（Python の例外ではないので `try` で捕まえられない）。スレッドの中の捕まえなかった例外は、`Exception in thread 名前:` と最後の行（`ValueError: boom`）を `level` が `'warn'` で出力に書く（CPython のトレースバックの中の行は書かない）。`map`・`sorted` などに渡した関数やジェネレーターの中では、スレッドを待たせられない（`NotImplementedError`）。`ThreadPoolExecutor.map()` は呼んだ所ですべての仕事が終わるまで待つ。`max_workers` の既定は 8（CPython は CPU の数 + 4）。同期なしの共有の読み書きは、イベントの `races` に入る（画面の「データ競合の候補」。約束する欄ではない）。範囲は [ADR-048](adr/ADR-048-threads.md) |
 | 表示 | 集合は入れた順に表示する（CPython はハッシュ値の順）。インスタンスの既定の表示（`<__main__.Dog object>`）・`<generator object f>` にアドレスを付けない |
 | `re` | フラグ（`re.I` など）はただの `int`（`print(re.I)` は CPython の `re.IGNORECASE` ではなく `2`）。照合はバックトラックで、中身が 1 文字の物の並びでない繰り返し（`(?:ab|c)*` など）が数百回を超えると、ホストのスタックで `RecursionError` になる（`\w+`・`(?:ab)*`・`(\d,)*`・`(?:a|b)*` は長い文字列でもよい）。範囲は [ADR-041](adr/ADR-041-re.md) |
 | 実行の並行 | 実行は同期的に最後まで行う（`run` は返るまで止まる）。長い実行で画面を止めたくないときは、Web Worker の中で呼ぶ |

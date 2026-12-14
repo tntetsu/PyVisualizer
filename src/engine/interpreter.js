@@ -106,7 +106,7 @@ function analyzeScope(fnNode) {
       case 'EmptyStatement': if (n.annotated) locals.add(n.annotated); return;   // 関数の中の「x: int」（ADR-011）
       case 'DeleteStatement': n.targets.forEach(t => (t.type === 'Identifier' ? locals.add(t.name) : walk(t))); return;
       case 'ExceptHandler': if (n.name) locals.add(n.name); walk(n.exType); walk(n.body); return;
-      case 'ImportStatement': n.names.forEach(x => locals.add(x.alias ?? x.name)); return;
+      case 'ImportStatement': n.names.forEach(x => locals.add(x.alias ?? x.name.split('.')[0])); return;
       case 'ImportFromStatement': n.names.forEach(x => locals.add(x.alias ?? x.name)); return;
       // クラスの名前はローカル。クラスの本体は別のスコープなので、基底クラスの式だけを見る
       case 'ClassDeclaration': locals.add(n.id.name); walk(n.bases); return;
@@ -740,6 +740,19 @@ function* runWith(node, i, env, rt, d, callDepth) {
     if (item.target) {
       const binding = { type: 'WithBinding', loc: item.loc, end: item.end };
       yield recorded(rt, binding, env, d, callDepth, bindTarget(item.target, value, env, rt, d, callDepth));
+    }
+    // 終わりで待つ物（ThreadPoolExecutor：shutdown(wait=True)。ADR-048 の段階 2）は pyExitG を駆動役の上で
+    // （本体が例外で終わっても、Python の例外なら待ってから投げ直す。CPython の __exit__ と同じ）
+    if (typeof mgr.pyExitG === 'function') {
+      let r;
+      try {
+        r = yield runWith(node, i + 1, env, rt, d, callDepth);
+      } catch (e) {
+        if (toPyException(e)) yield* mgr.pyExitG(item.loc);
+        throw e;
+      }
+      yield* mgr.pyExitG(item.loc);
+      return r;
     }
     try {
       return yield runWith(node, i + 1, env, rt, d, callDepth);
@@ -1552,7 +1565,11 @@ function* _eval(node, env, rt, depth, callDepth) {
     }
 
     case 'ImportStatement':
-      for (const { name, alias } of node.names) assignName(alias ?? name, importModule(name, node.loc, rt), env, node.loc);
+      // import a.b は a を、import a.b as c は a.b を名前に結ぶ（CPython と同じ。ADR-048 の段階 2）
+      for (const { name, alias } of node.names) {
+        const m = importModule(name, node.loc, rt);
+        assignName(alias ?? name.split('.')[0], alias ? m : importModule(name.split('.')[0], node.loc, rt), env, node.loc);
+      }
       return undefined;
     case 'ImportFromStatement': {
       const m = importModule(node.module, node.loc, rt);
@@ -1600,6 +1617,20 @@ function* _eval(node, env, rt, depth, callDepth) {
       // 各回のループ変数への代入を LoopBinding として記録する（humanStep が各回で止まる。phase0-report 3.2 節 f）
       const binding = { type: 'LoopBinding', loc: node.left.loc, end: node.left.end };
       let broke = false;
+      // 各回で待つイテレーター（concurrent.futures.as_completed。ADR-048 の段階 2）：次の物を、この駆動役の上で待って取る
+      if (typeof iterable?.pyNextG === 'function') {
+        for (;;) {
+          const r = yield* iterable.pyNextG(node.right.loc);
+          if (r.done) break;
+          yield recorded(rt, binding, env, d, callDepth, bindTarget(node.left, r.value, env, rt, d + 1, callDepth));
+          const body = yield ev(node.body);
+          if (body instanceof BreakSignal) { broke = true; break; }
+          if (body instanceof ContinueSignal) continue;
+          if (isSignal(body)) return body;
+        }
+        if (!broke && node.orelse) { const r = yield ev(node.orelse); if (isSignal(r)) return r; }
+        return undefined;
+      }
       for (const item of iterate(iterable, node.right.loc)) {
         yield recorded(rt, binding, env, d, callDepth, bindTarget(node.left, item, env, rt, d + 1, callDepth));
         const r = yield ev(node.body);

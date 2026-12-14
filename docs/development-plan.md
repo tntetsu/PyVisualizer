@@ -158,6 +158,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **datetime.time**（2026-12-14〜） | `time` のクラス、`datetime` の `time()`・`combine()` | [ADR-046](adr/ADR-046-datetime-time.md)、`lib/datetime.js` | `tests/cases/` の 2 本が CPython と同じ |
 | **exit() の文・C で書かれた型の名前**（2026-12-14〜） | `exit("文")` の文を出力（warn）に書く。エラーの文面の型の名前を `datetime.date`・`re.Pattern` などに（`type(x).__name__`・`typeName()`・値の JSON は変えない） | [ADR-047](adr/ADR-047-exit-message-and-c-type-names.md)、クラスの印 `qualifiedName` | `tests/cases/error_datetime_type_name.py` が CPython と同じ |
 | **スレッド（threading）の段階 1**（2026-12-15〜） | `Thread`・`Lock`・`RLock`。止まる所でだけ切り替えるスケジューラー（仮の時計・デッドロックの検出）とデータ競合の候補（ベクトル時計）は JavaVisualizer の写し。前に、取り出したメソッドの呼び出しを駆動役の上に移した（ADR-015 の追記） | [ADR-048](adr/ADR-048-threads.md)、`threads.js`・`race.js`・`lib/threading.js` | `tests/cases/` の 11 本が CPython と同じ、ADR-048 例1〜8 |
+| **スレッドの段階 2**（2026-12-15〜） | `Event`・`Condition`・`Semaphore`・`BoundedSemaphore`、`queue`（`Queue`・`LifoQueue`・`PriorityQueue`）、`concurrent.futures`（`ThreadPoolExecutor`・`Future`・`as_completed`・`wait`）。ドットを含む import。`ThreadPoolExecutor` は CPython の thread.py と同じ手順 | [ADR-048](adr/ADR-048-threads.md) の段階 2（★9・★10 は案 a）、`lib/queue.js`・`lib/futures.js` | `tests/cases/` の threads_queue_event・threads_executor と error_ 5 本が CPython と同じ、ADR-048 例9〜13 |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

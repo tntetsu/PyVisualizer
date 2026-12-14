@@ -23,7 +23,7 @@ function needList(name, heap, loc, one) {
 const emptyHeap = (loc) => new PyError('IndexError', '空のヒープから取り出そうとしました', loc);
 
 /** 新しい要素を pos から根の方へ上げる（CPython の _siftdown） */
-function siftdown(heap, start, pos, loc) {
+export function siftdown(heap, start, pos, loc) {
   const item = heap[pos];
   while (pos > start) {
     const parent = (pos - 1) >> 1;
@@ -35,7 +35,7 @@ function siftdown(heap, start, pos, loc) {
 }
 
 /** pos の要素を、小さい方の子を上げながら葉まで下ろし、最後に上げ直す（CPython の _siftup） */
-function siftup(heap, pos, loc) {
+export function siftup(heap, pos, loc) {
   const end = heap.length, start = pos, item = heap[pos];
   let child = 2 * pos + 1;
   while (child < end) {

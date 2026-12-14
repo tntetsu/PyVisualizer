@@ -189,7 +189,7 @@ test('ADR-007 例2：入力欄の行が足りないと EOFError になり、入�
 test('ADR-007 例3：import math が使え、用意していないモジュールは ModuleNotFoundError になる（使えるモジュールは ADR-013 で増やした）', () => {
   assert.deepEqual(output('import math\nfrom math import sqrt\nprint(math.floor(2.5), sqrt(2) ** 2 > 1.99)\n'), ['2 True']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re・sys・bisect・operator・threading です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041、sys は ADR-044、bisect・operator は ADR-045、threading はスレッドの ADR（ADR-048）で足した
+    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re・sys・bisect・operator・threading・queue・concurrent\.futures です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041、sys は ADR-044、bisect・operator は ADR-045、threading はスレッドの ADR（ADR-048）で足した
     return true;
   });
 });
@@ -454,7 +454,7 @@ test('ADR-013 例5：copy.copy は中のリストを共有し、copy.deepcopy �
 test('ADR-013 例6：statistics・string が使え、import できないモジュールは使えるモジュールの一覧を案内する', () => {
   assert.deepEqual(output('import statistics, string\nprint(statistics.mean([72, 88, 95]), statistics.median([3, 1, 2]), string.digits)\n'), ['85 2 0123456789']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re・sys・bisect・operator・threading です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041、sys は ADR-044、bisect・operator は ADR-045、threading はスレッドの ADR（ADR-048）で足した
+    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re・sys・bisect・operator・threading・queue・concurrent\.futures です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041、sys は ADR-044、bisect・operator は ADR-045、threading はスレッドの ADR（ADR-048）で足した
     return true;
   });
 });
@@ -1305,4 +1305,52 @@ test('ADR-048（ライブラリ）：デッドロックは runtime-error・Deadl
   const ok = runLib('import threading\n\n\ndef bad():\n    raise ValueError("boom")\n\n\nt = threading.Thread(target=bad)\nt.start()\nt.join()\nprint("after")\n');
   assert.equal(ok.status, 'ok');
   assert.deepEqual(ok.consoleLogs.map(l => [l.text, l.level]), [['Exception in thread Thread-1 (bad):', 'warn'], ['ValueError: boom', 'warn'], ['after', 'log']]);
+});
+
+// ADR-048 の段階 2：Event・Condition・Semaphore・queue・concurrent.futures（★9・★10 は案 a。田中さん 2026-12-15）
+test('ADR-048 例9：Queue の生産者と消費者は、満杯で put が待ち、空で get が待つので、いつも同じ順に交ざる', () => {
+  const src = 'import threading\nimport queue\n\nq = queue.Queue(maxsize=2)\n\n\n'
+    + 'def producer():\n    for i in range(4):\n        q.put(i)\n        print("put", i)\n    q.put(None)\n\n\n'
+    + 'def consumer():\n    while True:\n        x = q.get()\n        if x is None:\n            break\n        print("got", x)\n\n\n'
+    + 'p = threading.Thread(target=producer)\nc = threading.Thread(target=consumer)\np.start()\nc.start()\np.join()\nc.join()\n';
+  const dbg = new PyDebugger(src);
+  assert.deepEqual(joinConsoleLines(dbg.consoleLogs).map(l => l.text), ['put 0', 'put 1', 'got 0', 'got 1', 'put 2', 'put 3', 'got 2', 'got 3']);
+  // 満杯で待つ生産者の待ちの説明
+  assert.ok(dbg.trace.some(ev => ev.flows?.some(f => f.name === 'Thread-1 (producer)' && f.wait === 'Queue.put')));
+});
+
+test('ADR-048 例10：ThreadPoolExecutor のスレッドは本物と同じ名前の流れになり、main は Future.result で待つ', () => {
+  const src = 'from concurrent.futures import ThreadPoolExecutor\n\n\ndef square(x):\n    y = x * x\n    return y\n\n\n'
+    + 'with ThreadPoolExecutor(max_workers=2) as ex:\n    f = ex.submit(square, 3)\n    print(f.result())\n';
+  const dbg = new PyDebugger(src);
+  assert.deepEqual(joinConsoleLines(dbg.consoleLogs).map(l => l.text), ['9']);
+  const flows = dbg.trace.find(ev => ev.flows?.some(f => f.kind === 'thread')).flows;
+  assert.deepEqual(flows.map(f => [f.kind, f.name]), [['main', 'main'], ['thread', 'ThreadPoolExecutor-0_0']]);
+  assert.ok(dbg.trace.some(ev => ev.flows?.find(f => f.id === 1)?.wait === 'Future.result'));
+});
+
+test('ADR-048 例11（★9 案 a）：ex.map は list() でも動き、as_completed は for 文の各回で待つ。組み込みの関数で回すと、まだ終わっていなければ ★8 のエラー', () => {
+  const head = 'from concurrent.futures import ThreadPoolExecutor, as_completed\n\n\ndef square(x):\n    return x * x\n\n\nex = ThreadPoolExecutor(2)\n';
+  assert.deepEqual(joinConsoleLines(new PyDebugger(`${head}print(list(ex.map(square, [1, 2, 3])))\n`).consoleLogs).map(l => l.text), ['[1, 4, 9]']);
+  const loop = new PyDebugger(`${head}fs = [ex.submit(square, n) for n in [4, 5]]\nfor f in as_completed(fs):\n    print(f.result())\n`);
+  assert.deepEqual(joinConsoleLines(loop.consoleLogs).map(l => l.text), ['16', '25']);
+  assert.ok(loop.trace.some(ev => ev.flows?.find(f => f.id === 1)?.wait === 'as_completed'));
+  assert.throws(() => new PyDebugger(`${head}fs = [ex.submit(square, n) for n in [4, 5]]\nprint(list(as_completed(fs)))\n`),
+    /NotImplementedError: 組み込みの関数（map・sorted など）が呼ぶ関数や、ジェネレーター・コルーチンの中では、まだスレッドを止められません/);
+});
+
+test('ADR-048 例12：Event・Queue を待ったまま進めないときも、デッドロックの説明で止まる', () => {
+  const src = 'import threading\nimport queue\n\nq = queue.Queue()\nev = threading.Event()\n\n\ndef w():\n    ev.wait()\n\n\nt = threading.Thread(target=w)\nt.start()\nq.get()\n';
+  assert.throws(() => new PyDebugger(src), /どのスレッドも進めません（デッドロック）。待っているもの：MainThread → Queue\.get、Thread-1 \(w\) → Event\.wait/);
+  assert.equal(errorBox(src, 'en').replace(/ \(line \d+\)$/, ''),
+    'Deadlock: no thread can proceed (MainThread waits for Queue.get; Thread-1 (w) waits for Event.wait)');
+});
+
+test('ADR-048 例13：add_done_callback の関数の例外は、本物と同じく知らせて続ける。shutdown していない Executor もプログラムの終わりで終わる', () => {
+  const src = 'from concurrent.futures import ThreadPoolExecutor\n\n\ndef boom(f):\n    raise ValueError("cb")\n\n\n'
+    + 'ex = ThreadPoolExecutor(1)\nf = ex.submit(pow, 2, 5)\nf.add_done_callback(boom)\nprint(f.result())\n';
+  const logs = joinConsoleLines(new PyDebugger(src).consoleLogs);
+  assert.deepEqual(logs.map(l => [l.text, l.level]), [
+    ['exception calling callback for <Future state=finished returned int>', 'warn'], ['ValueError: cb', 'warn'], ['32', 'log'],
+  ]);
 });

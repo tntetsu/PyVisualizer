@@ -10,15 +10,18 @@
   - 作ったもの：src/engine/threads.js・race.js・lib/threading.js（Thread・Lock・RLock・current_thread など）、競合の候補の知らせ、`time.sleep` をスレッドの待ちに、デッドロック・スレッドの中の例外・daemon の打ち切りの文面（日英）、言語プロファイル（`thread`・見出し・`flowStacks`・`messages`）、サンプル 30_threads.py、tests/cases 13 本、ADR-048 例1〜8・ライブラリの例・ADR-015 例3（追記）、わざと壊す確認（mutation）の表に 5 通り。CI の画面のタグを `multilang-2026.12.12` に上げた
   - 前からのバグ：`obj.m(…)` を入れ子の駆動役で呼んでいて、メソッドの中で待てず、メソッドの再帰も約 550 段で止まっていた → 直した（`with` の `__enter__`・`__exit__` も。記録の深さと位置は前と同じ）
   - 確かめたこと（田中さん「流してください」で重い確認）：npm test 通過。compare-traces は 430 件のうち error_import_unknown の日英 2 件だけ違う（一覧に threading）。compare-tracking 228 本同じ。coverage:check 理由のない行 0（1 回目に出た 19 行は threads_lock_handoff.py と ADR-048 例4 の追加で埋めた）。わざと壊す確認（mutation）：1 回目は Lock を待つスレッドに渡す所の 1 通りを見逃した → 同じテストの追加で、流し直しで 20 通り検出。test:dom：28_generators・29_asyncio の流れを追うボタンの説明が「この流れ（スレッド・タスク・ジェネレーター）」に変わった（意図どおり）だけ
-- **push していないコミット**：7e782e1（引継ぎ）・702fc02・441b1ef（ADR-048 の案と決定）・7c5b6d7（段階 1）
-- **田中さん「１，２，３，すべて進めてください」（12-15）**：台帳 XR-053 に段階 1 を書いた（agentic-coding-notes 5c5e388。台帳は push しない）。0.1.22 の版上げをコミットした。compare-lib-release：0.1.21 との違いはスレッドの題材 13 本と error_import_unknown（一覧に threading）の日英 28 件だけ。版上げの後の確認：coverage:check 理由のない行 0、test:dom 30 本すべて同じ、わざと壊す確認（mutation）変わった 2 通り検出。続けて push・Release 0.1.22・公開（どれも田中さんの許可済み）
-- 依頼元（agentic-coding-notes のセッション「台帳のXR-029・037の完了状況」）は終わっていて知らせられなかった（12-15。いま動いているのは別のセッション 1 つだけ）。台帳 XR-053 の Python の段落（agentic-coding-notes で未コミット）に段階 1 が 7c5b6d7 で済んだことを足すかは、田中さんに尋ねる
+- **田中さん「１，２，３，すべて進めてください」（12-15）**：台帳 XR-053 に段階 1 を書いた（agentic-coding-notes 5c5e388。台帳は push しない）。0.1.22 の版上げをコミットした。compare-lib-release：0.1.21 との違いはスレッドの題材 13 本と error_import_unknown（一覧に threading）の日英 28 件だけ。版上げの後の確認：coverage:check 理由のない行 0、test:dom 30 本すべて同じ、わざと壊す確認（mutation）変わった 2 通り検出。push 済み（9583976 まで。CI 49396192819 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.22 、公開 run 49396618872 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.22.js は手元の配布物と同じ sha256）
+- 依頼元（agentic-coding-notes のセッション）は終わっていたので、知らせる代わりに、田中さんの許可で台帳 XR-053 に段階 1 を書いた（agentic-coding-notes 5c5e388。台帳は push しない）
 
 ### 次にやること
 
-1. push（4 つのコミット）・Release 0.1.22（compare-lib-release で 0.1.21 と比べてから。library.md の変更の記録）・公開は、田中さんの確認を取ってから
-2. 台帳 XR-053 への段階 1 の記録（上の「今の状態」）
-3. 段階 2（ADR-048 の ★1 の表：`Event`・`Condition`・`Semaphore`・`queue.Queue`・`concurrent.futures`）は段階 1 の後に田中さんと決める
+1. この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
+2. （済み）台帳 XR-053 への段階 1 の記録（agentic-coding-notes 5c5e388）
+3. **段階 2 をコミットした（push していない）**（田中さん「次へと進めてください」「進めてください」、12-15）：threads.js（Event・Condition・Semaphore・queue の待ち合わせ、main の終わりの処理 exitHooks）、lib/threading.js（Event・Condition・Semaphore・BoundedSemaphore）、lib/queue.js、lib/futures.js（ThreadPoolExecutor は CPython の thread.py と同じ手順・Future・as_completed・wait）、ドットを含む import、for 文が各回で待つ口（pyNextG）、with の終わりで待つ口（pyExitG）。★9（executor.map・as_completed の待ち方）・★10（既定の max_workers は 8）は案 a に決まった。前からのバグ：`str(KeyError("k"))` を `'k'` に、文が空のエラーを「Empty」だけに。tests/cases 9 本、サンプル 31_queue_pool.py、ADR-048 例9〜13、わざと壊す確認（mutation）の表に 6 通り
+   - 確かめたこと：npm test 通過。compare-traces は 458 件のうち 16 件が違い、すべて意図どおり（スレッドの題材 7 本は threading モジュールの中身が 4 つ増えただけ、error_import_unknown は一覧に queue・concurrent.futures）。compare-tracking 237 本同じ。coverage:check 理由のない行 0。test:dom 30 本すべて同じ（新しいサンプル 31 は比べる相手なし）。わざと壊す確認（mutation）見逃しなし
+   - 途中で直したこと：サンプル 31 とテストケース threads_executor.py は、CPython 側でプールのどのスレッドが仕事をするかが揺れたので sleep で決まるようにした。わざと壊す確認（mutation）が見逃した「空いているスレッドがあってもスレッドを足す」は、プールのスレッドの名前の一覧を表示して検出するようにした。coverage の抜け 12 行は threads_wait_for_join.py・error_futures_wait_return_when.py で埋めた
+   - 確認待ち：push・py-interpreter 0.1.23 の版上げと Release・公開（その回ごとに田中さんの確認を取る）。台帳 XR-053 への段階 2 の記録（許可があれば）
+   - scratchpad の HEAD の worktree（head2）は消した
 4. 次の候補：学期後に XR-001（作業ブランチのマージ）・XR-009（ハーネスの共有の置き場）
 
 ### 利用者とのやり取りで決まっていること

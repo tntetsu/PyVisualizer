@@ -86,7 +86,7 @@ function genexpRegions(source) {
 /** PyDebugger のトレースから、変数の状態の変化の列を作る */
 export function stateChanges(trace, source = null) {
   const regions = source ? genexpRegions(source) : [];
-  const usesThreads = !!source && /^\s*(?:import\s+threading\b|from\s+threading\s+import\b)/m.test(source);
+  const usesThreads = !!source && /^\s*(?:import\s+(?:threading|concurrent\.futures)\b|from\s+(?:threading|concurrent\.futures)\s+import\b)/m.test(source);
   /** イベントのスレッドの前置き（main は空） */
   const threadPrefix = (ev) => {
     const f = ev.flows?.find(x => x.id === ev.flow);

@@ -14,6 +14,8 @@ import { makeAsyncioModule } from './asyncio.js';
 import { makeEnumModule, makeDataclassesModule, makeAbcModule } from './lib/classlib.js';
 import { makeHeapqModule } from './lib/heapq.js';
 import { makeThreadingModule } from './lib/threading.js';
+import { makeQueueModule } from './lib/queue.js';
+import { makeFuturesModule, makeConcurrentModule } from './lib/futures.js';
 import { makeItertoolsModule } from './lib/itertools.js';
 import { makeFunctoolsModule } from './lib/functools.js';
 import { makeTypingModule, makeFutureModule } from './lib/typing.js';
@@ -182,17 +184,33 @@ const FACTORIES = {
   sys: makeSysModule,   // 標準入出力・exit・setrecursionlimit（ADR-044）
   bisect: makeBisectModule,   // 二分探索（ADR-045）
   operator: makeOperatorModule,   // 演算子の関数・itemgetter・attrgetter・methodcaller（ADR-045）
-  threading: makeThreadingModule,   // Thread・Lock・RLock（ADR-048 の段階 1）
+  threading: makeThreadingModule,   // Thread・Lock・RLock（ADR-048 の段階 1）・Event・Condition・Semaphore（段階 2）
+  queue: makeQueueModule,   // Queue・LifoQueue・PriorityQueue（ADR-048 の段階 2）
+  concurrent: makeConcurrentModule,   // パッケージ（下の concurrent.futures を入れる）
+  'concurrent.futures': makeFuturesModule,   // ThreadPoolExecutor・Future・as_completed・wait（ADR-048 の段階 2）
   __future__: makeFutureModule,   // from __future__ import annotations（型注釈は評価しないので、何もしない）
 };
 // 案内の一覧には __future__ を出さない（import はできる）
-export const AVAILABLE_MODULES = Object.keys(FACTORIES).filter(n => !n.startsWith('__'));
+// パッケージ（concurrent）は、その下のモジュール（concurrent.futures）の名前で並べる
+export const AVAILABLE_MODULES = Object.keys(FACTORIES).filter(n => !n.startsWith('__') && !Object.keys(FACTORIES).some(m => m.startsWith(`${n}.`)));
 
 /**
  * モジュールを読み込む。ないものは ModuleNotFoundError。
  * @param {object} [rt] 実行の状態（rt.modules に、この実行で読み込んだモジュールを覚える）
  */
 export function importModule(name, loc, rt = {}) {
+  // ドットを含む名前（concurrent.futures）：上のパッケージから順に読み込み、パッケージの属性に下のモジュールを入れる（CPython と同じ）
+  const dot = name.lastIndexOf('.');
+  if (dot > 0) {
+    const parent = importModule(name.slice(0, dot), loc, rt);
+    const m = importOne(name, loc, rt);
+    parent.attrs[name.slice(dot + 1)] = m;
+    return m;
+  }
+  return importOne(name, loc, rt);
+}
+
+function importOne(name, loc, rt) {
   if (!Object.prototype.hasOwnProperty.call(FACTORIES, name)) {
     throw new PyError('ModuleNotFoundError',
       `モジュール '${name}' は使えません（PyVisualizer で import できるのは ${AVAILABLE_MODULES.join('・')} です）`, loc);

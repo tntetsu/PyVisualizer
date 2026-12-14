@@ -75,6 +75,11 @@ export class Threads {
     this.race = new RaceDetector((r) => rt.recorder?.noteRace?.(r));
     /** main の捕まえられなかった例外（daemon でないスレッドが終わってから投げる） */
     this.mainError = null;
+    /** main が終わったときに呼ぶ処理（ThreadPoolExecutor が登録する）と、呼んだか */
+    this.exitHooks = [];
+    this.exited = false;
+    /** ThreadPoolExecutor-0・-1…の次の番号（CPython の ThreadPoolExecutor._counter） */
+    this.nextPool = 0;
   }
 
   /** スレッドが 2 つ以上あるか（time.sleep が止まる所になるか） */
@@ -112,6 +117,12 @@ export class Threads {
         out = { done: true };
       }
       if (out.done) this.#finish(th);
+      // main が終わったら、一度だけ終わりの処理を呼ぶ（CPython の threading._register_atexit：ThreadPoolExecutor のスレッドに
+      // 終わりの印を送る。ADR-048 の段階 2）
+      if (main.state === 'done' && !this.exited) {
+        this.exited = true;
+        for (const f of this.exitHooks) f();
+      }
       if (main.state === 'done' && this.list.every(x => x.daemon || x.state === 'done')) {
         this.#cutDaemons();
         if (this.mainError) throw this.mainError;
@@ -335,6 +346,169 @@ export class Threads {
       l.count = 1;
       this.#wake(next);
     }
+  }
+
+  // ── 段階 2：Event・Condition・Semaphore・queue（ADR-048 の段階 2） ─────────────────────────────
+
+  /** 持ち主の確かめ（Condition の wait・notify）：RLock は今のスレッドが持っている、Lock はロックされている（CPython の _is_owned） */
+  ownsLock(l) {
+    return l.reentrant ? l.count > 0 && l.holder === this.cur : l.count > 0;
+  }
+
+  /**
+   * 待ち合わせの列 list に入って、起こされるか timeout（秒。null は待ち続ける）が過ぎるまで止まる。
+   * 起こされたら true、時間切れなら false。wait・why は待ちの説明
+   */
+  * waitOn(list, timeout, wait, why, loc) {
+    const me = this.cur;
+    const entry = { th: me, woken: false };
+    list.push(entry);
+    const timer = timeout !== null ? this.#addTimer(me, timeout) : null;
+    yield* this.#block(wait, why, loc, () => {
+      const i = list.indexOf(entry);
+      if (i >= 0) list.splice(i, 1);
+      this.#dropTimer(timer);
+    });
+    return entry.woken;
+  }
+
+  /** 待ち合わせの列の先頭から n 個（null はすべて）を起こす。起こした数を返す */
+  wakeFrom(list, n = 1) {
+    const out = n === null ? list.splice(0) : list.splice(0, n);
+    for (const e of out) { e.woken = true; this.#wake(e.th); }
+    return out.length;
+  }
+
+  /** Event：フラグと、待っているスレッドの列 */
+  newEvent() { return { flag: false, waiters: [] }; }
+
+  /** event.wait(timeout)：フラグが立つまで待つ。戻り値はフラグ（時間切れなら False） */
+  * eventWait(ev, timeout, loc) {
+    if (!ev.flag && !(timeout !== null && timeout <= 0)) {
+      yield* this.waitOn(ev.waiters, timeout, 'Event.wait', { ja: 'Event の set()', en: 'Event.set()' }, loc);
+    }
+    if (ev.flag) this.race.acquire(this.cur, ev);
+    return ev.flag;
+  }
+
+  /** event.set()：フラグを立て、待っているスレッドをすべて起こす */
+  eventSet(ev) {
+    ev.flag = true;
+    this.race.release(this.cur, ev);
+    this.wakeFrom(ev.waiters, null);
+  }
+
+  /** Condition：ロック（newLock の物）と、wait しているスレッドの列 */
+  newCondition(lock) { return { lock, waiters: [] }; }
+
+  /**
+   * cond.wait(timeout)：ロックを手放して notify を待ち、ロックを取り直す（RLock は回数ごと戻す）。
+   * notify されたら True、時間切れなら False（CPython と同じ）
+   */
+  * condWait(c, timeout, loc) {
+    const l = c.lock;
+    if (!this.ownsLock(l)) throw new PyError('RuntimeError', 'ロックを持っていない Condition は wait() できません（with cond: の中で呼びます）', loc);
+    const saved = l.count;
+    l.count = 1;
+    this.release(l, loc);
+    const notified = timeout !== null && timeout <= 0 ? false
+      : yield* this.waitOn(c.waiters, timeout, 'Condition.wait', { ja: 'Condition の notify()', en: 'Condition.notify()' }, loc);
+    yield* this.acquire(l, true, null, loc);
+    l.count = saved;
+    if (notified) this.race.acquire(this.cur, c);
+    return notified;
+  }
+
+  /** cond.notify(n)・notify_all()（n は null）：wait している順に起こす（起きたスレッドは、ロックを取り直してから戻る） */
+  condNotify(c, n, loc) {
+    if (!this.ownsLock(c.lock)) throw new PyError('RuntimeError', 'ロックを持っていない Condition は notify() できません（with cond: の中で呼びます）', loc);
+    this.race.release(this.cur, c);
+    this.wakeFrom(c.waiters, n);
+  }
+
+  /** Semaphore・BoundedSemaphore：値と上限（BoundedSemaphore だけ）と、待っているスレッドの列 */
+  newSemaphore(value, bounded) { return { value, bound: bounded ? value : null, waiters: [] }; }
+
+  /** sem.acquire(blocking, timeout)：値が 0 なら、release() されるまで待つ。取れたら True */
+  * semAcquire(s, blocking, timeout, loc) {
+    if (s.value === 0) {
+      if (!blocking || (timeout !== null && timeout <= 0)) return false;
+      // release() が、待っている列の先頭に 1 つ渡す（値は増やさない）
+      const handed = yield* this.waitOn(s.waiters, timeout, 'Semaphore.acquire', { ja: 'Semaphore の release()', en: 'Semaphore.release()' }, loc);
+      if (!handed) return false;
+    } else s.value -= 1;
+    this.race.acquire(this.cur, s);
+    return true;
+  }
+
+  /** sem.release(n)：待っているスレッドに順に渡し、残りは値を増やす。BoundedSemaphore は上限を超えたら ValueError */
+  semRelease(s, n, loc) {
+    if (s.bound !== null && s.value + n > s.bound) throw new PyError('ValueError', 'BoundedSemaphore を、acquire() した回数より多く release() しました', loc);
+    this.race.release(this.cur, s);
+    for (let i = 0; i < n; i++) {
+      if (!this.wakeFrom(s.waiters, 1)) s.value += 1;
+    }
+  }
+
+  /**
+   * queue.Queue・LifoQueue・PriorityQueue：中身（items）は呼ぶ側（lib/queue.js）が入れ方・取り出し方を決める。
+   * ここは待ち合わせだけ：入れるのを待つ列・取るのを待つ列・join() の列と、終わっていない仕事の数
+   */
+  newQueue(maxsize) { return { items: [], maxsize, getters: [], putters: [], joiners: [], unfinished: 0 }; }
+
+  /**
+   * 入れられるまで待つ（満杯なら）。block が偽、または timeout が過ぎたら false（呼ぶ側が queue.Full を投げる）。
+   * 入れたら put(items) を呼び、取るのを待っているスレッドを 1 つ起こす
+   */
+  * queuePut(q, put, block, timeout, loc) {
+    const full = () => q.maxsize > 0 && q.items.length >= q.maxsize;
+    if (full()) {
+      if (!block) return false;
+      const end = timeout !== null ? this.now + timeout : null;
+      while (full()) {
+        const left = end !== null ? end - this.now : null;
+        if (left !== null && left <= 0) return false;
+        yield* this.waitOn(q.putters, left, 'Queue.put', { ja: 'Queue の空き', en: 'room in the Queue' }, loc);
+      }
+    }
+    put(q.items);
+    q.unfinished += 1;
+    this.race.release(this.cur, q);
+    this.wakeFrom(q.getters, 1);
+    return true;
+  }
+
+  /** 取れるまで待つ（空なら）。取れなければ { ok: false }（呼ぶ側が queue.Empty を投げる）。取ったら、入れるのを待っているスレッドを 1 つ起こす */
+  * queueGet(q, take, block, timeout, loc) {
+    if (!q.items.length) {
+      if (!block) return { ok: false };
+      const end = timeout !== null ? this.now + timeout : null;
+      while (!q.items.length) {
+        const left = end !== null ? end - this.now : null;
+        if (left !== null && left <= 0) return { ok: false };
+        yield* this.waitOn(q.getters, left, 'Queue.get', { ja: 'Queue に入る物', en: 'an item in the Queue' }, loc);
+      }
+    }
+    const value = take(q.items);
+    this.race.acquire(this.cur, q);
+    this.wakeFrom(q.putters, 1);
+    return { ok: true, value };
+  }
+
+  /** q.task_done()：終わっていない仕事を 1 つ減らし、0 になったら join() しているスレッドをすべて起こす */
+  queueTaskDone(q, loc) {
+    if (q.unfinished <= 0) throw new PyError('ValueError', 'task_done() を、get() した回数より多く呼びました', loc);
+    q.unfinished -= 1;
+    this.race.release(this.cur, q);
+    if (q.unfinished === 0) this.wakeFrom(q.joiners, null);
+  }
+
+  /** q.join()：入れた物がすべて task_done() されるまで待つ */
+  * queueJoin(q, loc) {
+    while (q.unfinished > 0) {
+      yield* this.waitOn(q.joiners, null, 'Queue.join', { ja: 'Queue の task_done()', en: 'Queue.task_done()' }, loc);
+    }
+    this.race.acquire(this.cur, q);
   }
 
   /** 読み書き（データ競合の候補。★3 案 a：共有する変数・属性・添字） */

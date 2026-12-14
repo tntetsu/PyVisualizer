@@ -20,7 +20,8 @@
 3. **段階 2 をコミットした（push していない）**（田中さん「次へと進めてください」「進めてください」、12-15）：threads.js（Event・Condition・Semaphore・queue の待ち合わせ、main の終わりの処理 exitHooks）、lib/threading.js（Event・Condition・Semaphore・BoundedSemaphore）、lib/queue.js、lib/futures.js（ThreadPoolExecutor は CPython の thread.py と同じ手順・Future・as_completed・wait）、ドットを含む import、for 文が各回で待つ口（pyNextG）、with の終わりで待つ口（pyExitG）。★9（executor.map・as_completed の待ち方）・★10（既定の max_workers は 8）は案 a に決まった。前からのバグ：`str(KeyError("k"))` を `'k'` に、文が空のエラーを「Empty」だけに。tests/cases 9 本、サンプル 31_queue_pool.py、ADR-048 例9〜13、わざと壊す確認（mutation）の表に 6 通り
    - 確かめたこと：npm test 通過。compare-traces は 458 件のうち 16 件が違い、すべて意図どおり（スレッドの題材 7 本は threading モジュールの中身が 4 つ増えただけ、error_import_unknown は一覧に queue・concurrent.futures）。compare-tracking 237 本同じ。coverage:check 理由のない行 0。test:dom 30 本すべて同じ（新しいサンプル 31 は比べる相手なし）。わざと壊す確認（mutation）見逃しなし
    - 途中で直したこと：サンプル 31 とテストケース threads_executor.py は、CPython 側でプールのどのスレッドが仕事をするかが揺れたので sleep で決まるようにした。わざと壊す確認（mutation）が見逃した「空いているスレッドがあってもスレッドを足す」は、プールのスレッドの名前の一覧を表示して検出するようにした。coverage の抜け 12 行は threads_wait_for_join.py・error_futures_wait_return_when.py で埋めた
-   - 確認待ち：push・py-interpreter 0.1.23 の版上げと Release・公開（その回ごとに田中さんの確認を取る）。台帳 XR-053 への段階 2 の記録（許可があれば）
+   - 田中さん「進めてください」（12-15）で、push・0.1.23 の版上げと Release・公開・台帳 XR-053 への記録を進めている。dab2aa7 は push 済み
+   - 0.1.23 の版上げ（コミットしていない）：compare-lib-release は 0.1.22 と 28 件違い、すべて意図どおり（段階 2 の題材 11 本、error_import_unknown、RLock の repr が owner=0 になった 2 本）。変更の記録に書いた。版上げの後の確認：coverage:check 理由のない行 0、test:dom 31 本すべて同じ、わざと壊す確認（mutation）変わった 2 通り検出。版上げをコミットした。台帳 XR-053 に段階 2 を書いた（agentic-coding-notes 2a9b365。台帳は push しない）。続けて push・Release・公開
    - scratchpad の HEAD の worktree（head2）は消した
 4. 次の候補：学期後に XR-001（作業ブランチのマージ）・XR-009（ハーネスの共有の置き場）
 

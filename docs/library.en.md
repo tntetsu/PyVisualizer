@@ -16,7 +16,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.22.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.23.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 Download `py-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/PyVisualizer/releases) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './py-interpreter-0.1.22.js';
+import { run } from './py-interpreter-0.1.23.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 `py-interpreter-cli-X.Y.Z.mjs` in the Releases (one file with the library bundled in).
 
 ```bash
-node py-interpreter-cli-0.1.22.mjs program.py                  # print the output
-node py-interpreter-cli-0.1.22.mjs program.py input.txt        # input() reads input.txt line by line
-node py-interpreter-cli-0.1.22.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
+node py-interpreter-cli-0.1.23.mjs program.py                  # print the output
+node py-interpreter-cli-0.1.23.mjs program.py input.txt        # input() reads input.txt line by line
+node py-interpreter-cli-0.1.23.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
 ```
 
 | Option | Meaning |
@@ -72,7 +72,7 @@ Only the following exports are promised. The engine's internals (the internal re
 | `repr(value)` | The same string as Python's `repr()` |
 | `typeName(value)` | The same string as Python's `type(x).__name__` |
 | `traceToJSON(trace, options?)` | Convert a whole trace into JSON-ready form (for storing learning logs) |
-| `VERSION` | The version (`'0.1.22'`) |
+| `VERSION` | The version (`'0.1.23'`) |
 | `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (tag and commit of the shared core, PyVisualizer commit) |
 
 ### run(source, options?)
@@ -300,6 +300,7 @@ Old versions are not patched (a fix is a new PATCH). The contents behind a pinne
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.1.23 | 2026-12-15 | Added `Event`, `Condition`, `Semaphore` and `BoundedSemaphore` to `threading`, plus `queue` (`Queue`, `LifoQueue`, `PriorityQueue`, `Empty`, `Full`) and `concurrent.futures` (`ThreadPoolExecutor`, `Future`, `as_completed`, `wait`; threads are created and named by the same steps as CPython, default `max_workers` is 8). Imports of the form `import a.b`. `str(KeyError("k"))` is now `'k'` as in CPython (previously `k`). The repr of an unlocked `RLock` now shows `owner=0` as in CPython (previously `owner=None`). Because the `threading` module has more members, the module value in traces of programs that import it changes. The list of importable modules in the error message now includes `queue` and `concurrent.futures`. Stage 2 of [ADR-048](adr/ADR-048-threads.md) (Japanese) |
 | 0.1.22 | 2026-12-15 | Added `threading` (`Thread`, `Lock`, `RLock`, `current_thread`, `main_thread`, `active_count`, `enumerate`). Threads switch only where execution stops (in a fixed order), and `time.sleep` uses the virtual clock (0 seconds yields). Threads become execution flows (`flow`, kind `thread` in `flows`). When no thread can proceed, `error.type` is `'Deadlock'`. An uncaught exception in a thread is written to the output with `level: 'warn'`. Recursion through a method taken from an object (`obj.m(…)`) now goes up to 1000 levels as in CPython (previously `RecursionError` at about 550). [ADR-048](adr/ADR-048-threads.md), addendum to [ADR-015](adr/ADR-015-evaluator-trampoline.md) (Japanese) |
 | 0.1.21 | 2026-12-14 | The message of `exit("text")` or `sys.exit("text")` is written to the output with `level: 'warn'` (CPython writes it to standard error; previously nothing was written). Error messages now name C-implemented types with their module, as CPython does (`datetime.date`, `datetime.time`, `datetime.timedelta`, `re.Pattern`, `re.Match`, `_io.TextIOWrapper`; previously `date` and so on). `type(x).__name__`, `typeName()` and the value JSON are unchanged (`date`). Messages of caught exceptions shown in the trace change accordingly. [ADR-047](adr/ADR-047-exit-message-and-c-type-names.md) |
 | 0.1.20 | 2026-12-14 | Added `sys` (`readline()`, `read()`, `readlines()` and `for line in sys.stdin` on `stdin`, `write()` on `stdout` and `stderr`, `exit()`, `setrecursionlimit()`, `getrecursionlimit()`, `maxsize`, `argv`; `sys.stdin` continues reading the same `stdin` lines as `input()` and writes the lines read to the output; `sys.stderr` output has `level: 'warn'`; [ADR-044](adr/ADR-044-sys.md)), `bisect` and `operator` (`itemgetter`, `attrgetter`, `methodcaller` and the operator functions; [ADR-045](adr/ADR-045-bisect-operator.md)). Added `datetime.time` and `time()` / `combine(date, time)` on `datetime` ([ADR-046](adr/ADR-046-datetime-time.md)). `aiter`, `anext` (previously `NameError`) and `functools.partialmethod` (previously `ImportError`) raise `NotImplemented` when used. The list of importable modules in the error message now includes `sys`, `bisect` and `operator`. The trace shape and value JSON shape are the same as 0.1.19 |

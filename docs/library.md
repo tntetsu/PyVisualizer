@@ -16,7 +16,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.18.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.19.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 [GitHub の Release](https://github.com/tntetsu/PyVisualizer/releases) から `py-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './py-interpreter-0.1.18.js';
+import { run } from './py-interpreter-0.1.19.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 Release の `py-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node py-interpreter-cli-0.1.18.mjs program.py                  # 出力を表示する
-node py-interpreter-cli-0.1.18.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
-node py-interpreter-cli-0.1.18.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
+node py-interpreter-cli-0.1.19.mjs program.py                  # 出力を表示する
+node py-interpreter-cli-0.1.19.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
+node py-interpreter-cli-0.1.19.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -72,7 +72,7 @@ node py-interpreter-cli-0.1.18.mjs program.py --trace out.json # トレースを
 | `repr(value)` | Python の `repr()` と同じ文字列 |
 | `typeName(value)` | Python の `type(x).__name__` と同じ文字列 |
 | `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
-| `VERSION` | 版（`'0.1.18'`） |
+| `VERSION` | 版（`'0.1.19'`） |
 | `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、PyVisualizer のコミット） |
 
 ### run(source, options?)
@@ -298,6 +298,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | 版 | 日付 | 内容 |
 |---|---|---|
+| 0.1.19 | 2026-12-14 | f 文字列の入れ子の書式指定（`f"{x:>{w}.{p}f}"`。書式指定は値の後・`!r` の前に作る。[ADR-042](adr/ADR-042-fstring-nested-spec.md)）。書式化で、自作のクラスの `__format__` を呼ぶようにした（書式指定が空でも。前は黙って `str()`）。`date`・`datetime` の書式指定は `strftime` の書式（`f"{d:%Y/%m/%d}"`。前は `NotImplemented`）。`None`・リスト・`__format__` のないインスタンスに書式指定を付けると CPython と同じ `TypeError: unsupported format string passed to NoneType.__format__`（前は黙って通した）。書式のエラーの種類・英語の文面・検査の順を CPython と同じにした（`Unknown format code 'd' for object of type 'float'`・`Cannot specify ',' with 's'.` など）。`z` の指定、`format(1e20, "#")` の `1.e+20`（[ADR-043](adr/ADR-043-format-dunder.md)）。直したもの：括弧のないジェネレーター式の受け手が組のとき（`sum(v for k, v in d.items())`）に読み取りが止まらなかった（ほかの引数と並べたら `SyntaxError: Generator expression must be parenthesized`）。トレースの形・値の JSON の形は 0.1.18 と同じ（`__format__` を持つ自作のクラスの値を書式化すると、`__format__` のフレームが出る） |
 | 0.1.18 | 2026-12-14 | `json`（`dumps`・`loads`・`JSONDecodeError`。読めない JSON の文面・位置・属性は CPython と同じ。[ADR-040](adr/ADR-040-json.md)）と `re`（正規表現。構文・照合・`re.error` の文面と位置は CPython と同じ。フラグはただの `int`。[ADR-041](adr/ADR-041-re.md)）を import できるようにした。`frozenset` と集合のメソッドの残り（[ADR-039](adr/ADR-039-frozenset.md)）、`slice` と自作のクラスの `__getitem__`・`__setitem__`・`__delitem__`（[ADR-038](adr/ADR-038-slice-and-subscript-methods.md)）、`%` 書式の `%(name)s`（[ADR-037](adr/ADR-037-percent-mapping.md)）。直したもの：括弧で次の行に続く見出しの行（`for x in [1,\n 2]:`）が `SyntaxError` になっていた、`repr()` が印字できない文字をそのまま出していた（CPython と同じく `\x00`・`\ufeff` の形に）、文字列リテラルの `\U` と 8 進のエスケープを読んでいなかった。トレースの形・値の JSON の形は 0.1.17 と同じ（`frozenset` は `set` と同じ形で `type` が `frozenset`、`slice` は repr の写し、`re` の Pattern・Match は組み込みのクラスのインスタンス） |
 | 0.1.17 | 2026-12-14 | `dir()` に組み込みの値と型（`int`・`float`・`bool`・`str`・`list`・`tuple`・`dict`・`set`・`None`・`range`）・組み込みの例外とそれを基底にした自作の例外・dataclass・抽象基底クラス・列挙型（`Enum`）のクラスとメンバーを渡せるようにした（前は `NotImplemented`）。名前の並びは CPython 3.12 と同じ。`dir(object())` が `__dict__`・`__module__`・`__weakref__` を含めて返していたのを直した（0.1.16 のバグ。CPython と同じ 24 個にした）。関数・`int`・`str` を混ぜた列挙型・名前付きタプル・`__slots__` のあるクラスは `NotImplemented`（文面が変わる）。トレースの形・値の JSON の形は 0.1.16 と同じ。[ADR-036](adr/ADR-036-dir-builtins.md) |
 | 0.1.16 | 2026-12-14 | 辞書の表示の中の `**` 展開（`{**defaults, **options}`）を使えるようにした（前は `SyntaxError`）。`f(**obj)` も `keys()` と `__getitem__` を持つ物を受け取る（前は辞書だけ）。`**` の後ろが辞書でなければ CPython と同じ `TypeError: 'list' object is not a mapping`。`dir(obj)` を自作のクラス・そのインスタンス・モジュールに使えるようにした（前は `NotImplemented`）。名前の並びは CPython 3.12 と同じで、`__dir__` があればその結果を並べ替えたもの（モジュールはエンジンにある名前だけ）。組み込みの値・dataclass・例外・列挙型などは `NotImplemented`（文面が変わる）。`dir()` に引数を 2 つ渡すと CPython と同じ `TypeError`。トレースの形・値の JSON の形は 0.1.15 と同じ。[ADR-034](adr/ADR-034-dict-unpacking.md)・[ADR-035](adr/ADR-035-dir-object.md) |

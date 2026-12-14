@@ -4,6 +4,7 @@
  *   node scripts/compare-lib-release.mjs                  # いちばん新しい Release の版と比べる（gh で取ってくる）
  *   node scripts/compare-lib-release.mjs --base 0.1.0     # 版を指定する
  *   node scripts/compare-lib-release.mjs --base <file.js> # 手元の配布物と比べる
+ *   node scripts/compare-lib-release.mjs --skip <名前,…>  # 前の版で止まらないプログラムを除く（前の版のバグで読み取りが終わらないときなど。除いた名前を表示する）
  *
  * 全部の題材とテストのプログラム（samples/・tests/cases/）を、英語と日本語で実行し、結果の状態・出力・エラー・イベントの数・
  * humanStep の止まる所・traceToJSON の形のトレースを比べる。違いがあれば、新しい版を出すときに PATCH（形が変わったら MINOR）を上げ、
@@ -76,7 +77,11 @@ async function main() {
   try {
     const baseLib = await import(pathToFileURL(resolve(base)).href);
     console.log(`前：${baseLib.VERSION}（${base}）／ 後：今のソース（${current.VERSION}）`);
-    const diffs = compareLibs(baseLib, current);
+    const j = args.indexOf('--skip');
+    const skip = new Set(j >= 0 ? args[j + 1].split(',') : []);
+    const list = programs().filter(p => !skip.has(p.name));
+    if (skip.size) console.log(`除いたもの：${[...skip].join('・')}（${programs().length - list.length} 本）`);
+    const diffs = compareLibs(baseLib, current, list);
     for (const d of diffs) {
       console.log(`✗ ${d.name}：${d.fields.join('・')} が違う`);
       if (d.fields.includes('output')) console.log(`    前：${JSON.stringify(d.before.output).slice(0, 200)}\n    後：${JSON.stringify(d.after.output).slice(0, 200)}`);
@@ -84,7 +89,7 @@ async function main() {
       if (d.fields.includes('stops')) console.log(`    止まる所の数：${d.before.stops.length} → ${d.after.stops.length}`);
       if (d.fields.includes('events')) console.log(`    イベントの数：${d.before.events} → ${d.after.events}`);
     }
-    const total = programs().length * 2;
+    const total = list.length * 2;
     console.log(diffs.length ? `${diffs.length} 件が違う（全 ${total} 件）。新しい版を出すなら、docs/library.md の変更の記録に書く` : `${total} 件すべて同じ`);
     process.exitCode = diffs.length ? 1 : 0;
   } finally {

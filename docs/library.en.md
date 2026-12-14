@@ -16,7 +16,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.18.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.19.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 Download `py-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/PyVisualizer/releases) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './py-interpreter-0.1.18.js';
+import { run } from './py-interpreter-0.1.19.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 `py-interpreter-cli-X.Y.Z.mjs` in the Releases (one file with the library bundled in).
 
 ```bash
-node py-interpreter-cli-0.1.18.mjs program.py                  # print the output
-node py-interpreter-cli-0.1.18.mjs program.py input.txt        # input() reads input.txt line by line
-node py-interpreter-cli-0.1.18.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
+node py-interpreter-cli-0.1.19.mjs program.py                  # print the output
+node py-interpreter-cli-0.1.19.mjs program.py input.txt        # input() reads input.txt line by line
+node py-interpreter-cli-0.1.19.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
 ```
 
 | Option | Meaning |
@@ -72,7 +72,7 @@ Only the following exports are promised. The engine's internals (the internal re
 | `repr(value)` | The same string as Python's `repr()` |
 | `typeName(value)` | The same string as Python's `type(x).__name__` |
 | `traceToJSON(trace, options?)` | Convert a whole trace into JSON-ready form (for storing learning logs) |
-| `VERSION` | The version (`'0.1.18'`) |
+| `VERSION` | The version (`'0.1.19'`) |
 | `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (tag and commit of the shared core, PyVisualizer commit) |
 
 ### run(source, options?)
@@ -298,6 +298,7 @@ Old versions are not patched (a fix is a new PATCH). The contents behind a pinne
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.1.19 | 2026-12-14 | Nested format specs in f-strings (`f"{x:>{w}.{p}f}"`; the spec is built after the value and before `!r`; [ADR-042](adr/ADR-042-fstring-nested-spec.md)). Formatting now calls `__format__` of user classes (even with an empty spec; previously it silently used `str()`). Format specs for `date` and `datetime` are `strftime` formats (`f"{d:%Y/%m/%d}"`; previously `NotImplemented`). A format spec on `None`, a list or an instance without `__format__` raises the same `TypeError: unsupported format string passed to NoneType.__format__` as CPython (previously it was accepted). The exception types, English messages and order of checks for format errors now match CPython (`Unknown format code 'd' for object of type 'float'`, `Cannot specify ',' with 's'.`, etc.). The `z` option, and `1.e+20` for `format(1e20, "#")` ([ADR-043](adr/ADR-043-format-dunder.md)). Fixed: a parenthesis-free generator expression with a tuple target (`sum(v for k, v in d.items())`) made parsing hang (with other arguments it is now `SyntaxError: Generator expression must be parenthesized`). The trace shape and value JSON shape are the same as 0.1.18 (formatting a value of a user class with `__format__` adds a `__format__` frame) |
 | 0.1.18 | 2026-12-14 | `json` (`dumps`, `loads`, `JSONDecodeError`; messages, positions and attributes for invalid JSON match CPython; [ADR-040](adr/ADR-040-json.md)) and `re` (regular expressions; syntax, matching, and `re.error` messages and positions match CPython; flags are plain `int`s; [ADR-041](adr/ADR-041-re.md)) can be imported. Added `frozenset` and the remaining set methods ([ADR-039](adr/ADR-039-frozenset.md)), `slice` and `__getitem__`/`__setitem__`/`__delitem__` on user classes ([ADR-038](adr/ADR-038-slice-and-subscript-methods.md)), and `%(name)s` in `%` formatting ([ADR-037](adr/ADR-037-percent-mapping.md)). Fixed: a header line continued inside brackets (`for x in [1,\n 2]:`) raised `SyntaxError`; `repr()` printed non-printable characters as is (now `\x00`, `\ufeff` as in CPython); `\U` and octal escapes in string literals were not read. The trace format and the value JSON shape are the same as 0.1.17 (`frozenset` has the `set` shape with `type` `frozenset`, `slice` is a repr copy, and `re` Pattern and Match objects are instances of built-in classes) |
 | 0.1.17 | 2026-12-14 | `dir()` now works for built-in values and types (`int`, `float`, `bool`, `str`, `list`, `tuple`, `dict`, `set`, `None`, `range`), built-in exceptions and user-defined exceptions based on them, dataclasses, ABCs, and enum (`Enum`) classes and members (before, `NotImplemented`). The names are the same as CPython 3.12. Fixed `dir(object())`, which also listed `__dict__`, `__module__` and `__weakref__` (a bug in 0.1.16; it now lists the same 24 names as CPython). Functions, enums mixed with `int` or `str`, named tuples and classes with `__slots__` raise `NotImplemented` (with a new message). The trace format and the value JSON shape are the same as 0.1.16. [ADR-036](adr/ADR-036-dir-builtins.md) |
 | 0.1.16 | 2026-12-14 | `**` unpacking in a dict display (`{**defaults, **options}`) now works (before, `SyntaxError`). `f(**obj)` also takes objects with `keys()` and `__getitem__` (before, only a dict). A non-mapping after `**` raises `TypeError: 'list' object is not a mapping`, as in CPython. `dir(obj)` now works for a user-defined class, its instances and modules (before, `NotImplemented`). The names are the same as CPython 3.12, and a `__dir__` method's result is sorted (a module lists only the names the engine has). Built-in values, dataclasses, exceptions, enums and so on raise `NotImplemented` (with a new message). `dir()` with two arguments raises `TypeError`, as in CPython. The trace format and the value JSON shape are the same as 0.1.15. [ADR-034](adr/ADR-034-dict-unpacking.md), [ADR-035](adr/ADR-035-dir-object.md) |

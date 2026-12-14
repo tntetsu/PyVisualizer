@@ -13,7 +13,7 @@
 
 ### 次にやること
 
-1. ADR-042・043 の push・Release（0.1.19）・公開は田中さんの確認を取ってから
+1. **0.1.19（田中さん「進めてください」で push・Release・公開）**：版上げ（compare-lib-release：0.1.18 との違いは新しいテストケース 5 本 × 日英の 10 件だけ。semantics_genexp_tuple_target は 0.1.18 で読み取りが止まらないので --skip で除いた。--skip はこのとき足した）→ 重い確認 → コミット → push・CI → Release py-interpreter-v0.1.19 → 公開（**途中**）
 2. 次の候補：import os.path のようなドットを含むモジュール名、async ジェネレーター・async の内包表記・aiter／anext、dataclass の kw_only・slots と field の kw_only・metadata、functools.partialmethod、vars() のクラス・モジュール、dir() の関数、datetime.time など。sys・os などのモジュールも候補
 
 ### 利用者とのやり取りで決まっていること

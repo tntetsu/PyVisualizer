@@ -238,7 +238,6 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | Async comprehensions | `async def f(y):\n    return [x async for x in y]` | SyntaxError (not supported) |
 | Complex numbers | `x = 1j` | SyntaxError (not supported) |
 | The `@` operator | `x = a @ b` | SyntaxError (not supported) |
-| `**` unpacking in dicts | `d = {**a}` | SyntaxError (not supported) |
 | Module names with dots | `import os.path` | SyntaxError (not supported) |
 | `metaclass` other than `ABCMeta` | `class A(metaclass=M): pass` | NotImplemented (not supported) |
 | `Flag`, `IntFlag`, and the form `Enum("C", "A B")` | `from enum import Flag\nclass N(Flag):\n    ONE = 1` | NotImplemented (not supported) |

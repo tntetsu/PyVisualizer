@@ -819,6 +819,7 @@ export function parse(src) {
       case 'DictionaryExpression': {
         const inner = c.filter(k => !isTok(k, '{', '}'));
         const entries = splitBy(inner, [',']).filter(g => g.length).map(g => {
+          if (g.length === 2 && isTok(g[0], '**')) return { spread: expr(g[1]) };   // {**a, "k": 1}（ADR-034）
           if (g.length !== 3) unsupported('辞書の ** 展開', g[0]);
           return { key: expr(g[0]), value: expr(g[2]) };
         });

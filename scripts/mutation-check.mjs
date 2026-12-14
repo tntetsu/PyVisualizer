@@ -217,8 +217,8 @@ const MUTATIONS = [
   // dict.update のキーワード引数・組の並び（ADR-031）
   { name: 'dict.update：キーワード引数を入れない', file: 'src/engine/builtins.js',
     from: '  for (const [k, v] of Object.entries(kwargs ?? {})) dictSet(d, k, v, loc);', to: '', test: 'tests/oracle.test.js' },
-  { name: 'dict.update：keys() を持つ物を辞書として読まない（キーを組として読む）', file: 'src/engine/builtins.js',
-    from: "    else if (isInstance(src) && classLookup(src.cls, 'keys') !== undefined) {", to: '    else if (false) {', test: 'tests/oracle.test.js' },
+  { name: 'dict.update・{**a}：keys() を持つ物を辞書として読まない', file: 'src/engine/builtins.js',
+    from: "  if (!(isInstance(src) && classLookup(src.cls, 'keys') !== undefined)) return null;", to: '  if (true) return null;', test: 'tests/oracle.test.js' },
   { name: 'dict.update：組の並びの何番目かを数えない（いつも 0 番目と書く）', file: 'src/engine/builtins.js',
     from: '        dictSet(d, kv[0], kv[1], loc);\n        i++;', to: '        dictSet(d, kv[0], kv[1], loc);', test: 'tests/oracle.test.js' },
 
@@ -231,6 +231,10 @@ const MUTATIONS = [
     from: "  Object.defineProperty(b, 'set', { value(k, v) { const r = proto.set.call(this, k, v); refresh(); return r; }, configurable: true });", to: '', test: 'tests/oracle.test.js' },
   { name: '__name__ を "__main__" にしない', file: 'src/engine/interpreter.js',
     from: "  if (name === '__name__') return '__main__';", to: '', test: 'tests/oracle.test.js' },
+
+  // 辞書の ** 展開（ADR-034）
+  { name: '{**a}：** の前の組を先に入れない（{"size": 9, **d} で size が 9 のまま）', file: 'src/engine/interpreter.js',
+    from: '          flush();\n          const m = yield ev(e.spread);', to: '          const m = yield ev(e.spread);', test: 'tests/oracle.test.js' },
 
   // functools.singledispatchmethod（ADR-033）
   { name: 'singledispatchmethod：@register で self の型注釈を見る（self の次の引数を見ない）', file: 'src/engine/lib/functools.js',

@@ -19,7 +19,7 @@ import {
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, contains, pyCloneHook, PyTraceback, mixinValue,
   PyIterator, PyGenerator, PyCoroutine, setGeneratorResume,
 } from './values.js';
-import { BUILTINS, getAttr, setAttr, delAttr, formatValue, percentFormat } from './builtins.js';
+import { BUILTINS, getAttr, setAttr, delAttr, formatValue, percentFormat, mappingEntries } from './builtins.js';
 import {
   PyClass, ObjectClass, isClass, isInstance, isExceptionClass, isException, makeInstance, makeException,
   classLookup, PyRaise, toPyException, setInvoker, EXCEPTIONS, callSpecial,
@@ -1604,8 +1604,9 @@ function* _eval(node, env, rt, depth, callDepth) {
         else if (a.type === 'SpreadElement') args.push(...iterate(yield ev(a.argument), a.loc));
         else if (a.type === 'KeywordSpreadElement') {
           const d2 = yield ev(a.argument);
-          if (!isDict(d2)) throw new PyError('TypeError', `** の後ろは辞書でなければなりません（${typeName(d2)}）`, a.loc);
-          for (const [k, v] of dictEntries(d2)) {
+          const entries = mappingEntries(d2, a.loc);   // keys() を持つ物も（CPython と同じ。ADR-034）
+          if (!entries) throw new PyError('TypeError', `** の後ろは辞書でなければなりません（${typeName(d2)}）`, a.loc);
+          for (const [k, v] of entries) {
             if (!isStr(k)) throw new PyError('TypeError', 'キーワード引数の名前は文字列でなければなりません', a.loc);
             kwargs[k] = v;
           }
@@ -1681,6 +1682,21 @@ function* _eval(node, env, rt, depth, callDepth) {
     }
     case 'DictExpression': {
       const d2 = makeDict();
+      if (node.entries.some(e => e.spread)) {
+        // {**a, "k": v}：CPython と同じく、** の前までの組を入れてから ** の中身を入れる（評価と入れる順は左から）
+        let pairs = [];
+        const flush = () => { for (const [k, v, loc] of pairs) dictSet(d2, k, v, loc); pairs = []; };
+        for (const e of node.entries) {
+          if (!e.spread) { pairs.push([yield ev(e.key), yield ev(e.value), e.key.loc]); continue; }
+          flush();
+          const m = yield ev(e.spread);
+          const entries = mappingEntries(m, e.spread.loc);
+          if (!entries) throw new PyError('TypeError', `辞書の ** の後ろは辞書でなければなりません（${typeName(m)}）`, e.spread.loc);
+          for (const [k, v] of entries) dictSet(d2, k, v, e.spread.loc);
+        }
+        flush();
+        return d2;
+      }
       if (node.entries.length * 2 > 30) {
         for (const { key, value } of node.entries) {
           const k = yield ev(key);

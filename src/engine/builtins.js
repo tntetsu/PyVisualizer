@@ -894,6 +894,21 @@ function globalsDict(root, loc) {
 }
 
 /**
+ * 辞書として読める物（辞書・keys() を持つインスタンス）の [キー, 値] の並び。読めない物は null。
+ * keys() を持つ物は、keys() のキーごとに obj[キー] を引く（CPython と同じ。dict.update・{**a}・f(**a)。ADR-031・ADR-034）
+ */
+export function mappingEntries(src, loc) {
+  if (isDict(src)) return dictEntries(src);
+  if (!(isInstance(src) && classLookup(src.cls, 'keys') !== undefined)) return null;
+  const out = [];
+  for (const k of iterate(callSpecial(src, 'keys'), loc)) {
+    if (classLookup(src.cls, '__getitem__') === undefined) throw new PyError('TypeError', `${typeName(src)} には [ ] で添字を付けられません`, loc);
+    out.push([k, callSpecial(src, '__getitem__', [k])]);
+  }
+  return out;
+}
+
+/**
  * dict(...)・d.update(...) の中身：辞書か (キー, 値) の組の並びを 1 つと、キーワード引数を、この順に d に入れる（CPython と同じ）。
  * 組の並びの要素が並びでない・長さが 2 でないときの文面は、何番目の要素かを書く（CPython：dictionary update sequence element #0 ...）
  */
@@ -901,14 +916,9 @@ function dictUpdateFrom(d, args, kwargs, fname, loc) {
   if (args.length > 1) throw new PyError('TypeError', `${fname}() は位置引数を 1 個までしか受け取りません（${args.length} 個渡されました）`, loc);
   if (args.length) {
     const src = args[0];
-    if (isDict(src)) dictEntries(src).forEach(([k, v]) => dictSet(d, k, v, loc));
-    else if (isInstance(src) && classLookup(src.cls, 'keys') !== undefined) {
-      // keys() を持つ物は辞書として読む：keys() のキーごとに src[キー]（CPython と同じ）
-      for (const k of iterate(callSpecial(src, 'keys'), loc)) {
-        if (classLookup(src.cls, '__getitem__') === undefined) throw new PyError('TypeError', `${typeName(src)} には [ ] で添字を付けられません`, loc);
-        dictSet(d, k, callSpecial(src, '__getitem__', [k]), loc);
-      }
-    } else {
+    const entries = mappingEntries(src, loc);
+    if (entries) entries.forEach(([k, v]) => dictSet(d, k, v, loc));
+    else {
       let i = 0;
       for (const pair of iterate(src, loc)) {
         let kv;

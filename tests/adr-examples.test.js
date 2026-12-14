@@ -935,3 +935,18 @@ test('ADR-033 例3：classmethod に重ねる形は「まだ対応していま�
   const src = 'from functools import singledispatchmethod\nclass A:\n    @singledispatchmethod\n    @classmethod\n    def make(cls, x):\n        return x\n';
   assert.equal(errorBox(src, 'en'), 'NotImplemented: singledispatchmethod over classmethod or staticmethod is not supported yet (line 3)');
 });
+
+// ── ADR-034：辞書の ** 展開 ─────────────
+test('ADR-034 例1：{**defaults, **options} で辞書をまとめられ、後に書いたキーが勝つ', () => {
+  const src = 'defaults = {"color": "red", "size": 1}\noptions = {"size": 3}\nprint({**defaults, **options}, {**defaults, "size": 0})\n';
+  assert.deepEqual(output(src), ["{'color': 'red', 'size': 3} {'color': 'red', 'size': 0}"]);
+});
+
+test('ADR-034 例2：keys() と __getitem__ を持つ自作のクラスも ** で展開できる（関数の呼び出しの ** も）', () => {
+  const src = 'class Pairs:\n    def keys(self):\n        return ["u"]\n    def __getitem__(self, k):\n        return k * 2\ndef show(**kw):\n    return kw\nprint({**Pairs()}, show(**Pairs()))\n';
+  assert.deepEqual(output(src), ["{'u': 'uu'} {'u': 'uu'}"]);
+});
+
+test('ADR-034 例3：** の後ろが辞書でないと TypeError', () => {
+  assert.equal(errorBox('pairs = [("a", 1)]\nd = {**pairs}\n', 'en'), "TypeError: 'list' object is not a mapping (line 2)");
+});

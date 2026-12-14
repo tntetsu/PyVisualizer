@@ -172,6 +172,7 @@ const PATTERNS = [
     () => 'maximum recursion depth exceeded'],
   [null, /^関数の呼び出しが深くなりすぎたため停止しました（組み込み関数（map・sorted など）に渡した関数や特殊メソッド（__str__ など）の中から呼び出しを重ねる再帰は、このツールでは Python 本体より浅い所で止まります）$/,
     () => 'maximum recursion depth exceeded (in this tool, recursion that keeps calling through functions passed to built-in functions (map, sorted, ...) or special methods such as __str__ stops earlier than in Python itself)'],
+  [null, /^辞書の \*\* の後ろは辞書でなければなりません（(.*)）$/s, (t) => `'${t}' object is not a mapping`],   // {**a}（ADR-034）
   [null, /^\*\* の後ろは辞書でなければなりません（(.*)）$/s, (t) => `argument after ** must be a mapping, not ${t}`],
   [null, /^キーワード引数の名前は文字列でなければなりません$/, () => 'keywords must be strings'],
   [null, /^(.*)\(\) の引数は (\d+) 個ですが、(\d+) 個渡されました$/s,

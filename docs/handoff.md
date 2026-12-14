@@ -2,7 +2,7 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-15。スレッド（threading）の段階 1。ADR-048）
+## 0. 最新（2026-12-15。スレッド（threading）の段階 1・段階 2。ADR-048）
 
 ### 今の状態
 
@@ -21,7 +21,7 @@
    - 確かめたこと：npm test 通過。compare-traces は 458 件のうち 16 件が違い、すべて意図どおり（スレッドの題材 7 本は threading モジュールの中身が 4 つ増えただけ、error_import_unknown は一覧に queue・concurrent.futures）。compare-tracking 237 本同じ。coverage:check 理由のない行 0。test:dom 30 本すべて同じ（新しいサンプル 31 は比べる相手なし）。わざと壊す確認（mutation）見逃しなし
    - 途中で直したこと：サンプル 31 とテストケース threads_executor.py は、CPython 側でプールのどのスレッドが仕事をするかが揺れたので sleep で決まるようにした。わざと壊す確認（mutation）が見逃した「空いているスレッドがあってもスレッドを足す」は、プールのスレッドの名前の一覧を表示して検出するようにした。coverage の抜け 12 行は threads_wait_for_join.py・error_futures_wait_return_when.py で埋めた
    - 田中さん「進めてください」（12-15）で、push・0.1.23 の版上げと Release・公開・台帳 XR-053 への記録を進めている。dab2aa7 は push 済み
-   - 0.1.23 の版上げ（コミットしていない）：compare-lib-release は 0.1.22 と 28 件違い、すべて意図どおり（段階 2 の題材 11 本、error_import_unknown、RLock の repr が owner=0 になった 2 本）。変更の記録に書いた。版上げの後の確認：coverage:check 理由のない行 0、test:dom 31 本すべて同じ、わざと壊す確認（mutation）変わった 2 通り検出。版上げをコミットした。台帳 XR-053 に段階 2 を書いた（agentic-coding-notes 2a9b365。台帳は push しない）。続けて push・Release・公開
+   - 0.1.23 の版上げ（コミットしていない）：compare-lib-release は 0.1.22 と 28 件違い、すべて意図どおり（段階 2 の題材 11 本、error_import_unknown、RLock の repr が owner=0 になった 2 本）。変更の記録に書いた。版上げの後の確認：coverage:check 理由のない行 0、test:dom 31 本すべて同じ、わざと壊す確認（mutation）変わった 2 通り検出。版上げをコミットした（c2884b7）。台帳 XR-053 に段階 2 を書いた（agentic-coding-notes 2a9b365。台帳は push しない）。push 済み（c2884b7 まで。CI 49407429366・49409672025 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.23 、公開 run 49410872076 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.23.js は手元の配布物と同じ sha256、画面にサンプル「Queue and thread pool」が入っている）。この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
    - scratchpad の HEAD の worktree（head2）は消した
 4. 次の候補：学期後に XR-001（作業ブランチのマージ）・XR-009（ハーネスの共有の置き場）
 

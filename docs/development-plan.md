@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-034 -->
+<!-- 反映済み: ADR-035 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -144,6 +144,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **locals()・globals()・引数のない vars()・dir()、__name__**（2026-12-14〜） | 関数の中の `locals()` は呼び出しごとに 1 つの辞書を呼ぶたびに合わせ直す（CPython 3.12。内包表記の中は内包表記の変数も）。`globals()` は書くと変数に届き、変数を書くと合わせ直す辞書。`dir()` は名前を並べ替えたもの。`__name__` は `'__main__'`。モジュールの最上位にはモジュールの名前（`__builtins__` など）を入れない。`dir(obj)`・クラスの本体の `locals()` はまだ | [ADR-032](adr/ADR-032-locals-globals-dir.md)、`builtins.js` の `namespaceDict`・`functionLocals`・`globalsDict` | `tests/cases/` の 2 本が、出力・英語のメッセージ（変数の状態の変化は 1 本）まで CPython と同じ |
 | **functools.singledispatchmethod**（2026-12-14〜） | メソッドの self の次の引数の型で、register した関数を選ぶ。インスタンスから引くと関数（CPython 3.12 と同じく bound method ではない。`register` も持つ）。登録は singledispatch と同じ表で、派生クラスの本体の `@Base.m.register` は基底にも効く。classmethod・staticmethod に重ねる形はまだ | [ADR-033](adr/ADR-033-singledispatchmethod.md)、`src/engine/lib/functools.js` の `PySingleDispatchMethod`・`builtins.js` の `fromClass` | `tests/cases/` の 2 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
 | **辞書の ** 展開**（2026-12-14〜） | `{**a, "k": 1, **b}`（CPython と同じく、`**` の前までの組を入れてから中身を入れる）。`**` の後ろは辞書か `keys()` と `__getitem__` を持つ物（関数の呼び出しの `f(**obj)` も同じ読み方にした）。辞書でなければ CPython と同じ `TypeError` | [ADR-034](adr/ADR-034-dict-unpacking.md)、`interpreter.js` の `DictExpression`・`builtins.js` の `mappingEntries` | `tests/cases/` の 2 本が、出力・英語のメッセージ・変数の状態の変化まで CPython と同じ |
+| **dir(obj)**（2026-12-14〜） | 自作のクラス・そのインスタンスは CPython 3.12 と同じ名前の並び（`object` の 24 個・`__dict__`・`__module__`・`__weakref__`・MRO のクラスの属性・型注釈があれば `__annotations__`・インスタンスの属性）。`__dir__` があればその結果を並べ替えたもの。モジュールはエンジンにある名前だけ。組み込みの値・dataclass・例外・列挙型・抽象基底クラス・`__slots__` のあるクラスはまだ | [ADR-035](adr/ADR-035-dir-object.md)、`builtins.js` の `dirOf`・`classDirNames` | `tests/cases/` の 2 本が、出力・英語のメッセージ（変数の状態の変化は 1 本）まで CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

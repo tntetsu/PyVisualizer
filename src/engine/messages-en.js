@@ -209,7 +209,9 @@ const PATTERNS = [
   ['ImportError', /^モジュール '(.*)' に (.*) はありません$/s, (m, n) => `cannot import name '${n}' from '${m}'`],
   [null, /^vars\(\) の引数には __dict__ のあるもの（インスタンスなど）を渡します$/, () => 'vars() argument must have __dict__ attribute'],   // ADR-027
   [null, /^singledispatchmethod を classmethod・staticmethod に重ねる形はまだ対応していません$/, () => 'singledispatchmethod over classmethod or staticmethod is not supported yet'],
-  [null, /^dir\(\) に引数を渡す形はまだ対応していません$/,       () => 'dir() with an argument is not supported yet'],
+  [null, /^dir\(\) に組み込みの値（(.+)）を渡す形はまだ対応していません$/, (t) => `dir() of a built-in value ('${t}') is not supported yet`],
+  [null, /^dir\(\) にクラス (\S+) とそのインスタンスを渡す形はまだ対応していません（.*）$/s,
+    (c) => `dir() of class '${c}' or its instances is not supported yet (dataclasses, exceptions, enums, ABCs, classes with __slots__, etc.)`],
   [null, /^クラスの本体の中の (\S+)\(\) はまだ対応していません$/, (f) => `${f}() in a class body is not supported yet`],
   [null, /^globals\(\) に文字列でないキー（(.*)）を入れる形はまだ対応していません$/s, (k) => `non-string key ${k} in globals() is not supported yet`],
   [null, /^vars\(\) に(クラス|モジュール|列挙型のメンバー)を渡す形はまだ対応していません$/, (w) => `vars() of a ${{'クラス': 'class', 'モジュール': 'module', '列挙型のメンバー': 'enum member'}[w]} is not supported yet`],

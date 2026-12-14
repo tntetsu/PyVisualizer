@@ -586,9 +586,10 @@ export const BUILTINS = {
   // 名前の一覧：locals()・globals()・dir()（ADR-032）
   locals: def('locals', (args, _k, ctx) => { argCount('locals', args, 0, 0, ctx.loc); return namespaceDict(ctx.env, 'locals', ctx.loc); }),
   globals: def('globals', (args, _k, ctx) => { argCount('globals', args, 0, 0, ctx.loc); return globalsDict(rootEnv(ctx.env), ctx.loc); }),
-  dir: def('dir', (args, _k, ctx) => {
-    if (args.length) throw new PyError('NotImplemented', 'dir() に引数を渡す形はまだ対応していません', ctx.loc);
-    return [...namespaceDict(ctx.env, 'dir', ctx.loc).keys].sort();
+  dir: def('dir', (args, kwargs, ctx) => {
+    if (!args.length) return [...namespaceDict(ctx.env, 'dir', ctx.loc).keys].sort();
+    if (args.length > 1) throw new PyError('TypeError', `dir() は位置引数を 1 個までしか受け取りません（${args.length} 個渡されました）`, ctx.loc);
+    return dirOf(args[0], kwargs, ctx);   // 属性の名前の一覧（ADR-035）
   }),
   // vars(obj)：インスタンスの __dict__（ADR-027）。引数なしは locals() と同じ（ADR-032）。クラス・モジュールはまだ扱わない
   vars: def('vars', (args, kwargs, ctx) => {
@@ -802,6 +803,48 @@ const STR_METHODS = {
   removeprefix: (s, [p]) => (s.startsWith(p) ? s.slice(p.length) : s),
   removesuffix: (s, [p]) => (p && s.endsWith(p) ? s.slice(0, -p.length) : s),
 };
+
+// ── dir(obj)（ADR-035） ─────────────────────────────────────────────────────
+
+/** CPython 3.12 の dir(object()) の名前（object の属性。版で変わる） */
+const OBJECT_DIR = ['__class__', '__delattr__', '__dir__', '__doc__', '__eq__', '__format__', '__ge__', '__getattribute__',
+  '__getstate__', '__gt__', '__hash__', '__init__', '__init_subclass__', '__le__', '__lt__', '__ne__', '__new__', '__reduce__',
+  '__reduce_ex__', '__repr__', '__setattr__', '__sizeof__', '__str__', '__subclasshook__'];
+
+/** 組み込みのクラス（object を除く）を基底に持たず、dataclass・抽象基底クラス・__slots__ でもない自作のクラスか */
+const plainUserClass = (cls) => cls.mro.every(c => c === ObjectClass
+  || (!c.builtin && !c.dataclassFields && !c.isABC && !c.enumMembers && !Object.prototype.hasOwnProperty.call(c.attrs, '__slots__')));
+
+/** dir(クラス) の名前：object の名前、__dict__・__module__・__weakref__、MRO のクラスの属性（型注釈があれば __annotations__） */
+function classDirNames(cls, loc) {
+  if (!plainUserClass(cls)) throw new PyError('NotImplemented', `dir() にクラス ${cls.name} とそのインスタンスを渡す形はまだ対応していません（dataclass・例外・列挙型・抽象基底クラス・__slots__ のあるクラスなど）`, loc);
+  const names = new Set([...OBJECT_DIR, '__dict__', '__module__', '__weakref__']);
+  for (const c of cls.mro) {
+    if (c === ObjectClass) continue;
+    for (const k of Object.keys(c.attrs)) names.add(k);
+    if (c.annotations?.length) names.add('__annotations__');
+  }
+  return names;
+}
+
+/**
+ * dir(obj)：自作のクラス・そのインスタンス・モジュールの属性の名前を並べ替えたリスト。
+ * インスタンスのクラスに __dir__ があれば、それを呼んで並べ替える（CPython と同じ）。
+ * モジュールは、エンジンにある名前だけ（CPython の __doc__・__loader__ などは入れない）
+ */
+function dirOf(obj, kwargs, ctx) {
+  if (isInstance(obj) && classLookup(obj.cls, '__dir__') !== undefined) {
+    return sortItems([...iterate(callSpecial(obj, '__dir__'), ctx.loc)], {}, ctx);
+  }
+  if (isModule(obj)) return Object.keys(obj.attrs).sort();
+  if (isClass(obj)) return [...classDirNames(obj, ctx.loc)].sort();
+  if (isInstance(obj)) {
+    const names = classDirNames(obj.cls, ctx.loc);
+    for (const k of Object.keys(obj.attrs)) names.add(k);
+    return [...names].sort();
+  }
+  throw new PyError('NotImplemented', `dir() に組み込みの値（${typeName(obj)}）を渡す形はまだ対応していません`, ctx.loc);
+}
 
 // ── locals()・globals()・vars()・dir()（ADR-032） ──────────────────────────────
 

@@ -916,8 +916,8 @@ test('ADR-032 例3：if __name__ == "__main__": の中が実行される', () =>
   assert.deepEqual(output('if __name__ == "__main__":\n    print("main", __name__)\n'), ['main __main__']);
 });
 
-test('ADR-032 例4：dir() に引数を渡す形は「まだ対応していません」', () => {
-  assert.equal(errorBox('print(dir([1]))\n', 'en'), 'NotImplemented: dir() with an argument is not supported yet (line 1)');
+test('ADR-032 例4（ADR-035 で変更）：dir() に組み込みの値を渡す形は「まだ対応していません」', () => {
+  assert.equal(errorBox('print(dir([1]))\n', 'en'), "NotImplemented: dir() of a built-in value ('list') is not supported yet (line 1)");
 });
 
 // ── ADR-033：functools.singledispatchmethod ─────────────
@@ -949,4 +949,24 @@ test('ADR-034 例2：keys() と __getitem__ を持つ自作のクラスも ** �
 
 test('ADR-034 例3：** の後ろが辞書でないと TypeError', () => {
   assert.equal(errorBox('pairs = [("a", 1)]\nd = {**pairs}\n', 'en'), "TypeError: 'list' object is not a mapping (line 2)");
+});
+
+// ── ADR-035：dir(obj) ─────────────
+test('ADR-035 例1：自作のクラスのインスタンスの属性とメソッドの名前が並ぶ', () => {
+  const src = 'class Point:\n    def __init__(self):\n        self.x = 1\n        self.y = 2\n    def move(self):\n        pass\np = Point()\nprint([n for n in dir(p) if not n.startswith("_")], dir(p)[:2])\n';
+  assert.deepEqual(output(src), ["['move', 'x', 'y'] ['__class__', '__delattr__']"]);
+});
+
+test('ADR-035 例2：クラスに __dir__ があれば、その結果を並べ替えたもの', () => {
+  const src = 'class Box:\n    def __dir__(self):\n        return ["size", "open"]\nprint(dir(Box()))\n';
+  assert.deepEqual(output(src), ["['open', 'size']"]);
+});
+
+test('ADR-035 例3：組み込みの値を渡す形は「まだ対応していません」', () => {
+  assert.equal(errorBox('print(dir("abc"))\n', 'en'), "NotImplemented: dir() of a built-in value ('str') is not supported yet (line 1)");
+});
+
+test('ADR-035 例4：dataclass を渡す形は「まだ対応していません」', () => {
+  const src = 'from dataclasses import dataclass\n@dataclass\nclass P:\n    x: int\nprint(dir(P(1)))\n';
+  assert.equal(errorBox(src, 'en'), "NotImplemented: dir() of class 'P' or its instances is not supported yet (dataclasses, exceptions, enums, ABCs, classes with __slots__, etc.) (line 5)");
 });

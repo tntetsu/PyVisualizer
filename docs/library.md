@@ -246,7 +246,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `type` 文 | `type X = int` | SyntaxError（not supported） |
 | ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
 | ファイルを使う `json.dump`・`json.load`、`json` の `cls=` | `import json\njson.dump([1], None)` | NotImplemented（not supported） |
-| 次の 18 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing`・`json`・`re` | `import os` | ModuleNotFoundError |
+| 次の 21 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing`・`json`・`re`・`sys`・`bisect`・`operator` | `import os` | ModuleNotFoundError |
 | 正規表現の `\N{名前}` | `import re\nre.compile(r"\N{EM DASH}")` | NotImplemented（not supported） |
 | `eval`・`exec`・`compile` | `eval("1")` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
@@ -257,13 +257,14 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | 関数・`int`・`str` を混ぜた列挙型・名前付きタプル・`__slots__` のあるクラスなどを渡す `dir()` | `dir(print)` | NotImplemented（not supported） |
 | クラス・モジュールを渡す `vars()` | `class A:\n    pass\nvars(A)` | NotImplemented（not supported） |
 | `ascii` | `ascii("a")` | NameError |
-| `aiter`・`anext` | `anext(it)` | NameError |
+| `aiter`・`anext` | `anext(iter([]))` | NotImplemented（not supported） |
 
-ほかに、`breakpoint`・`help` などの対話用の組み込み関数もない。使えるモジュールの中でも、`functools.partialmethod` はない（ImportError）。
+ほかに、`breakpoint`・`help` などの対話用の組み込み関数もない。使えるモジュールの中でも、`functools.partialmethod` は使うと NotImplemented、`sys.stdin.buffer`・`sys.path`・`sys.version_info` などはない。
 
 扱いが CPython と違うもの：
 
-- `input()` で読んだ行が出力に入る（CPython に標準入力をパイプで渡したときは入らない。自動採点で CPython の出力と比べるときは、読んだ行を除く）
+- `input()`・`sys.stdin` で読んだ行が出力に入る（CPython に標準入力をパイプで渡したときは入らない。自動採点で CPython の出力と比べるときは、読んだ行を除く）。`sys.stderr` に書いたものは出力に `level: 'warn'` で入る。`sys.argv` は `['main.py']`（[ADR-044](adr/ADR-044-sys.md)）
+- `datetime` の型の名前は、エラーの文面で `date`・`datetime`・`time`・`timedelta`（CPython は `datetime.date` など。[ADR-046](adr/ADR-046-datetime-time.md)）
 - モジュールの最上位の `globals()`・`locals()`・`vars()`・`dir()` には、プログラムで定義した名前だけが入る（CPython は `__name__`・`__builtins__` などのモジュールの名前も入る）
 - モジュールを渡す `dir(math)` には、エンジンにある名前だけが入る（CPython は `__doc__`・`__loader__` などと、エンジンにまだない関数も入る）。`dir()` に出る名前（`__sizeof__`・例外の `__traceback__` など）には、`getattr()` で引けないものがある。組み込みの値・例外の名前は CPython 3.12 のもの（[ADR-035](adr/ADR-035-dir-object.md)・[ADR-036](adr/ADR-036-dir-builtins.md)）
 - 列挙型の `__members__` は辞書（CPython は `mappingproxy`）、`dataclasses.fields()` の `Field` は名前だけを持つ（`Field(name='x')`）。dataclass の作った `__init__` はトレースにフレームを作らない（[ADR-021](adr/ADR-021-enum-dataclasses-abc.md)）
@@ -276,7 +277,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | 事柄 | 内容 |
 |---|---|
-| 呼び出しの深さ | CPython と同じ 1000 段で `RecursionError`。ただし、組み込み関数（`map`・`sorted` など）に渡した関数や特殊メソッド（`__str__` など）の中から呼び出しを重ねる再帰は、ホストの JavaScript のスタックで止まる（Node で約 500 段） |
+| 呼び出しの深さ | CPython と同じ 1000 段で `RecursionError`（`sys.setrecursionlimit()` で変えられる）。ただし、組み込み関数（`map`・`sorted` など）に渡した関数や特殊メソッド（`__str__` など）の中から呼び出しを重ねる再帰は、ホストの JavaScript のスタックで止まる（Node で約 500 段） |
 | 実行の長さ | `maxSteps`（既定 100,000 イベント）で止まる。トレースはすべてメモリに持つので、大きくすると多くのメモリを使う |
 | 決まらない値 | 種のない `random`、`time.time()`・`datetime.now()` は実行ごとに変わる。同じ結果がほしいときは `random.seed(整数)` を使う（CPython と同じ乱数の列になる） |
 | `time.sleep()` | 待たずに、時刻だけを進める |

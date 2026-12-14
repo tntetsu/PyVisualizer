@@ -425,7 +425,7 @@ function attrName(name, loc) {
 }
 
 /** exit()・quit()：SystemExit を送出する（捕まえられなければ、そこで実行を終える） */
-function exitProgram(args, ctx) {
+export function exitProgram(args, ctx) {
   const exc = makeException(EXCEPTIONS.SystemExit, args.length ? [args[0]] : []);
   throw new PyRaise(exc, ctx.loc, 'SystemExit');
 }
@@ -758,6 +758,9 @@ export const BUILTINS = {
   open: def('open', (_a, _k, ctx) => {   // ファイルは使えない（ADR-012 で with を入れたので、名前がないエラーより分かりやすくする）
     throw new PyError('NotImplemented', 'open() によるファイルの読み書きはまだ対応していません（データはプログラムの中に書いてください）', ctx.loc);
   }),
+  // aiter・anext は今は扱わない（2026-12-14、田中さん。名前がないエラーより分かりやすくする。ADR-044）
+  aiter: def('aiter', (_a, _k, ctx) => { throw new PyError('NotImplemented', 'aiter() はまだ対応していません', ctx.loc); }),
+  anext: def('anext', (_a, _k, ctx) => { throw new PyError('NotImplemented', 'anext() はまだ対応していません', ctx.loc); }),
   exit: def('exit', (args, _k, ctx) => exitProgram(args, ctx)),
   quit: def('quit', (args, _k, ctx) => exitProgram(args, ctx)),
   input: def('input', (args, _k, ctx) => {

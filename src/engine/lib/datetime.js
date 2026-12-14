@@ -89,6 +89,9 @@ export const DateClass = builtinClass('date', [ObjectClass], (d) => `${A(d).year
 export const DatetimeClass = builtinClass('datetime', [DateClass],
   (d) => ['year', 'month', 'day', 'hour', 'minute', 'second', 'microsecond'].map(k => A(d)[k]).join(','));
 
+export const TimeClass = builtinClass('time', [ObjectClass], (t) => ['hour', 'minute', 'second', 'microsecond'].map(k => A(t)[k]).join(','));   // ADR-046
+
+const isTime = (v) => isInstance(v) && v.cls === TimeClass;
 const isTd = (v) => isInstance(v) && v.cls === TimedeltaClass;
 const isDt = (v) => isInstance(v) && v.cls === DatetimeClass;
 const isDate = (v) => isInstance(v) && v.cls === DateClass;
@@ -141,8 +144,9 @@ function nowDatetime(rt, loc) {
 // ── 書式（strftime・strptime。C ロケール） ─────────────────────────────────────
 
 function fields(v) {
-  const a = A(v);
-  const dt = isDt(v);
+  // time は日付の部分を 1900-01-01 とする（CPython と同じ。ADR-046）
+  const a = isTime(v) ? { year: 1900, month: 1, day: 1, ...A(v) } : A(v);
+  const dt = isDt(v) || isTime(v);
   return {
     y: a.year, m: a.month, d: a.day,
     H: dt ? a.hour : 0, M: dt ? a.minute : 0, S: dt ? a.second : 0, f: dt ? a.microsecond : 0,
@@ -229,6 +233,7 @@ const cmpKey = (a, b) => {
   if (isDt(a) && isDt(b)) return [dtMicro(a), dtMicro(b)];
   if (isDate(a) && isDate(b)) return [BigInt(dateOrd(a)), BigInt(dateOrd(b))];
   if (isTd(a) && isTd(b)) return [tdMicro(a), tdMicro(b)];
+  if (isTime(a) && isTime(b)) return [timeMicro(a), timeMicro(b)];
   return null;
 };
 const comparisons = {
@@ -336,7 +341,38 @@ Object.assign(DatetimeClass.attrs, comparisons, {
   now: classmethod(def('now', (_a, _k, ctx) => nowDatetime(ctx.rt, ctx.loc))),
   strptime: classmethod(def('strptime', ([, s, fmt], _k, ctx) => strptime(s, fmt, ctx.loc))),
   combine: classmethod(def('combine', ([, d, t], _k, ctx) => makeDatetime(A(d).year, A(d).month, A(d).day,
-    ...(isDt(t) ? TIME_KEYS.map(k => A(t)[k]) : [0, 0, 0, 0]), ctx.loc))),
+    ...(isDt(t) || isTime(t) ? TIME_KEYS.map(k => A(t)[k]) : [0, 0, 0, 0]), ctx.loc))),
+  time: def('time', ([self], _k, ctx) => makeTime(...TIME_KEYS.map(k => A(self)[k]), ctx.loc)),
+});
+
+// ── time（ADR-046） ──────────────────────────────────────────────────────────
+
+const timeMicro = (t) => ((A(t).hour * 60 + A(t).minute) * 60 + A(t).second) * 1000000 + A(t).microsecond;
+const timeIso = (t) => `${pad(A(t).hour)}:${pad(A(t).minute)}:${pad(A(t).second)}${A(t).microsecond ? `.${pad(A(t).microsecond, 6)}` : ''}`;
+function makeTime(h, mi, s, us, loc) {
+  checkTime(h, mi, s, us, loc);
+  const inst = makeInstance(TimeClass);
+  inst.attrs = { hour: h, minute: mi, second: s, microsecond: us };
+  return inst;
+}
+
+Object.assign(TimeClass.attrs, comparisons, {
+  __init__: def('__init__', ([self, ...args], kwargs, ctx) => {
+    const t = TIME_KEYS.map((k, i) => intArg(args[i] ?? kwargs[k] ?? 0, k, ctx.loc));
+    checkTime(...t, ctx.loc);
+    self.attrs = { hour: t[0], minute: t[1], second: t[2], microsecond: t[3] };
+    return null;
+  }),
+  __repr__: def('__repr__', ([self]) => {
+    const parts = TIME_KEYS.map(k => A(self)[k]);
+    while (parts.length > 2 && parts[parts.length - 1] === 0) parts.pop();   // 0 の秒・マイクロ秒は省く（CPython と同じ）
+    return `datetime.time(${parts.join(', ')})`;
+  }),
+  __str__: def('__str__', ([self]) => timeIso(self)),
+  isoformat: def('isoformat', ([self]) => timeIso(self)),
+  strftime: def('strftime', ([self, fmt]) => strftime(self, fmt)),
+  __format__: def('__format__', ([self, fmt]) => (fmt ? strftime(self, fmt) : str(self))),
+  replace: def('replace', ([self], kwargs, ctx) => makeTime(...TIME_KEYS.map(k => intArg(kwargs[k] ?? A(self)[k], k, ctx.loc)), ctx.loc)),
 });
 
 // ── timedelta ────────────────────────────────────────────────────────────────
@@ -411,7 +447,7 @@ Object.assign(TimedeltaClass.attrs, comparisons, {
 
 /** datetime モジュールの属性 */
 export const makeDatetimeModule = () => ({
-  date: DateClass, datetime: DatetimeClass, timedelta: TimedeltaClass, MINYEAR: 1, MAXYEAR: 9999,
+  date: DateClass, datetime: DatetimeClass, time: TimeClass, timedelta: TimedeltaClass, MINYEAR: 1, MAXYEAR: 9999,
 });
 
 // ── time モジュール ──────────────────────────────────────────────────────────

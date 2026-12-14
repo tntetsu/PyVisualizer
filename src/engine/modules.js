@@ -2,7 +2,7 @@
  * modules.js — import できるモジュール（ADR-007・ADR-013）
  *
  * math・random・time・datetime・collections・copy・statistics・string・asyncio（ADR-020）・enum・dataclasses・abc（ADR-021）・
- * heapq（ADR-013 の追記）・itertools・functools・typing・__future__（ADR-022）・json（ADR-040）・re（ADR-041）。
+ * heapq（ADR-013 の追記）・itertools・functools・typing・__future__（ADR-022）・json（ADR-040）・re（ADR-041）・sys（ADR-044）・bisect・operator（ADR-045）。
  * モジュールは PyModule（名前と属性）。スナップショットでは参照を保持する。
  * random（乱数の状態）・time（仮の時計）は実行ごとに状態を持つので、モジュールは実行ごとに作り、
  * 同じ実行の中では同じものを返す（import を 2 回しても同じモジュール）。
@@ -18,6 +18,9 @@ import { makeFunctoolsModule } from './lib/functools.js';
 import { makeTypingModule, makeFutureModule } from './lib/typing.js';
 import { makeJsonModule } from './lib/json.js';
 import { makeReModule } from './lib/re.js';
+import { makeSysModule } from './lib/sys.js';
+import { makeBisectModule } from './lib/bisect.js';
+import { makeOperatorModule } from './lib/operator.js';
 import { BUILTINS } from './builtins.js';
 import {
   PyError, makeFloat, floatPow, floatToRatio, ratioToFloat, isInt, isBool, isNum, num, normInt, intOp, typeName, iterate,
@@ -175,6 +178,9 @@ const FACTORIES = {
   typing: () => makeTypingModule(BUILTINS),
   json: makeJsonModule,   // dumps・loads（ADR-040）
   re: makeReModule,   // 正規表現（ADR-041）
+  sys: makeSysModule,   // 標準入出力・exit・setrecursionlimit（ADR-044）
+  bisect: makeBisectModule,   // 二分探索（ADR-045）
+  operator: makeOperatorModule,   // 演算子の関数・itemgetter・attrgetter・methodcaller（ADR-045）
   __future__: makeFutureModule,   // from __future__ import annotations（型注釈は評価しないので、何もしない）
 };
 // 案内の一覧には __future__ を出さない（import はできる）

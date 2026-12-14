@@ -285,7 +285,7 @@ export function binop(op, a, b, loc) {
   throw new PyError('TypeError', `「${op}」は ${typeName(a)} と ${typeName(b)} の組み合わせには使えません`, loc);
 }
 
-function compare(op, a, b, loc) {
+export function compare(op, a, b, loc) {
   switch (op) {
     case '==': return pyEq(a, b);
     case '!=': return !pyEq(a, b);
@@ -304,6 +304,23 @@ function compare(op, a, b, loc) {
     case 'is not': return !(a === b || (a == null && b == null));
   }
   throw new PyError('SyntaxError', `未知の比較演算子 ${op}`, loc);
+}
+
+/** 単項演算（not・-・+・~）。operator モジュールの neg・pos・invert・not_ も使う（ADR-045） */
+export function unaryOp(op, v0, loc) {
+  const v = op === 'not' ? v0 : mixinValue(v0);   // IntEnum のメンバーは値で（-P.HIGH。ADR-024）
+  // インスタンスの -x・+x は __neg__・__pos__ を呼ぶ（timedelta など。ADR-013）
+  if (isInstance(v) && (op === '-' || op === '+')) {
+    const r = callSpecial(v, op === '-' ? '__neg__' : '__pos__');
+    if (r !== undefined && r !== NOT_IMPLEMENTED) return r;
+  }
+  switch (op) {
+    case 'not': return !truthy(v);
+    case '-': if (isNum(v)) return isFloat(v) ? makeFloat(-v.v) : intOp('-', 0, v); break;
+    case '+': if (isNum(v)) return isFloat(v) ? v : intOp('+', 0, v); break;
+    case '~': if (isInt(v) || isBool(v)) return normInt(~big(v)); break;
+  }
+  throw new PyError('TypeError', `単項の「${op}」は ${typeName(v)} には使えません`, loc);
 }
 
 // ── 添字・スライス ────────────────────────────────────────────────────────────
@@ -511,7 +528,7 @@ function* callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env = n
     const rec = rt.recorder;
     try {
       return callee(args, kwargs, {
-        rt, loc, env,
+        rt, loc, env, callDepth,
         // 守り：今の組み込みは、書き換えてから ctx.call で呼び戻すことはない（sort の key も先に全部呼ぶ）。足したときのために知らせる。
         // map・filter は値を取り出す時に呼ぶ（ADR-018）。取り出す所のコールスタックが作った時と違えば、深さを取り出す所に合わせる
         call: (fn, a, kw = {}) => {
@@ -540,8 +557,10 @@ function* callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env = n
     throw new PyError('TypeError', `${typeName(callee)} は関数ではないので呼び出せません`, loc);
   }
   // モジュールのフレームも 1 段と数える（CPython と同じ。sum(998) までは動き、sum(999) で RecursionError。ADR-015）
-  if (callDepth + 2 > MAX_RECURSION) {
-    throw new PyError('RecursionError', `関数の呼び出しが ${MAX_RECURSION} 段を超えました（再帰が止まっていない可能性があります）`, loc);
+  // 上限は sys.setrecursionlimit() で変えられる（ADR-044）
+  const limit = rt.recursionLimit ?? MAX_RECURSION;
+  if (callDepth + 2 > limit) {
+    throw new PyError('RecursionError', `関数の呼び出しが ${limit} 段を超えました（再帰が止まっていない可能性があります）`, loc);
   }
   const fenv = new PyScope(callee.closure, 'function', callee.scope);
   fenv.fn = callee;   // super() が、実行中の関数（定義したクラス）と self を知るため
@@ -1591,22 +1610,8 @@ function* _eval(node, env, rt, depth, callDepth) {
       if (node.operator === 'and') return truthy(l) ? yield ev(node.right) : l;
       return truthy(l) ? l : yield ev(node.right);
     }
-    case 'UnaryExpression': {
-      const v0 = yield ev(node.argument);
-      const v = node.operator === 'not' ? v0 : mixinValue(v0);   // IntEnum のメンバーは値で（-P.HIGH。ADR-024）
-      // インスタンスの -x・+x は __neg__・__pos__ を呼ぶ（timedelta など。ADR-013）
-      if (isInstance(v) && (node.operator === '-' || node.operator === '+')) {
-        const r = callSpecial(v, node.operator === '-' ? '__neg__' : '__pos__');
-        if (r !== undefined && r !== NOT_IMPLEMENTED) return r;
-      }
-      switch (node.operator) {
-        case 'not': return !truthy(v);
-        case '-': if (isNum(v)) return isFloat(v) ? makeFloat(-v.v) : intOp('-', 0, v); break;
-        case '+': if (isNum(v)) return isFloat(v) ? v : intOp('+', 0, v); break;
-        case '~': if (isInt(v) || isBool(v)) return normInt(~big(v)); break;
-      }
-      throw new PyError('TypeError', `単項の「${node.operator}」は ${typeName(v)} には使えません`, node.loc);
-    }
+    case 'UnaryExpression':
+      return unaryOp(node.operator, yield ev(node.argument), node.loc);
     case 'ConditionalExpression':
       return truthy(yield ev(node.test)) ? yield ev(node.consequent) : yield ev(node.alternate);
 

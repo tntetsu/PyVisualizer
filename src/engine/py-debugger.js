@@ -51,7 +51,9 @@ export function runPython(source, { maxSteps = 100_000, stdin = '', lang = 'ja',
   const recorder = createRecorder(maxSteps, { share: shareSnapshots, trackWrites });
   const env = new PyScope(null, 'global');
   // 末尾の改行は空の行として数えない（入力欄の最後で改行しても、余分な行にしない）
-  const rt = { recorder, stdin: stdin === '' ? [] : stdin.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n') };
+  const text = stdin.replace(/\r\n?/g, '\n');
+  // stdinNoFinalNewline：最後の行に改行がない（sys.stdin.readline() が CPython と同じく改行なしで返す。ADR-044）
+  const rt = { recorder, stdin: text === '' ? [] : text.replace(/\n$/, '').split('\n'), stdinNoFinalNewline: text !== '' && !text.endsWith('\n') };
   installInvoker(rt);
   try {
     drive(evaluate(ast, env, rt, 0, 0));   // 評価器はジェネレーター（ADR-015）

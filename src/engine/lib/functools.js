@@ -308,6 +308,8 @@ export const makeFunctoolsModule = () => ({
     for (const v of it) acc = ctx.call(args[0], [acc, v]);
     return acc;
   }),
+  // partialmethod は今は扱わない（2026-12-14、田中さん。ImportError より分かりやすくする。ADR-044）
+  partialmethod: def('partialmethod', (_a, _k, ctx) => { throw new PyError('NotImplemented', 'functools.partialmethod はまだ対応していません', ctx.loc); }),
   partial: def('partial', (args, kwargs, ctx) => {
     if (!args.length || !isCallableValue(args[0])) throw new PyError('TypeError', 'partial() の最初の引数には関数を渡します', ctx.loc);
     return new PyPartial(args[0], args.slice(1), { ...kwargs });

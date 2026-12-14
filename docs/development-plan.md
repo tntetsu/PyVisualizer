@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-043 -->
+<!-- 反映済み: ADR-046 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -153,6 +153,9 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **re**（2026-12-14〜） | 正規表現の読み取りは CPython の `re/_parser.py` の写し（構文・エラーの文面と位置）、照合は `_sre` と同じ順に試すバックトラック。Pattern・Match は CPython と同じ属性を持つ組み込みのクラスのインスタンス。1 文字の物などの繰り返しは回数を先に数えて深い再帰にしない | [ADR-041](adr/ADR-041-re.md)、`lib/re.js`・`lib/re-core.js` | `tests/cases/` の 4 本が、出力・英語のメッセージ（変数の状態の変化は 3 本）まで CPython と同じ |
 | **f 文字列の入れ子の書式指定**（2026-12-14〜） | `f"{x:>{w}.{p}f}"` の書式指定の中の欄を、値の後・変換の前に作る（CPython 3.12 の順）。あわせて、括弧のないジェネレーター式の受け手が組のとき（`sum(v for k, v in d.items())`）に読み取りが止まらなかったのを直した | [ADR-042](adr/ADR-042-fstring-nested-spec.md)、`parse.js` の `formatPieces` | `tests/cases/` の 3 本が、出力・英語のメッセージ（変数の状態の変化は 2 本）まで CPython と同じ |
 | **書式化の `__format__`**（2026-12-14〜） | 自作のクラス・`date`・`datetime` の `__format__`（書式指定が空でも呼ぶ）、数・文字列でない値の書式指定は `TypeError`、書式のエラーの文面と順を CPython と同じに、`z` の指定 | [ADR-043](adr/ADR-043-format-dunder.md)、`builtins.js` の `formatValue` | `tests/format.test.js` が値 × 書式指定をエラーの文面まで、`tests/cases/` の 3 本が出力・英語のメッセージまで CPython と同じ |
+| **sys**（2026-12-14〜） | `stdin`（`input()` と同じ入力欄の行を分け合い、読んだ行を出力に書く）・`stdout`・`stderr`・`exit`・`setrecursionlimit`（実行ごとの呼び出しの深さの上限）・`maxsize`・`argv`。残りの「開発でよく・ときどき使うもの」は今は扱わず、「まだ対応していません」にそろえた | [ADR-044](adr/ADR-044-sys.md)、`lib/sys.js` | `tests/cases/` の 3 本（`.stdin` つき 2 本。CPython 側は `run_echo.py` が `sys.stdin` で読んだ行も表示する）が CPython と同じ |
+| **bisect・operator**（2026-12-14〜） | 二分探索は CPython の `bisect.py` と同じ比べ方。`itemgetter`・`attrgetter`・`methodcaller` は呼べる物、演算子の関数は評価器の演算をそのまま使う | [ADR-045](adr/ADR-045-bisect-operator.md)、`lib/bisect.js`・`lib/operator.js` | `tests/cases/` の 3 本が CPython と同じ |
+| **datetime.time**（2026-12-14〜） | `time` のクラス、`datetime` の `time()`・`combine()` | [ADR-046](adr/ADR-046-datetime-time.md)、`lib/datetime.js` | `tests/cases/` の 2 本が CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

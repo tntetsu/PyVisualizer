@@ -61,7 +61,7 @@ const MUTATIONS = [
 
   // 評価器の形（ADR-015。駆動役そのものの壊し方は共通コアのテストへ移った。台帳 XR-030）
   { name: '再帰：モジュールのフレームを 1 段と数えない（total(999) が動いてしまう。ADR-015 例 1）', file: 'src/engine/interpreter.js',
-    from: 'if (callDepth + 2 > MAX_RECURSION) {', to: 'if (callDepth + 1 > MAX_RECURSION) {', test: 'tests/adr-examples.test.js' },
+    from: 'if (callDepth + 2 > limit) {', to: 'if (callDepth + 1 > limit) {', test: 'tests/adr-examples.test.js' },
   { name: '評価器：del の対象を消す呼び出しの yield を付け忘れる（黙って何もしない）', file: 'src/engine/interpreter.js',
     from: '      for (const t of node.targets) yield deleteTarget(t, env, rt, d, callDepth);', to: '      for (const t of node.targets) deleteTarget(t, env, rt, d, callDepth);', test: 'tests/trampoline.test.js' },
 
@@ -213,6 +213,16 @@ const MUTATIONS = [
     from: "type === 's' ? mixinStrValue(v0) : mixinValue(v0);", to: 'mixinValue(v0);', test: 'tests/oracle.test.js' },
   { name: 'C(str, Enum)：書式付きの format() で値を出す（format(Color.RED, ">8") が "     red"）', file: 'src/engine/builtins.js',
     from: '  if (isInstance(v) && (v.cls.enumMixin || isEnumMember(v))) v = str(v);', to: '  if (isInstance(v) && (v.cls.enumMixin || isEnumMember(v))) v = mixinValue(v);', test: 'tests/oracle.test.js' },
+
+  // sys・bisect・operator・datetime.time（ADR-044〜046）
+  { name: 'sys.stdin.readline：最後の行に改行がなくても改行を付ける（CPython は付けない）', file: 'src/engine/lib/sys.js',
+    from: "(last && rt.stdinNoFinalNewline ? '' : '\\n')", to: "'\\n'", test: 'tests/oracle.test.js' },
+  { name: 'bisect：bisect_right も x <= a[mid] で左へ寄せる（同じ値の右に入らない）', file: 'src/engine/lib/bisect.js',
+    from: 'if (right ? lt(x, at(mid), ctx.loc) : !lt(at(mid), x, ctx.loc)) hi = mid;', to: 'if (!lt(at(mid), x, ctx.loc)) hi = mid;', test: 'tests/oracle.test.js' },
+  { name: 'itemgetter：項目が複数でも最初の 1 つだけを返す（tuple にしない）', file: 'src/engine/lib/operator.js',
+    from: 'return this.items.length === 1 ? one(this.items[0]) : makeTuple(this.items.map(one));', to: 'return one(this.items[0]);', test: 'tests/oracle.test.js' },
+  { name: 'datetime.time：repr で 0 の分も省く（datetime.time(9) になる）', file: 'src/engine/lib/datetime.js',
+    from: 'while (parts.length > 2 && parts[parts.length - 1] === 0) parts.pop();', to: 'while (parts.length > 1 && parts[parts.length - 1] === 0) parts.pop();', test: 'tests/oracle.test.js' },
 
   // 書式化の __format__ と、書式指定を受け付けない値（ADR-043）
   { name: '__format__：書式指定が空のときは __format__ を呼ばない（f"{m}" が __format__ を通らない）', file: 'src/engine/builtins.js',

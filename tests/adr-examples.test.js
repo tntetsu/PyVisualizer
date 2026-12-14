@@ -189,7 +189,7 @@ test('ADR-007 例2：入力欄の行が足りないと EOFError になり、入�
 test('ADR-007 例3：import math が使え、用意していないモジュールは ModuleNotFoundError になる（使えるモジュールは ADR-013 で増やした）', () => {
   assert.deepEqual(output('import math\nfrom math import sqrt\nprint(math.floor(2.5), sqrt(2) ** 2 > 1.99)\n'), ['2 True']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041 で足した
+    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re・sys・bisect・operator です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041、sys は ADR-044、bisect・operator は ADR-045 で足した
     return true;
   });
 });
@@ -454,7 +454,7 @@ test('ADR-013 例5：copy.copy は中のリストを共有し、copy.deepcopy �
 test('ADR-013 例6：statistics・string が使え、import できないモジュールは使えるモジュールの一覧を案内する', () => {
   assert.deepEqual(output('import statistics, string\nprint(statistics.mean([72, 88, 95]), statistics.median([3, 1, 2]), string.digits)\n'), ['85 2 0123456789']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041 で足した
+    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re・sys・bisect・operator です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041、sys は ADR-044、bisect・operator は ADR-045 で足した
     return true;
   });
 });
@@ -1124,4 +1124,56 @@ test('ADR-043 例3：None に書式指定を付けると、CPython と同じ Typ
 
 test('ADR-043 例4：型に合わない書式は、CPython と同じ文面の ValueError', () => {
   assert.equal(errorBox('price = 1.5\nprint(f"{price:d}")\n', 'en'), "ValueError: Unknown format code 'd' for object of type 'float' (line 2)");
+});
+
+// ── ADR-044：sys ─────────────────────────────────────────────
+test('ADR-044 例1：sys.stdin.readline() で入力欄の行を読める（読んだ行も表示される）', () => {
+  const src = 'import sys\nn = int(sys.stdin.readline())\nnums = list(map(int, sys.stdin.readline().split()))\nprint(n, sum(nums))\n';
+  const { lines } = consoleWith(src, '3\n1 2 3\n');
+  assert.deepEqual(lines, ['3', '1 2 3', '3 6']);
+});
+
+test('ADR-044 例2：sys.setrecursionlimit() で呼び出しの深さの上限を上げられる', () => {
+  const src = 'import sys\nsys.setrecursionlimit(3000)\ndef depth(k):\n    if k == 0:\n        return 0\n    return 1 + depth(k - 1)\nprint(depth(2000), sys.getrecursionlimit())\n';
+  assert.deepEqual(output(src), ['2000 3000']);
+});
+
+test('ADR-044 例3：sys.stdout.write() は改行を足さずに書き、sys.exit() でプログラムを終える', () => {
+  const src = 'import sys\nsys.stdout.write("a")\nsys.stdout.write("b\\n")\nsys.exit(0)\nprint("ここは動かない")\n';
+  assert.deepEqual(output(src), ['ab']);
+});
+
+test('ADR-044 例4：今は扱わないと決めた aiter・anext・functools.partialmethod は「まだ対応していません」', () => {
+  assert.equal(errorBox('anext(iter([]))\n', 'en'), 'NotImplemented: anext() is not supported yet (line 1)');
+  assert.equal(errorBox('from functools import partialmethod\nclass A:\n    f = partialmethod(print, 1)\n', 'en'), 'NotImplemented: functools.partialmethod is not supported yet (line 3)');
+});
+
+// ── ADR-045：bisect・operator ─────────────────────────────────────────────
+test('ADR-045 例1：bisect で並んだリストの位置を探し、insort で並びを保ったまま入れる', () => {
+  const src = 'import bisect\nscores = [10, 20, 20, 30]\nprint(bisect.bisect_left(scores, 20), bisect.bisect_right(scores, 20))\nbisect.insort(scores, 25)\nprint(scores)\n';
+  assert.deepEqual(output(src), ['1 3', '[10, 20, 20, 25, 30]']);
+});
+
+test('ADR-045 例2：operator.itemgetter・attrgetter を sorted の key に使える', () => {
+  const src = 'from operator import itemgetter, attrgetter\nrows = [("b", 2), ("a", 3), ("c", 1)]\nprint(sorted(rows, key=itemgetter(1)))\nclass P:\n    def __init__(self, age):\n        self.age = age\nprint([p.age for p in sorted([P(30), P(20)], key=attrgetter("age"))])\n';
+  assert.deepEqual(output(src), ["[('c', 1), ('b', 2), ('a', 3)]", '[20, 30]']);
+});
+
+test('ADR-045 例3：operator の演算子の関数を reduce に渡せる', () => {
+  assert.deepEqual(output('import operator\nfrom functools import reduce\nprint(reduce(operator.mul, range(1, 6)))\n'), ['120']);
+});
+
+// ── ADR-046：datetime.time ─────────────────────────────────────────────
+test('ADR-046 例1：datetime.time で時刻を作り、比べ・書式化できる', () => {
+  const src = 'from datetime import time\nopen_at = time(9, 30)\nprint(open_at, repr(open_at), open_at < time(10), f"{open_at:%H時%M分}")\n';
+  assert.deepEqual(output(src), ['09:30:00 datetime.time(9, 30) True 09時30分']);
+});
+
+test('ADR-046 例2：datetime の time() と combine()', () => {
+  const src = 'from datetime import date, time, datetime\ndt = datetime.combine(date(2026, 12, 14), time(18, 30))\nprint(dt, dt.time())\n';
+  assert.deepEqual(output(src), ['2026-12-14 18:30:00 18:30:00']);
+});
+
+test('ADR-046 例3：範囲外の時は CPython と同じ ValueError', () => {
+  assert.equal(errorBox('from datetime import time\nt = time(24, 0)\n', 'en'), 'ValueError: hour must be in 0..23 (line 2)');
 });

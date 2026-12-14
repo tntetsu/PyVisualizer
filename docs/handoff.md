@@ -16,7 +16,7 @@
 
 ### 次にやること
 
-1. ADR-036・c656557 の push と 0.1.17 の Release・公開は、田中さんに尋ねる（版上げは f4a9ebe と同じ 7 ファイル。前に compare-lib-release を流す）
+1. 0.1.17（田中さん「おねがいします」で push・Release・公開を進めている）：版上げをコミットした（重い確認 3 つは通った：coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）2 通り検出）。compare-lib-release：0.1.16 との違いは semantics_dir_builtins（新規）と semantics_dir_object（0.1.16 の dir(object()) が __dict__ などを含めて 27 個を返していたバグが直った分）の日英 4 件。この後：3 つのコミット（c656557・4057c58・版上げ）の push → CI → Release → 公開
 
 ### 利用者とのやり取りで決まっていること
 

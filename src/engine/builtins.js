@@ -583,9 +583,16 @@ export const BUILTINS = {
       throw e;
     }
   }),
-  // vars(obj)：インスタンスの __dict__（ADR-027）。引数なし（locals）・クラス・モジュールはまだ扱わない
+  // 名前の一覧：locals()・globals()・dir()（ADR-032）
+  locals: def('locals', (args, _k, ctx) => { argCount('locals', args, 0, 0, ctx.loc); return namespaceDict(ctx.env, 'locals', ctx.loc); }),
+  globals: def('globals', (args, _k, ctx) => { argCount('globals', args, 0, 0, ctx.loc); return globalsDict(rootEnv(ctx.env), ctx.loc); }),
+  dir: def('dir', (args, _k, ctx) => {
+    if (args.length) throw new PyError('NotImplemented', 'dir() に引数を渡す形はまだ対応していません', ctx.loc);
+    return [...namespaceDict(ctx.env, 'dir', ctx.loc).keys].sort();
+  }),
+  // vars(obj)：インスタンスの __dict__（ADR-027）。引数なしは locals() と同じ（ADR-032）。クラス・モジュールはまだ扱わない
   vars: def('vars', (args, kwargs, ctx) => {
-    if (!args.length) throw new PyError('NotImplemented', '引数のない vars() はまだ対応していません', ctx.loc);
+    if (!args.length) return namespaceDict(ctx.env, 'vars', ctx.loc);
     argCount('vars', args, 1, 1, ctx.loc);
     const [obj] = args;
     if (isInstance(obj) && !obj.cls.enumMembers) return getAttr(obj, '__dict__', ctx.loc);
@@ -795,6 +802,96 @@ const STR_METHODS = {
   removeprefix: (s, [p]) => (s.startsWith(p) ? s.slice(p.length) : s),
   removesuffix: (s, [p]) => (p && s.endsWith(p) ? s.slice(0, -p.length) : s),
 };
+
+// ── locals()・globals()・vars()・dir()（ADR-032） ──────────────────────────────
+
+const rootEnv = (env) => { let e = env; while (e.parent) e = e.parent; return e; };
+
+/**
+ * 引数のない locals()・vars()・dir() が見る名前の辞書。関数の中ならその呼び出しの辞書、モジュールの最上位なら globals() と同じ辞書。
+ * 内包表記の中は、CPython 3.12 と同じく外側の関数の辞書に内包表記の変数を加えたもの（3.12 は内包表記を関数の中に展開する）。
+ * モジュールの最上位の内包表記の中は、モジュールの変数と内包表記の変数を入れた新しい辞書。クラスの本体はまだ扱わない
+ */
+function namespaceDict(env, fname, loc) {
+  const comps = [];
+  let e = env;
+  while (e.kind === 'comprehension') { comps.unshift(e); e = e.parent; }
+  if (e.kind === 'class') throw new PyError('NotImplemented', `クラスの本体の中の ${fname}() はまだ対応していません`, loc);
+  if (!e.parent) {
+    const g = globalsDict(e, loc);
+    if (!comps.length) return g;
+    const d = makeDict(dictEntries(g));
+    for (const c of comps) for (const [k, v] of c.bindings) dictSet(d, k, v);
+    return d;
+  }
+  return functionLocals(e, comps);
+}
+
+/**
+ * 関数の呼び出しの locals()：呼び出しごとに 1 つの辞書を作り、呼ぶたびに今の変数に合わせ直す（CPython 3.12 と同じ。
+ * 辞書を書き換えても変数は変わらず、次の locals() で変数の値に戻る。変数でないキーを足すと残る）。
+ * 並びは関数の中で名前が出てくる順、その後に内包表記の変数。値のない変数（内包表記を出た後のその変数も）はキーを消す
+ */
+function functionLocals(env, comps = []) {
+  let d = env.localsView;
+  if (!d) {
+    d = makeDict();
+    Object.defineProperty(env, 'localsView', { value: d, enumerable: false });
+    Object.defineProperty(d, 'compNames', { value: new Set(), enumerable: false });
+  }
+  const values = new Map();
+  for (const name of env.pyScope ? env.pyScope.locals : env.bindings.keys()) if (env.bindings.has(name)) values.set(name, env.bindings.get(name));
+  for (const c of comps) for (const [k, v] of c.bindings) { values.set(k, v); d.compNames.add(k); }
+  const names = new Set([...(env.pyScope ? env.pyScope.locals : env.bindings.keys()), ...d.compNames]);
+  for (const name of names) {
+    if (values.has(name)) dictSet(d, name, values.get(name));
+    else if (dictHas(d, name)) dictDelete(d, name);
+  }
+  noteHeapWrite();   // 辞書の中身を書き換えた（ADR-016）
+  return d;
+}
+
+/**
+ * globals()（とモジュールの最上位の locals()）：モジュールの変数を見せる 1 つの辞書。
+ * 辞書を書き換えると変数に書き戻し、変数を書き換えると辞書を合わせ直す（CPython と同じく、辞書が変数そのもの）。
+ * CPython の __name__・__builtins__ などのモジュールの名前は入れない
+ */
+function globalsDict(root, loc) {
+  let d = root.globalsView;
+  if (d) return d;
+  d = makeDict();
+  Object.defineProperty(root, 'globalsView', { value: d, enumerable: false });
+  Object.defineProperty(d, 'syncing', { value: false, writable: true, enumerable: false });
+  const b = root.bindings;
+  const refresh = () => {
+    if (d.syncing) return;
+    d.syncing = true;
+    d.keys.length = 0; d.values.length = 0; d._index = null; d._hashes = null;
+    for (const [k, v] of b) dictSet(d, k, v);
+    d.syncing = false;
+    noteHeapWrite();
+  };
+  // 変数の書き込み（代入・del・def・import など。どれもこの Map を通る）の後に、辞書を合わせ直す
+  const proto = Object.getPrototypeOf(b);
+  Object.defineProperty(b, 'set', { value(k, v) { const r = proto.set.call(this, k, v); refresh(); return r; }, configurable: true });
+  Object.defineProperty(b, 'delete', { value(k) { const r = proto.delete.call(this, k); refresh(); return r; }, configurable: true });
+  // 辞書の書き換え（g["x"] = 1・del g["x"]・update など）を変数に書き戻す
+  Object.defineProperty(d, 'viewOf', {
+    enumerable: false,
+    value: (view) => {
+      if (view.syncing) return;
+      const bad = view.keys.find(k => typeof k !== 'string');
+      if (bad !== undefined) throw new PyError('NotImplemented', `globals() に文字列でないキー（${repr(bad)}）を入れる形はまだ対応していません`, loc);
+      view.syncing = true;
+      const want = new Map(view.keys.map((k, i) => [k, view.values[i]]));
+      for (const k of [...b.keys()]) if (!want.has(k)) proto.delete.call(b, k);
+      for (const [k, v] of want) if (b.get(k) !== v || !b.has(k)) proto.set.call(b, k, v);
+      view.syncing = false;
+    },
+  });
+  refresh();
+  return d;
+}
 
 /**
  * dict(...)・d.update(...) の中身：辞書か (キー, 値) の組の並びを 1 つと、キーワード引数を、この順に d に入れる（CPython と同じ）。

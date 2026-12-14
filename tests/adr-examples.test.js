@@ -835,8 +835,7 @@ test('ADR-027 例2：self.__dict__.update(options) で、キーワード引数�
   assert.deepEqual(output(src), ['True 3']);
 });
 
-test('ADR-027 例3：引数のない vars() とクラスを渡す vars() は「まだ対応していません」', () => {
-  assert.equal(errorBox('x = 1\nprint(vars())\n', 'en'), 'NotImplemented: vars() without an argument is not supported yet (line 2)');
+test('ADR-027 例3：クラスを渡す vars() は「まだ対応していません」（引数のない vars() は ADR-032 で入れた）', () => {
   assert.equal(errorBox('class A:\n    pass\nprint(vars(A))\n', 'en'), 'NotImplemented: vars() of a class is not supported yet (line 3)');
 });
 
@@ -900,4 +899,23 @@ test('ADR-031 例2：keys() と __getitem__ を持つ自作のクラスは辞書
 
 test('ADR-031 例3：組の長さが 2 でないと、何番目の要素かを書いた ValueError', () => {
   assert.equal(errorBox('d = {}\nd.update([("a", 1), ("b", 2, 3)])\n', 'en'), 'ValueError: dictionary update sequence element #1 has length 3; 2 is required (line 2)');
+});
+
+// ── ADR-032：locals()・globals()・引数のない vars()・dir()、__name__ ─────────────
+test('ADR-032 例1：関数の中の locals() は引数とローカル変数の辞書（format(**locals()) が使える）', () => {
+  const src = 'def describe(name, age=20):\n    label = "adult"\n    return "{name} ({age}, {label})".format(**locals())\nprint(describe("Ann"), sorted(vars()))\n';
+  assert.deepEqual(output(src), ["Ann (20, adult) ['describe']"]);
+});
+
+test('ADR-032 例2：globals() に書くとモジュールの変数が変わる', () => {
+  const src = 'def bump():\n    globals()["counter"] = globals().get("counter", 0) + 1\nbump()\nbump()\nprint(counter, "bump" in dir())\n';
+  assert.deepEqual(output(src), ['2 True']);
+});
+
+test('ADR-032 例3：if __name__ == "__main__": の中が実行される', () => {
+  assert.deepEqual(output('if __name__ == "__main__":\n    print("main", __name__)\n'), ['main __main__']);
+});
+
+test('ADR-032 例4：dir() に引数を渡す形は「まだ対応していません」', () => {
+  assert.equal(errorBox('print(dir([1]))\n', 'en'), 'NotImplemented: dir() with an argument is not supported yet (line 1)');
 });

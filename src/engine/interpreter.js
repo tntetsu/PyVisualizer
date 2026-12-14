@@ -124,6 +124,7 @@ function lookupGlobal(name, env, loc) {
   const root = rootOf(env);
   if (root.bindings.has(name)) return root.bindings.get(name);
   if (Object.prototype.hasOwnProperty.call(BUILTINS, name)) return BUILTINS[name];
+  if (name === '__name__') return '__main__';   // 実行するプログラムはいつも __main__（if __name__ == "__main__":。ADR-032）
   throw new PyError('NameError', `'${name}' という名前は定義されていません`, loc);
 }
 

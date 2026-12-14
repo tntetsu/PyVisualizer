@@ -222,6 +222,16 @@ const MUTATIONS = [
   { name: 'dict.update：組の並びの何番目かを数えない（いつも 0 番目と書く）', file: 'src/engine/builtins.js',
     from: '        dictSet(d, kv[0], kv[1], loc);\n        i++;', to: '        dictSet(d, kv[0], kv[1], loc);', test: 'tests/oracle.test.js' },
 
+  // locals()・globals()・vars()・dir()、__name__（ADR-032）
+  { name: 'locals()：値のない変数のキーを消さない（内包表記を出た後も i が残る）', file: 'src/engine/builtins.js',
+    from: '    else if (dictHas(d, name)) dictDelete(d, name);', to: '', test: 'tests/oracle.test.js' },
+  { name: 'globals()：辞書の書き換えを変数に書き戻さない（globals()["counter"] = 1 が変数にならない）', file: 'src/engine/builtins.js',
+    from: '      for (const [k, v] of want) if (b.get(k) !== v || !b.has(k)) proto.set.call(b, k, v);', to: '', test: 'tests/oracle.test.js' },
+  { name: 'globals()：変数を書き換えても辞書を合わせ直さない（g["x"] が古い値のまま）', file: 'src/engine/builtins.js',
+    from: "  Object.defineProperty(b, 'set', { value(k, v) { const r = proto.set.call(this, k, v); refresh(); return r; }, configurable: true });", to: '', test: 'tests/oracle.test.js' },
+  { name: '__name__ を "__main__" にしない', file: 'src/engine/interpreter.js',
+    from: "  if (name === '__name__') return '__main__';", to: '', test: 'tests/oracle.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

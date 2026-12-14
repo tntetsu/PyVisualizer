@@ -22,7 +22,7 @@
 
 1. `Point(1, 2)`（`__init__` で `self.x`・`self.y` を入れる）を `p` にして `print(vars(p))` は `{'x': 1, 'y': 2}`。`d = vars(p)`・`d["z"] = 3` の後の `print(p.z, vars(p) is p.__dict__)` は `3 True`
 2. `__init__(self, **options)` で `self.__dict__.update(options)` と書いたクラスを `Config(debug=True, level=3)` で作ると、`c.debug`・`c.level` は `True`・`3`（以前は `AttributeError`）
-3. `print(vars())` は「NotImplemented: vars() without an argument is not supported yet」、`vars(A)`（クラス）は「vars() of a class is not supported yet」
+3. `vars(A)`（クラス）は「NotImplemented: vars() of a class is not supported yet」（`print(vars())` も「まだ」だったが、[ADR-032](ADR-032-locals-globals-dir.md) で `locals()` と同じにした）
 
 画面：`d = vars(p)` の `d` は、メモリのビューでインスタンスとは別の辞書として見える（CPython でも別のオブジェクト）。`d` を書き換えたステップで、インスタンスの欄も同じに変わる。
 

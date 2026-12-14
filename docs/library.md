@@ -255,8 +255,8 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `bytearray`・`memoryview` | `bytearray(2)` | NameError |
 | 例外のグループ（`except*`） | `try:\n    pass\nexcept* ValueError:\n    pass` | SyntaxError（not supported） |
 | 型引数（Python 3.12） | `def f[T](x): return x` | SyntaxError（not supported） |
-| `dir`・`globals`・`locals` | `dir()` | NameError |
-| 引数のない `vars()`、クラス・モジュールを渡す `vars()` | `vars()` | NotImplemented（not supported） |
+| 引数を渡す `dir()` | `dir([1])` | NotImplemented（not supported） |
+| クラス・モジュールを渡す `vars()` | `class A:\n    pass\nvars(A)` | NotImplemented（not supported） |
 | `slice` | `slice(0, 1)` | NameError |
 | `ascii` | `ascii("a")` | NameError |
 | `aiter`・`anext` | `anext(it)` | NameError |
@@ -266,6 +266,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 扱いが CPython と違うもの：
 
 - `input()` で読んだ行が出力に入る（CPython に標準入力をパイプで渡したときは入らない。自動採点で CPython の出力と比べるときは、読んだ行を除く）
+- モジュールの最上位の `globals()`・`locals()`・`vars()`・`dir()` には、プログラムで定義した名前だけが入る（CPython は `__name__`・`__builtins__` などのモジュールの名前も入る）
 - 列挙型の `__members__` は辞書（CPython は `mappingproxy`）、`dataclasses.fields()` の `Field` は名前だけを持つ（`Field(name='x')`）。dataclass の作った `__init__` はトレースにフレームを作らない（[ADR-021](adr/ADR-021-enum-dataclasses-abc.md)）
 
 - 型注釈は評価しない（`def f(x: Undefined)` の注釈の名前が定義されていなくても動く。CPython で `from __future__ import annotations` を書いたときと同じ）。typing の型は実行時に検査しない（CPython と同じ）。[ADR-022](adr/ADR-022-itertools-functools-typing.md)

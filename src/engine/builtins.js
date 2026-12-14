@@ -20,7 +20,7 @@ import { isModule } from './modules.js';
 import { OBJECT_DIR, TYPE_DIR, EXCEPTION_DIR } from './dir-names.js';   // dir() の名前の表（CPython 3.12。ADR-036）
 import { noteHeapWrite } from 'js-interpreter/core';   // 書き込みの追跡（ADR-016。共通コア）
 import { COUNTER_METHODS, DEQUE_METHODS, isDeque } from './lib/collections.js';
-import { checkFrozen } from './lib/classlib.js';
+import { checkFrozen, isEnumMember } from './lib/classlib.js';
 import { namedTupleField, namedTupleSetAttr } from './lib/namedtuple.js';
 import { isCachedProperty, isSingleDispatchMethod } from './lib/functools.js';
 
@@ -157,27 +157,62 @@ function toExpEven(x, p) {
   return `${mant}e${e10 < 0 ? '-' : '+'}${String(Math.abs(e10)).padStart(2, '0')}`;
 }
 
+/** 書式のエラーに出す型の名前（CPython の型の名前：C で書かれた datetime・re の型・deque はモジュールの名前が付く。ADR-043） */
+function formatTypeName(v) {
+  if (isInstance(v) && v.cls.builtin && (v.cls.moduleName === 'datetime' || v.cls.moduleName === 're')) return `${v.cls.moduleName}.${v.cls.name}`;
+  if (isDeque(v)) return 'collections.deque';
+  return typeName(v);
+}
+
 export function formatValue(v, spec, loc) {
+  // __format__ を持つインスタンス（自作のクラス・datetime・IntEnum など）は、書式指定が空でも __format__ に任せる（ADR-043）
+  if (isInstance(v)) {
+    const r = callSpecial(v, '__format__', [spec]);
+    if (r !== undefined) {
+      if (!isStr(r)) throw new PyError('TypeError', `__format__ は文字列を返します（${typeName(r)} が返されました）`, loc);
+      return r;
+    }
+  }
   if (!spec) return str(v);
   v = mixinStrValue(v);   // IntEnum・StrEnum（ADR-024）
-  if (isInstance(v) && v.cls.enumMixin) v = str(v);   // class C(str, Enum)：str() の C.RED に書式を当てる（CPython 3.12。ADR-029）
-  const m = spec.match(/^(?:(.)?([<>=^]))?([+\- ])?(#)?(0)?(\d*)([,_])?(?:\.(\d+))?([bcdeEfFgGnosxX%]?)$/s);
-  if (!m) throw new PyError('ValueError', `書式指定「${spec}」はまだ対応していません`, loc);
-  const [, fill0, align0, sign0, alt, zero, width, grouping, prec, type] = m;
+  // 列挙型のメンバー：str() の C.RED に書式を当てる（CPython 3.12 の Enum.__format__。ADR-029）
+  if (isInstance(v) && (v.cls.enumMixin || isEnumMember(v))) v = str(v);
+  const isNumber = isNum(v);
+  // 数・文字列でない値（None・リスト・__format__ のないインスタンスなど）は、書式指定を受け付けない（object.__format__。ADR-043）
+  if (!isNumber && !isStr(v)) throw new PyError('TypeError', `${formatTypeName(v)} の値に書式指定「${spec}」は付けられません`, loc);
+  const tn = typeName(v);
+  const m = spec.match(/^(?:(.)?([<>=^]))?([+\- ])?(z)?(#)?(0)?(\d*)([,_])?(?:\.(\d+))?(.?)$/s);
+  if (!m) throw new PyError('ValueError', `書式指定「${spec}」は ${tn} の値に使えない形です`, loc);
+  const [, fill0, align0, sign0, zneg, alt, zero, width, grouping, prec, type] = m;
   const sign = sign0 ?? '-';
   const p = prec === undefined ? undefined : Number(prec);
-  const isNumber = isNum(v);
-  if (!isNumber && (sign0 || grouping || align0 === '=' || alt)) {
-    throw new PyError('ValueError', `書式「${spec}」の符号・桁区切り・= ・# は数値にしか使えません`, loc);
+  const isIntValue = isInt(v) || isBool(v);
+  // 桁区切りの検査は、型の検査より先（CPython の書式指定の読み取りと同じ順）
+  if (grouping) {
+    const t = type || (isStr(v) ? 's' : '');
+    const ok = 'defgEGF%'.includes(t) || (grouping === '_' && 'boxX'.includes(t));
+    if (!ok) throw new PyError('ValueError', `書式「${t}」に桁区切り「${grouping}」は付けられません`, loc);
+  }
+  const known = type === '' || 'bcdeEfFgGnosxX%'.includes(type);
+  if (!known || (isStr(v) && type !== 's' && type !== '') || (!isStr(v) && type === 's')
+    || (isFloat(v) && type !== '' && 'bcdoxX'.includes(type))) {
+    throw new PyError('ValueError', `書式「${type}」は ${tn} の値には使えません`, loc);
+  }
+  if (isStr(v)) {
+    if (sign0) throw new PyError('ValueError', '文字列の書式に符号は付けられません', loc);
+    if (zneg) throw new PyError('ValueError', '文字列の書式に z は付けられません', loc);
+    if (alt) throw new PyError('ValueError', '文字列の書式に # は付けられません', loc);
+    if (align0 === '=') throw new PyError('ValueError', '文字列の書式に「=」の揃えは使えません', loc);
   }
   let body, prefix = '', negative = false;
-  if (type === 's' || (type === '' && !isNumber)) {
-    if (type === 's' && !isStr(v)) throw new PyError('ValueError', `書式「${spec}」は数値には使えません`, loc);
+  if (isStr(v)) {
     body = str(v);
     if (p !== undefined) body = [...body].slice(0, p).join('');
-  } else if ('bcdoxX'.includes(type) && type !== '' || ((type === '' || type === 'n') && (isInt(v) || isBool(v)))) {
-    if (!(isInt(v) || isBool(v))) throw new PyError('ValueError', `書式「${type}」は整数にしか使えません`, loc);
+  } else if ('bcdoxX'.includes(type) && type !== '' || ((type === '' || type === 'n') && isIntValue)) {
     if (p !== undefined) throw new PyError('ValueError', `整数の書式に精度（.${p}）は指定できません`, loc);
+    if (zneg) throw new PyError('ValueError', '整数の書式に z は付けられません', loc);
+    if (type === 'c' && sign0) throw new PyError('ValueError', '整数の書式「c」に符号は付けられません', loc);
+    if (type === 'c' && alt) throw new PyError('ValueError', '整数の書式「c」に # は付けられません', loc);
     const b = BigInt(isBool(v) ? num(v) : v);
     negative = b < 0n;
     const a = negative ? -b : b;
@@ -192,7 +227,6 @@ export function formatValue(v, spec, loc) {
       if (alt && base !== 10) prefix = { 2: '0b', 8: '0o', 16: type === 'X' ? '0X' : '0x' }[base];
     }
   } else {
-    if (!isNumber) throw new PyError('ValueError', `書式「${spec}」は数値にしか使えません`, loc);
     let x = num(v) * (type === '%' ? 100 : 1);
     negative = x < 0 || Object.is(x, -0);
     x = Math.abs(x);
@@ -201,7 +235,10 @@ export function formatValue(v, spec, loc) {
     else if ('fF%'.includes(t)) body = toFixedEven(x, p ?? 6) + (alt && p === 0 ? '.' : '');   // # は小数点を残す（3.）
     else if ('eE'.includes(t)) body = alt && p === 0 ? toExpEven(x, 0).replace('e', '.e') : toExpEven(x, p ?? 6);
     else {   // g・G・型なし（型なしは、精度がなければ str と同じ）
-      if (type === '' && p === undefined) body = str(makeFloat(x));
+      if (type === '' && p === undefined) {
+        body = str(makeFloat(x));
+        if (alt && !body.includes('.')) body = body.replace(/(e|$)/, '.$1');   // # は小数点を残す（1e20 → 1.e+20）
+      }
       else {
         const P = p === undefined ? 6 : Math.max(p, 1);
         const exp = x === 0 ? 0 : Number(toExpEven(x, P - 1).split('e')[1]);
@@ -219,8 +256,10 @@ export function formatValue(v, spec, loc) {
     }
     if ('EFG'.includes(t)) body = body.toUpperCase();
     if (t === '%') body += '%';
+    // z：丸めて 0 になった負の数の符号を落とす（f"{-0.001:z.2f}" は 0.00。ADR-043）
+    if (zneg && negative && Number.isFinite(x) && !/[1-9]/.test(body.replace(/e.*$/i, ''))) negative = false;
   }
-  if (grouping && type !== 'c' && !(type === '' && !isNumber) && type !== 's') {
+  if (grouping) {
     const every = 'boxX'.includes(type) && type !== '' ? 4 : 3;
     body = body.replace(/^([0-9a-fA-F]+)/, (d) => d.replace(new RegExp(`\\B(?=([0-9a-fA-F]{${every}})+(?![0-9a-fA-F]))`, 'g'), grouping));
   }

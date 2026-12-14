@@ -8,13 +8,13 @@
 
 - 0.1.18 まで push・Release・公開済み（経緯は handoff-history.md の先頭）。fb0feab・09505f2（引継ぎだけ）は push していない（次の作業のコミットと一緒に出す）
 - **田中さん「「開発でよく・ときどき使うもの」の片づけをお願いします」→「進めてください」**（このセッション）。1 つずつ ADR・テスト・重い確認 3 つ・コミットで進める
-  - ADR-042 f 文字列の入れ子の書式指定（`f"{x:>{w}.{p}f}"`）：parse.js の formatPieces（書式指定に欄があれば TemplateLiteral）、interpreter.js は値 → 書式指定 → 変換の順（CPython 3.12）。あわせて、括弧のないジェネレーター式の受け手が組のとき（`sum(v for k, v in d.items())`）に読み取りが止まらなかった前からのバグを直した（ほかの引数と並べたら CPython と同じ「Generator expression must be parenthesized」）。tests/cases の 3 本、parse.test.js に 2 件、ADR-042 例1〜3（09505f2 のエンジンで失敗を確かめた）。文書：ADR-042、写し 6 つの印、library.md／en の表、README・manual・開発計画書。npm test 1015 件通過。**重い確認 3 つを流している途中・まだコミットしていない**
+  - fd3aa93 ADR-042 f 文字列の入れ子の書式指定（`f"{x:>{w}.{p}f}"`）と、括弧のないジェネレーター式の受け手が組のとき（`sum(v for k, v in d.items())`）に読み取りが止まらなかった前からのバグの直し。重い確認 3 つが通ってからコミットした（coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）36 通り検出）
+  - ADR-043 書式化の `__format__`（自作のクラス・date・datetime。書式指定が空でも呼ぶ）、数・文字列でない値の書式指定は TypeError、書式のエラーの文面と順・`z`・小数の `#` を CPython と同じに。tests/format.test.js をエラーの文面まで比べるように強めた。tests/cases の 3 本、ADR-043 例1〜4（fd3aa93 のエンジンで失敗を確かめた）、わざと壊す確認（mutation）の表に 2 通り足し、1 通りを書き換えた行に合わせた。文書：ADR-043、写し 6 つの印、README・manual・開発計画書。npm test 1030 件通過。重い確認 3 つが通ってからコミットした（coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）49 通り検出）
 
 ### 次にやること
 
-1. 重い確認が通ったら ADR-042 をコミットする
-2. 次の項目（調べた）：書式化の CPython とのずれ。自作のクラスの `__format__` を呼ばない（黙って str になる）、`datetime` の `f"{d:%Y/%m/%d}"` が NotImplemented、`f"{None:>8}"`・リスト・タプルに書式指定を付けても通る（CPython は TypeError: unsupported format string passed to NoneType.__format__）、書式のエラーの英語の文面のずれ（Unknown format code 'd' for object of type 'float'・Cannot specify ',' with 's'.・Sign not allowed in string format specifier・Invalid format specifier '  8' for object of type 'float' など）。CPython の振る舞いは集めた
-3. その後の候補：import os.path のようなドットを含むモジュール名、async ジェネレーター・async の内包表記・aiter／anext、dataclass の kw_only・slots と field の kw_only・metadata、functools.partialmethod、vars() のクラス・モジュール、dir() の関数など。sys・os などのモジュールも候補
+1. ADR-042・043 の push・Release（0.1.19）・公開は田中さんの確認を取ってから
+2. 次の候補：import os.path のようなドットを含むモジュール名、async ジェネレーター・async の内包表記・aiter／anext、dataclass の kw_only・slots と field の kw_only・metadata、functools.partialmethod、vars() のクラス・モジュール、dir() の関数、datetime.time など。sys・os などのモジュールも候補
 
 ### 利用者とのやり取りで決まっていること
 

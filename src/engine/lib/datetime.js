@@ -8,7 +8,7 @@
  * その代わり、実行ごとの仮の時計（rt.clockOffset 秒）を進め、time.time()・datetime.now() などに足す。
  */
 import {
-  PyError, makeFloat, isInt, isBool, isFloat, isNum, isStr, num, normInt, typeName, repr, NOT_IMPLEMENTED,
+  PyError, makeFloat, isInt, isBool, isFloat, isNum, isStr, num, normInt, typeName, repr, str, NOT_IMPLEMENTED,
 } from '../values.js';
 import { PyClass, ObjectClass, makeInstance, isInstance } from '../objects.js';
 
@@ -254,6 +254,8 @@ Object.assign(DateClass.attrs, comparisons, {
   isoweekday: def('isoweekday', ([self]) => ((dateOrd(self) + 6) % 7) + 1),
   toordinal: def('toordinal', ([self]) => dateOrd(self)),
   strftime: def('strftime', ([self, fmt]) => strftime(self, fmt)),
+  // f"{d:%Y/%m/%d}"・format(d, spec)：書式指定を strftime の書式として使う。空なら str（CPython と同じ。ADR-043）
+  __format__: def('__format__', ([self, fmt]) => (fmt ? strftime(self, fmt) : str(self))),
   replace: def('replace', ([self], kwargs, ctx) => makeDate(
     intArg(kwargs.year ?? A(self).year, 'year', ctx.loc), intArg(kwargs.month ?? A(self).month, 'month', ctx.loc), intArg(kwargs.day ?? A(self).day, 'day', ctx.loc), ctx.loc)),
   __add__: def('__add__', ([self, o], _k, ctx) => {

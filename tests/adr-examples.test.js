@@ -1106,3 +1106,22 @@ test('ADR-042 例2：計算した幅で表をそろえられる', () => {
 test('ADR-042 例3：作った書式指定が値に合わなければ、CPython と同じ ValueError', () => {
   assert.equal(errorBox('width = 8\nprint(f"{42:>{width}.2d}")\n', 'en'), 'ValueError: Precision not allowed in integer format specifier (line 2)');
 });
+
+// ── ADR-043：書式化の __format__・datetime の書式・書式指定を受け付けない値 ─────────────
+test('ADR-043 例1：自作のクラスの __format__ が f 文字列・format() で呼ばれる', () => {
+  const src = 'class Money:\n    def __init__(self, amount):\n        self.amount = amount\n    def __format__(self, spec):\n        if spec == "yen":\n            return f"{self.amount:,}円"\n        return format(self.amount, spec)\nm = Money(1234567)\nprint(f"{m:yen}", f"[{m:>10}]")\n';
+  assert.deepEqual(output(src), ['1,234,567円 [   1234567]']);
+});
+
+test('ADR-043 例2：日付の書式指定は strftime の書式', () => {
+  const src = 'import datetime\nd = datetime.date(2026, 12, 14)\nprint(f"{d:%Y/%m/%d}", "{:%m月%d日}".format(d))\n';
+  assert.deepEqual(output(src), ['2026/12/14 12月14日']);
+});
+
+test('ADR-043 例3：None に書式指定を付けると、CPython と同じ TypeError', () => {
+  assert.equal(errorBox('result = None\nprint(f"[{result:>8}]")\n', 'en'), 'TypeError: unsupported format string passed to NoneType.__format__ (line 2)');
+});
+
+test('ADR-043 例4：型に合わない書式は、CPython と同じ文面の ValueError', () => {
+  assert.equal(errorBox('price = 1.5\nprint(f"{price:d}")\n', 'en'), "ValueError: Unknown format code 'd' for object of type 'float' (line 2)");
+});

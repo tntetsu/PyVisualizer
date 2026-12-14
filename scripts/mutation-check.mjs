@@ -212,7 +212,13 @@ const MUTATIONS = [
   { name: 'C(str, Enum)：%s で値を出す（"%s" % Color.RED が red）', file: 'src/engine/builtins.js',
     from: "type === 's' ? mixinStrValue(v0) : mixinValue(v0);", to: 'mixinValue(v0);', test: 'tests/oracle.test.js' },
   { name: 'C(str, Enum)：書式付きの format() で値を出す（format(Color.RED, ">8") が "     red"）', file: 'src/engine/builtins.js',
-    from: '  if (isInstance(v) && v.cls.enumMixin) v = str(v);', to: '  if (isInstance(v) && v.cls.enumMixin) v = mixinValue(v);', test: 'tests/oracle.test.js' },
+    from: '  if (isInstance(v) && (v.cls.enumMixin || isEnumMember(v))) v = str(v);', to: '  if (isInstance(v) && (v.cls.enumMixin || isEnumMember(v))) v = mixinValue(v);', test: 'tests/oracle.test.js' },
+
+  // 書式化の __format__ と、書式指定を受け付けない値（ADR-043）
+  { name: '__format__：書式指定が空のときは __format__ を呼ばない（f"{m}" が __format__ を通らない）', file: 'src/engine/builtins.js',
+    from: "    const r = callSpecial(v, '__format__', [spec]);", to: "    const r = spec ? callSpecial(v, '__format__', [spec]) : undefined;", test: 'tests/oracle.test.js' },
+  { name: '書式指定：None・リストに書式指定を付けても str() で通す（CPython は TypeError）', file: 'src/engine/builtins.js',
+    from: '  if (!isNumber && !isStr(v)) throw', to: '  if (false) throw', test: 'tests/format.test.js' },
 
   // functools.singledispatch（ADR-030）
   { name: 'singledispatch：MRO をたどらず、値の型そのものだけを見る（Circle が Shape の関数にならない）', file: 'src/engine/lib/functools.js',

@@ -17,6 +17,9 @@
 
 1. **0.1.20（田中さん「進めてください」で push・Release・公開）**：65eb507（ADR-044〜046）・版上げ 3b98449。compare-lib-release：0.1.19 との違いは新しいテストケース 9 本と error_import_unknown（一覧に sys・bisect・operator）の日英 20 件だけ。push 済み（CI 49233578253 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.20 、公開 run 49233848408 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.20.js は手元の配布物と同じ sha256）。この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
 2. 開発でよく・ときどき使うものの片づけは、これで区切り（残りは今は扱わない。下の「決まっていること」）
+3. **田中さん「A-2も手間は小さそう」→ A-1・A-2 を ADR-047 に**：`exit("文")` の文を出力（warn）に書く（py-debugger.js）、エラーの文面の型の名前を CPython と同じ `datetime.date`・`re.Pattern`・`_io.TextIOWrapper` に（クラスの印 qualifiedName。`type(x).__name__`・ライブラリの typeName()・値の JSON は変えない）。tests/cases/error_datetime_type_name.py、ADR-047 例1〜3（例1・2 は 29a4648 のエンジンで失敗、例3 は守り）、わざと壊す確認（mutation）の表に 2 通り。npm test 1081 件通過。重い確認 3 つが通ってからコミットした（coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）65 通り検出）。push していない
+4. 確認待ち：わざと壊す確認（mutation）の全部の通り（-- --all）を流すか。今は 148 通り（前回 2026-12-07 は 68 通りで約 3 分）なので 6〜7 分の見込み。A-1・A-2 の確認の後に、田中さんに聞いてから流す
+5. ほかの候補：台帳 XR-053（スレッドを Python にも足すか。田中さんの判断）
 
 ### 利用者とのやり取りで決まっていること
 

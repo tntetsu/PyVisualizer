@@ -11,7 +11,7 @@
 import { TraceDebugger, ExecutionError, finalizePartialTrace, drive } from 'js-interpreter/core';
 import { parse } from './parse.js';
 import { evaluate, createRecorder, PyScope, installInvoker } from './interpreter.js';
-import { PyError, resetObjectKeys } from './values.js';
+import { PyError, resetObjectKeys, makeTuple, isInt, isBool, str } from './values.js';
 import { setRuntimeLang } from './messages-en.js';
 
 /**
@@ -60,6 +60,10 @@ export function runPython(source, { maxSteps = 100_000, stdin = '', lang = 'ja',
   } catch (e) {
     // exit()・quit()（捕まえられなかった SystemExit）は、その時点で正常に終わる（ADR-011）
     if (e?.exc?.cls?.name === 'SystemExit') {
+      // 整数・None でない code（exit("bye")）は、CPython と同じく str(code) を標準エラーに書く（出力の level 'warn'。ADR-047）
+      const args = [...(e.exc.args ?? [])];
+      const code = args.length === 0 ? null : args.length === 1 ? args[0] : makeTuple(args);
+      if (code !== null && code !== undefined && !isInt(code) && !isBool(code)) recorder.write(`${str(code)}\n`, 'warn');
       return { ast, trace: finalizePartialTrace(recorder.trace), consoleLogs: recorder.consoleLogs };
     }
     // ホストの JS のスタックがあふれた場合は、Python の RecursionError として扱う。評価器はトランポリンで動くので（ADR-015）、

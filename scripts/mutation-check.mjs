@@ -224,6 +224,12 @@ const MUTATIONS = [
   { name: 'datetime.time：repr で 0 の分も省く（datetime.time(9) になる）', file: 'src/engine/lib/datetime.js',
     from: 'while (parts.length > 2 && parts[parts.length - 1] === 0) parts.pop();', to: 'while (parts.length > 1 && parts[parts.length - 1] === 0) parts.pop();', test: 'tests/oracle.test.js' },
 
+  // exit() の文と、C で書かれた型の名前（ADR-047）
+  { name: 'exit("文")：文を書かずに終わる', file: 'src/engine/py-debugger.js',
+    from: "recorder.write(`${str(code)}\\n`, 'warn');", to: '{}', test: 'tests/adr-examples.test.js' },
+  { name: '型の名前：C で書かれた型にもモジュールの名前を付けない（date のまま）', file: 'src/engine/values.js',
+    from: 'return v.cls.qualifiedName ? `${v.cls.moduleName}.${v.cls.name}` : v.cls.name;', to: 'return v.cls.name;', test: 'tests/oracle.test.js' },
+
   // 書式化の __format__ と、書式指定を受け付けない値（ADR-043）
   { name: '__format__：書式指定が空のときは __format__ を呼ばない（f"{m}" が __format__ を通らない）', file: 'src/engine/builtins.js',
     from: "    const r = callSpecial(v, '__format__', [spec]);", to: "    const r = spec ? callSpecial(v, '__format__', [spec]) : undefined;", test: 'tests/oracle.test.js' },

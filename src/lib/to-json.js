@@ -51,7 +51,8 @@ export function repr(value) {
  * @param {*} value
  * @returns {string}
  */
-export const typeName = (value) => engineTypeName(value);
+// type(x).__name__ と同じ（エンジンのエラーの文面の datetime.date などのモジュールの名前は付けない。ADR-047）
+export const typeName = (value) => (value?.__type__ === 'PyInstance' ? value.cls.name : engineTypeName(value));
 
 const floatJSON = (x) => (Number.isNaN(x) ? 'nan' : x === Infinity ? 'inf' : x === -Infinity ? '-inf' : x);
 

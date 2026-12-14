@@ -1177,3 +1177,25 @@ test('ADR-046 例2：datetime の time() と combine()', () => {
 test('ADR-046 例3：範囲外の時は CPython と同じ ValueError', () => {
   assert.equal(errorBox('from datetime import time\nt = time(24, 0)\n', 'en'), 'ValueError: hour must be in 0..23 (line 2)');
 });
+
+// ── ADR-047：exit() の文と、C で書かれた型の名前 ─────────────
+import { run as runLib, typeName as libTypeName } from '../src/lib/py-interpreter.js';
+import { DateClass } from '../src/engine/lib/datetime.js';
+import { makeInstance } from '../src/engine/objects.js';
+
+test('ADR-047 例1：exit("文") は、文を表示して終わる（CPython は標準エラーに出す）', () => {
+  const r = runLib('print("start")\nexit("設定ファイルがありません")\nprint("ここは動かない")\n');
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(r.consoleLogs.map(l => [l.text, l.level]), [['start', 'log'], ['設定ファイルがありません', 'warn']]);
+});
+
+test('ADR-047 例2：エラーの文面の型の名前は、CPython と同じく datetime.date など', () => {
+  assert.equal(errorBox('import datetime\nd = datetime.date(2026, 12, 14)\nprint(len(d))\n', 'en'), "TypeError: object of type 'datetime.date' has no len() (line 3)");
+});
+
+test('ADR-047 例3：type(x).__name__ とライブラリの typeName() は、モジュールの名前を付けない date のまま', () => {
+  assert.deepEqual(output('import datetime\nprint(type(datetime.date(2026, 12, 14)).__name__)\n'), ['date']);
+  const d = makeInstance(DateClass);
+  d.attrs = { year: 2026, month: 12, day: 14 };
+  assert.equal(libTypeName(d), 'date');
+});

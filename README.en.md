@@ -1,6 +1,6 @@
 # PyVisualizer
 
-<!-- 反映済み: ADR-046 -->
+<!-- 反映済み: ADR-047 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — Hosted on GitHub Pages
 

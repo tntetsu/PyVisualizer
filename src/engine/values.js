@@ -634,7 +634,8 @@ export function typeName(v) {
   if (v?.__type__ === 'PyStaticMethod') return 'staticmethod';
   if (v?.__type__ === 'PyClassMethod') return 'classmethod';
   if (v === ELLIPSIS) return 'ellipsis';
-  if (isInstance(v)) return v.cls.name;
+  // C で書かれた型（datetime の型・re.Pattern など）は、エラーの文面で CPython と同じくモジュールの名前を付ける（ADR-047）
+  if (isInstance(v)) return v.cls.qualifiedName ? `${v.cls.moduleName}.${v.cls.name}` : v.cls.name;
   if (isClass(v)) return 'type';
   if (v && v.constructor?.name === 'PyModule') return 'module';
   if (isFunc(v)) return typeof v === 'function' ? 'builtin_function_or_method' : 'function';

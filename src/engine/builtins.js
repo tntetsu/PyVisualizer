@@ -159,7 +159,6 @@ function toExpEven(x, p) {
 
 /** 書式のエラーに出す型の名前（CPython の型の名前：C で書かれた datetime・re の型・deque はモジュールの名前が付く。ADR-043） */
 function formatTypeName(v) {
-  if (isInstance(v) && v.cls.builtin && (v.cls.moduleName === 'datetime' || v.cls.moduleName === 're')) return `${v.cls.moduleName}.${v.cls.name}`;
   if (isDeque(v)) return 'collections.deque';
   return typeName(v);
 }

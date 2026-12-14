@@ -81,6 +81,7 @@ function builtinClass(name, bases, valueKey) {
   const cls = new PyClass(name, bases, {}, { builtin: true });
   cls.valueKey = valueKey;
   cls.moduleName = 'datetime';
+  cls.qualifiedName = true;   // エラーの文面は datetime.date など（ADR-047）
   return cls;
 }
 

@@ -18,6 +18,8 @@ CPython 3.12 と同じにするもの：範囲外の値の `ValueError`（`hour 
 
 CPython と違うもの（前からの `date`・`datetime`・`timedelta` と同じ）：エラーの文面の型の名前は `time`（CPython は `datetime.time`。`'<' not supported between instances of 'time' and 'datetime'`）。型の名前は値の JSON の `type` にも使うので、今回は変えない。
 
+**追記（2026-12-14）**：[ADR-047](ADR-047-exit-message-and-c-type-names.md) で、エラーの文面の型の名前を CPython と同じ `datetime.time` などにした（値の JSON・`typeName()` は変えない）。
+
 ## 利用者に見える例
 
 テストは `tests/adr-examples.test.js`（ADR-046 例1〜3）。3 件とも、入れる前のコード（`613ce25` のエンジン）で失敗することを確かめた。CPython との比較は `tests/cases/semantics_datetime_time.py`・`error_datetime_time_range.py`。

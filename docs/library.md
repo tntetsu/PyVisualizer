@@ -264,7 +264,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 扱いが CPython と違うもの：
 
 - `input()`・`sys.stdin` で読んだ行が出力に入る（CPython に標準入力をパイプで渡したときは入らない。自動採点で CPython の出力と比べるときは、読んだ行を除く）。`sys.stderr` に書いたものは出力に `level: 'warn'` で入る。`sys.argv` は `['main.py']`（[ADR-044](adr/ADR-044-sys.md)）
-- `datetime` の型の名前は、エラーの文面で `date`・`datetime`・`time`・`timedelta`（CPython は `datetime.date` など。[ADR-046](adr/ADR-046-datetime-time.md)）
+- `exit("文")`・`sys.exit("文")` の文は、出力に `level: 'warn'` で入る（CPython は標準エラーに出して終了コード 1。PyVisualizer の `status` は `'ok'`。[ADR-047](adr/ADR-047-exit-message-and-c-type-names.md)）
 - モジュールの最上位の `globals()`・`locals()`・`vars()`・`dir()` には、プログラムで定義した名前だけが入る（CPython は `__name__`・`__builtins__` などのモジュールの名前も入る）
 - モジュールを渡す `dir(math)` には、エンジンにある名前だけが入る（CPython は `__doc__`・`__loader__` などと、エンジンにまだない関数も入る）。`dir()` に出る名前（`__sizeof__`・例外の `__traceback__` など）には、`getattr()` で引けないものがある。組み込みの値・例外の名前は CPython 3.12 のもの（[ADR-035](adr/ADR-035-dir-object.md)・[ADR-036](adr/ADR-036-dir-builtins.md)）
 - 列挙型の `__members__` は辞書（CPython は `mappingproxy`）、`dataclasses.fields()` の `Field` は名前だけを持つ（`Field(name='x')`）。dataclass の作った `__init__` はトレースにフレームを作らない（[ADR-021](adr/ADR-021-enum-dataclasses-abc.md)）

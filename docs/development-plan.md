@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-046 -->
+<!-- 反映済み: ADR-047 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -156,6 +156,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **sys**（2026-12-14〜） | `stdin`（`input()` と同じ入力欄の行を分け合い、読んだ行を出力に書く）・`stdout`・`stderr`・`exit`・`setrecursionlimit`（実行ごとの呼び出しの深さの上限）・`maxsize`・`argv`。残りの「開発でよく・ときどき使うもの」は今は扱わず、「まだ対応していません」にそろえた | [ADR-044](adr/ADR-044-sys.md)、`lib/sys.js` | `tests/cases/` の 3 本（`.stdin` つき 2 本。CPython 側は `run_echo.py` が `sys.stdin` で読んだ行も表示する）が CPython と同じ |
 | **bisect・operator**（2026-12-14〜） | 二分探索は CPython の `bisect.py` と同じ比べ方。`itemgetter`・`attrgetter`・`methodcaller` は呼べる物、演算子の関数は評価器の演算をそのまま使う | [ADR-045](adr/ADR-045-bisect-operator.md)、`lib/bisect.js`・`lib/operator.js` | `tests/cases/` の 3 本が CPython と同じ |
 | **datetime.time**（2026-12-14〜） | `time` のクラス、`datetime` の `time()`・`combine()` | [ADR-046](adr/ADR-046-datetime-time.md)、`lib/datetime.js` | `tests/cases/` の 2 本が CPython と同じ |
+| **exit() の文・C で書かれた型の名前**（2026-12-14〜） | `exit("文")` の文を出力（warn）に書く。エラーの文面の型の名前を `datetime.date`・`re.Pattern` などに（`type(x).__name__`・`typeName()`・値の JSON は変えない） | [ADR-047](adr/ADR-047-exit-message-and-c-type-names.md)、クラスの印 `qualifiedName` | `tests/cases/error_datetime_type_name.py` が CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

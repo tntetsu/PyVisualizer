@@ -49,6 +49,7 @@ function convertError(e, pattern, loc) {
 function builtinClass(name) {
   const cls = new PyClass(name, [ObjectClass], {}, { builtin: true });
   cls.moduleName = 're';
+  cls.qualifiedName = true;   // エラーの文面は re.Pattern など（ADR-047）
   return cls;
 }
 export const PatternClass = builtinClass('Pattern');

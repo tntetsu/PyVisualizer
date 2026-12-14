@@ -15,6 +15,7 @@ const def = (name, fn) => { fn.pyName = name; return fn; };
 /** sys.stdin・sys.stdout・sys.stderr のクラス（CPython の _io.TextIOWrapper） */
 export const TextIOClass = new PyClass('TextIOWrapper', [ObjectClass], {}, { builtin: true });
 TextIOClass.moduleName = '_io';
+TextIOClass.qualifiedName = true;   // エラーの文面は _io.TextIOWrapper（ADR-047）
 
 /** 読む・書くの向きが違う操作（CPython の io.UnsupportedOperation。OSError と ValueError の両方の派生） */
 const UnsupportedOperation = new PyClass('UnsupportedOperation', [EXCEPTIONS.OSError, EXCEPTIONS.ValueError], {}, { builtin: true });

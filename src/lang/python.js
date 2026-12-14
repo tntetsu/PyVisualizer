@@ -93,7 +93,7 @@ export const pythonValueModel = {
     if (v.__pydeque__) return `deque[${v.length}]`;
     if (isTuple(v) && v.pyCls) return v.pyCls.name;   // 名前付きタプル（ADR-023）
     if (isTuple(v)) return `tuple[${v.length}]`;
-    if (isSet(v)) return `set[${v.length}]`;
+    if (isSet(v)) return `${v.__pyfrozen__ ? 'frozenset' : 'set'}[${v.length}]`;   // frozenset（ADR-039）
     if (Array.isArray(v)) return `list[${v.length}]`;
     return 'object';
   },
@@ -103,7 +103,7 @@ export const pythonValueModel = {
     if (v.__pydeque__) return 'deque';
     if (isTuple(v) && v.pyCls) return v.pyCls.name;
     if (isTuple(v)) return 'tuple';
-    if (isSet(v)) return 'set';
+    if (isSet(v)) return v.__pyfrozen__ ? 'frozenset' : 'set';
     if (Array.isArray(v)) return 'list';
     return 'object';
   },
@@ -113,6 +113,7 @@ export const pythonValueModel = {
     if (Array.isArray(v) && v.__pydeque__) return ['deque([', '])'];
     if (isTuple(v) && v.pyCls) return [`${v.pyCls.name}(`, ')'];   // P(x: 1, y: 2)（ADR-023）
     if (isTuple(v)) return ['(', ')'];
+    if (isSet(v) && v.__pyfrozen__) return ['frozenset({', '})'];   // ADR-039
     if (isSet(v)) return ['{', '}'];   // set は JS の配列で表す（sequence）。かっこだけ { }
     if (Array.isArray(v)) return ['[', ']'];
     if (isInstance(v)) return [`${v.cls.name}{`, '}'];   // Dog{name: 'Rex'}。辞書と区別する（ADR-009）
@@ -120,7 +121,7 @@ export const pythonValueModel = {
   },
   // Python の書き方：かっこの内側に空白を入れない（{'a': 1}）、空の集合は set()、1 要素の tuple は (1,)（ADR-009）
   padMapping: false,
-  emptyText: (v) => (isSet(v) ? 'set()' : isDict(v) && v.subtype === 'Counter' ? 'Counter()' : null),
+  emptyText: (v) => (isSet(v) ? (v.__pyfrozen__ ? 'frozenset()' : 'set()') : isDict(v) && v.subtype === 'Counter' ? 'Counter()' : null),
   trailingComma: (v, count) => isTuple(v) && !v.pyCls && count === 1,
   /** ジェネレーターの実行の流れの番号（メモリのビューが、yield で止まっているジェネレーターの箱へ矢印を引く。ADR-018） */
   flowOf: (v) => (v instanceof PyGenerator || v?.__type__ === 'PySnapshot' ? v.flowId : null),

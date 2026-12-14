@@ -1030,3 +1030,18 @@ test('ADR-038 例3：__setitem__・__delitem__ が代入・del・複合代入で
 test('ADR-038 例4：スライスの位置が整数でないと TypeError', () => {
   assert.equal(errorBox('letters = ["a", "b"]\nprint(letters["a":])\n', 'en'), 'TypeError: slice indices must be integers or None or have an __index__ method (line 2)');
 });
+
+// ── ADR-039：frozenset ─────────────
+test('ADR-039 例1：frozenset は辞書のキー・集合の要素にでき、要素の順によらず同じキー', () => {
+  const src = 'pairs = {frozenset([1, 2]): "a-b"}\nprint(pairs[frozenset([2, 1])], frozenset([1, 2]))\n';
+  assert.deepEqual(output(src), ['a-b frozenset({1, 2})']);
+});
+
+test('ADR-039 例2：集合の演算の結果は左の値と同じ種類', () => {
+  const src = 'f = frozenset([1, 2])\nprint(f | {3}, type({3} | f).__name__, f.union([4]))\n';
+  assert.deepEqual(output(src), ['frozenset({1, 2, 3}) set frozenset({1, 2, 4})']);
+});
+
+test('ADR-039 例3：frozenset に add すると AttributeError', () => {
+  assert.equal(errorBox('f = frozenset([1])\nf.add(2)\n', 'en'), "AttributeError: 'frozenset' object has no attribute 'add' (line 2)");
+});

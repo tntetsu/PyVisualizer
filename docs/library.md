@@ -209,7 +209,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `int`（それより大きい） | `{"type": "int", "value": "1180591620717411303424"}` |
 | `float` | `{"type": "float", "value": 2.5}`（`inf`・`-inf`・`nan` は文字列） |
 | `str`・`bool`・`None` | 文字列・真偽値・`null` |
-| `list`・`tuple`・`set`・`deque` | `{"type": "list", "items": [...]}`（`type` だけ違う。`deque` は `maxlen` も） |
+| `list`・`tuple`・`set`・`frozenset`・`deque` | `{"type": "list", "items": [...]}`（`type` だけ違う。`deque` は `maxlen` も） |
 | 名前付きタプル（`namedtuple`・`NamedTuple`） | `{"type": "tuple", "class": "Point", "fields": ["x", "y"], "items": [...]}`（tuple の形に `class`・`fields` を足したもの。ADR-023） |
 | `dict`・`Counter`・`defaultdict` | `{"type": "dict", "entries": [[key, value], ...]}`（`Counter` などは `"subtype": "Counter"`） |
 | インスタンス | `{"type": "object", "class": "Dog", "attrs": {...}}`（`datetime` などは `"module"` も） |
@@ -248,7 +248,6 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
 | 次の 16 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing` | `import re` | ModuleNotFoundError |
 | `eval`・`exec`・`compile` | `eval("1")` | NameError |
-| `frozenset` | `frozenset([1])` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
 | `bytes` のリテラル | `x = b"ab"` | SyntaxError（not supported） |
 | `bytearray`・`memoryview` | `bytearray(2)` | NameError |

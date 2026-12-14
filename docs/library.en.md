@@ -209,7 +209,7 @@ Trace values stay in the engine's internal representation, which is not promised
 | `int` (larger) | `{"type": "int", "value": "1180591620717411303424"}` |
 | `float` | `{"type": "float", "value": 2.5}` (`inf`, `-inf`, `nan` as strings) |
 | `str`, `bool`, `None` | A string, a boolean, `null` |
-| `list`, `tuple`, `set`, `deque` | `{"type": "list", "items": [...]}` (only `type` differs; `deque` also has `maxlen`) |
+| `list`, `tuple`, `set`, `frozenset`, `deque` | `{"type": "list", "items": [...]}` (only `type` differs; `deque` also has `maxlen`) |
 | Named tuples (`namedtuple`, `NamedTuple`) | `{"type": "tuple", "class": "Point", "fields": ["x", "y"], "items": [...]}` (the tuple form plus `class` and `fields`; ADR-023) |
 | `dict`, `Counter`, `defaultdict` | `{"type": "dict", "entries": [[key, value], ...]}` (`Counter` etc. add `"subtype": "Counter"`) |
 | Instances | `{"type": "object", "class": "Dog", "attrs": {...}}` (`datetime` etc. add `"module"`) |
@@ -248,7 +248,6 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | Reading and writing files | `open("a.txt")` | NotImplemented (not supported) |
 | Modules other than these 16 (and `__future__`): `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string`, `asyncio`, `enum`, `dataclasses`, `abc`, `heapq`, `itertools`, `functools`, `typing` | `import re` | ModuleNotFoundError |
 | `eval`, `exec`, `compile` | `eval("1")` | NameError |
-| `frozenset` | `frozenset([1])` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
 | `bytes` literals | `x = b"ab"` | SyntaxError (not supported) |
 | `bytearray`, `memoryview` | `bytearray(2)` | NameError |

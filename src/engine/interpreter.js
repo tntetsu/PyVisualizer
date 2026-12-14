@@ -14,7 +14,7 @@ import {
 } from 'js-interpreter/core';
 import {
   PyError, PyRange, PySlice, sliceInts, sliceAdjust, makeFloat, floatDivmod, floatPow, makeTuple, makeDict, dictSet, dictGet, dictDelete, dictEntries, dictHas, intOp, normInt, big,
-  makeSet, setAdd, setHas, isSet, isSeq, NOT_IMPLEMENTED, ELLIPSIS,
+  makeSet, setLike, setAdd, setHas, isSet, isSeq, NOT_IMPLEMENTED, ELLIPSIS,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, contains, pyCloneHook, PyTraceback, mixinValue,
   PyIterator, PyGenerator, PyCoroutine, setGeneratorResume,
@@ -215,7 +215,7 @@ export function binop(op, a, b, loc) {
       if (isTuple(a) && isTuple(b)) return makeTuple([...a, ...b]);
       break;
     case '-':
-      if (isSet(a) && isSet(b)) return makeSet(a.filter(x => !setHas(b, x)));
+      if (isSet(a) && isSet(b)) return setLike(a, a.filter(x => !setHas(b, x)));
       if (ints) return intOp('-', a, b);
       if (nums) return fl(a, b, (x, y) => x - y);
       break;
@@ -270,9 +270,10 @@ export function binop(op, a, b, loc) {
       break;
     case '&': case '|': case '^': case '<<': case '>>':
       if (isSet(a) && isSet(b) && op !== '<<' && op !== '>>') {
-        if (op === '|') return makeSet([...a, ...b]);
-        if (op === '&') return makeSet(a.filter(x => setHas(b, x)));
-        return makeSet([...a.filter(x => !setHas(b, x)), ...b.filter(x => !setHas(a, x))]);
+        // 結果は左の値と同じ種類（frozenset | set は frozenset。ADR-039）
+        if (op === '|') return setLike(a, [...a, ...b]);
+        if (op === '&') return setLike(a, a.filter(x => setHas(b, x)));
+        return setLike(a, [...a.filter(x => !setHas(b, x)), ...b.filter(x => !setHas(a, x))]);
       }
       if (ints) {
         if ((op === '<<' || op === '>>') && num(b) < 0) throw new PyError('ValueError', 'シフトする量に負の数は使えません', loc);

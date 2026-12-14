@@ -6,7 +6,7 @@
  */
 import {
   PyError, PyRange, PySlice, sliceAdjust, makeFloat, makeTuple, makeDict, dictSet, dictGet, dictHas, dictDelete, dictEntries,
-  intOp, normInt, makeSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED, ELLIPSIS,
+  intOp, normInt, makeSet, makeFrozenSet, setLike, isFrozenSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED, ELLIPSIS,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator, clearKeys, userHash, hashKey,
   PyGenerator, PyCoroutine, generatorResume, checkIterResult, instanceNext, mixinValue, mixinStrValue, instanceDict, refreshInstanceDict,
@@ -31,7 +31,7 @@ const defType = (name, fn) => { def(name, fn); fn.isType = true; return fn; };
 /** 組み込みの型の名前 → その型の値か */
 const TYPE_TESTS = {
   int: (v) => isInt(v) || isBool(v) || v?.cls?.enumMixin === 'int', bool: isBool, float: isFloat, str: (v) => isStr(v) || v?.cls?.enumMixin === 'str',   // IntEnum・StrEnum（ADR-024）
-  list: (v) => isList(v) && !isDeque(v), tuple: isTuple, dict: isDict, set: isSet, object: () => true, slice: (v) => v instanceof PySlice,
+  list: (v) => isList(v) && !isDeque(v), tuple: isTuple, dict: isDict, set: (v) => isSet(v) && !isFrozenSet(v), frozenset: isFrozenSet, object: () => true, slice: (v) => v instanceof PySlice,
   // collections（ADR-013）
   Counter: (v) => isDict(v) && v.subtype === 'Counter', defaultdict: (v) => isDict(v) && v.subtype === 'defaultdict', deque: isDeque,
 };
@@ -351,7 +351,13 @@ function objectId(v, rt) {
 /** hash()：int・bool・整数の float は CPython と同じ値。変更できる値は TypeError */
 function pyHash(v, loc) {
   v = mixinValue(v);   // IntEnum・StrEnum のメンバーは値と同じ hash（ADR-024）
-  if (isList(v) || isDict(v) || isSet(v)) throw new PyError('TypeError', `${typeName(v)} は辞書のキーに使えません（unhashable type: '${typeName(v)}'）`, loc);
+  if (isList(v) || isDict(v) || (isSet(v) && !isFrozenSet(v))) throw new PyError('TypeError', `${typeName(v)} は辞書のキーに使えません（unhashable type: '${typeName(v)}'）`, loc);
+  if (isFrozenSet(v)) {   // 要素の順によらない値（ADR-039。CPython とは値が違う）
+    const key = hashKey(v, loc);
+    let h = 0;
+    for (let i = 0; i < key.length; i++) h = (Math.imul(h, 31) + key.charCodeAt(i)) | 0;
+    return h === -1 ? -2 : h;
+  }
   if (isBool(v)) return num(v);
   if (isInt(v)) {
     const M = (1n << 61n) - 1n;
@@ -541,6 +547,12 @@ export const BUILTINS = {
   list:  defType('list', (args, _k, ctx) => (args.length ? [...iterate(args[0], ctx.loc)] : [])),
   tuple: defType('tuple', (args, _k, ctx) => makeTuple(args.length ? [...iterate(args[0], ctx.loc)] : [])),
   set:   defType('set', (args, _k, ctx) => makeSet(args.length ? [...iterate(args[0], ctx.loc)] : [], ctx.loc)),
+  // frozenset（ADR-039）。frozenset(frozenset) はそのものを返す（CPython と同じ）
+  frozenset: defType('frozenset', (args, _k, ctx) => {
+    if (args.length > 1) throw new PyError('TypeError', `frozenset() は位置引数を 1 個までしか受け取りません（${args.length} 個渡されました）`, ctx.loc);
+    if (isFrozenSet(args[0])) return args[0];
+    return makeFrozenSet(args.length ? [...iterate(args[0], ctx.loc)] : [], ctx.loc);
+  }),
   dict:  defType('dict', (args, kwargs, ctx) => {
     const d = makeDict();
     dictUpdateFrom(d, args, kwargs, 'dict', ctx.loc);
@@ -1061,20 +1073,42 @@ const SET_METHODS = {
     return x;
   },
   clear: (st) => { st.length = 0; clearKeys(st); return null; },
-  copy: (st, _a, _k, ctx) => makeSet([...st], ctx.loc),
+  // frozenset の copy はそのもの（CPython と同じ。ADR-039）
+  copy: (st, _a, _k, ctx) => (isFrozenSet(st) ? st : makeSet([...st], ctx.loc)),
   update: (st, args, _k, ctx) => { for (const a of args) for (const x of iterate(a, ctx.loc)) setAdd(st, x, ctx.loc); return null; },
-  union: (st, args, _k, ctx) => makeSet([...st, ...args.flatMap(a => [...iterate(a, ctx.loc)])], ctx.loc),
-  intersection: (st, args, _k, ctx) => {
-    const others = args.map(a => makeSet([...iterate(a, ctx.loc)], ctx.loc));
-    return makeSet(st.filter(x => others.every(o => setHas(o, x, ctx.loc))), ctx.loc);
-  },
-  difference: (st, args, _k, ctx) => {
-    const others = args.map(a => makeSet([...iterate(a, ctx.loc)], ctx.loc));
-    return makeSet(st.filter(x => !others.some(o => setHas(o, x, ctx.loc))), ctx.loc);
-  },
+  // 新しい集合を返すメソッドは、元と同じ種類（set か frozenset）を返す（ADR-039）
+  union: (st, args, _k, ctx) => setLike(st, [...st, ...args.flatMap(a => [...iterate(a, ctx.loc)])], ctx.loc),
+  intersection: (st, args, _k, ctx) => setLike(st, setIntersect(st, args, ctx), ctx.loc),
+  difference: (st, args, _k, ctx) => setLike(st, setSubtract(st, args, ctx), ctx.loc),
+  symmetric_difference: (st, [o], _k, ctx) => setLike(st, setSymDiff(st, o, ctx), ctx.loc),
+  intersection_update: (st, args, _k, ctx) => { setReplace(st, setIntersect(st, args, ctx), ctx); return null; },
+  difference_update: (st, args, _k, ctx) => { setReplace(st, setSubtract(st, args, ctx), ctx); return null; },
+  symmetric_difference_update: (st, [o], _k, ctx) => { setReplace(st, setSymDiff(st, o, ctx), ctx); return null; },
   issubset: (st, [o], _k, ctx) => { const os = makeSet([...iterate(o, ctx.loc)], ctx.loc); return st.every(x => setHas(os, x, ctx.loc)); },
   issuperset: (st, [o], _k, ctx) => [...iterate(o, ctx.loc)].every(x => setHas(st, x, ctx.loc)),
+  isdisjoint: (st, [o], _k, ctx) => ![...iterate(o, ctx.loc)].some(x => setHas(st, x, ctx.loc)),
 };
+/** frozenset のメソッド：set のうち、中身を変えないものだけ（ADR-039） */
+const FROZENSET_METHODS = Object.fromEntries(['copy', 'union', 'intersection', 'difference', 'symmetric_difference', 'issubset', 'issuperset', 'isdisjoint']
+  .map(k => [k, SET_METHODS[k]]));
+function setIntersect(st, args, ctx) {
+  const others = args.map(a => makeSet([...iterate(a, ctx.loc)], ctx.loc));
+  return st.filter(x => others.every(o => setHas(o, x, ctx.loc)));
+}
+function setSubtract(st, args, ctx) {
+  const others = args.map(a => makeSet([...iterate(a, ctx.loc)], ctx.loc));
+  return st.filter(x => !others.some(o => setHas(o, x, ctx.loc)));
+}
+function setSymDiff(st, o, ctx) {
+  const os = makeSet([...iterate(o, ctx.loc)], ctx.loc);
+  return [...st.filter(x => !setHas(os, x, ctx.loc)), ...os.filter(x => !setHas(st, x, ctx.loc))];
+}
+/** 集合の中身を items に入れ替える（*_update。別名の変数からも変化が見える） */
+function setReplace(st, items, ctx) {
+  st.length = 0;
+  clearKeys(st);
+  for (const x of items) setAdd(st, x, ctx.loc);
+}
 
 function escRe(s) { return s.replace(/[\]\\^-]/g, '\\$&'); }
 
@@ -1281,7 +1315,7 @@ export function getAttr(obj, name, loc) {
   const props = isInt(obj) || isBool(obj) ? INT_PROPS : isFloat(obj) ? FLOAT_PROPS : null;
   if (props && Object.prototype.hasOwnProperty.call(props, name)) return props[name](obj);
   const table = isDeque(obj) ? DEQUE_TABLE : isList(obj) ? LIST_METHODS : isStr(obj) ? STR_METHODS
-    : isDict(obj) && obj.subtype === 'Counter' ? COUNTER_TABLE : isDict(obj) ? DICT_METHODS : isSet(obj) ? SET_METHODS
+    : isDict(obj) && obj.subtype === 'Counter' ? COUNTER_TABLE : isDict(obj) ? DICT_METHODS : isFrozenSet(obj) ? FROZENSET_METHODS : isSet(obj) ? SET_METHODS
     : isTuple(obj) ? { index: LIST_METHODS.index, count: LIST_METHODS.count }
     : isInt(obj) || isBool(obj) ? INT_METHODS : isFloat(obj) ? FLOAT_METHODS : null;
   const m = table && Object.prototype.hasOwnProperty.call(table, name) ? table[name] : null;

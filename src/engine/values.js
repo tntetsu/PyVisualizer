@@ -248,6 +248,7 @@ export function pyCloneHook(v, clone, seen) {
   for (const x of v) c.push(clone(x));
   Object.defineProperty(c, marker, { value: true, enumerable: false });
   if (v.pyCls) Object.defineProperty(c, 'pyCls', { value: v.pyCls, enumerable: false });   // 名前付きタプルのクラス（ADR-023）
+  if (v.__pyfrozen__ === true) Object.defineProperty(c, '__pyfrozen__', { value: true, enumerable: false });   // frozenset（ADR-039）
   if (marker === '__pydeque__') Object.defineProperty(c, 'maxlen', { value: v.maxlen, enumerable: false, writable: true });   // deque（ADR-013）
   return marker === '__pytuple__' ? Object.freeze(c) : c;
 }
@@ -273,6 +274,8 @@ export const isNum   = (v) => isInt(v) || isFloat(v) || isBool(v);
 export const isStr   = (v) => typeof v === 'string';
 export const isTuple = (v) => Array.isArray(v) && v.__pytuple__ === true;
 export const isSet   = (v) => Array.isArray(v) && v.__pyset__ === true;
+/** frozenset：set と同じ配列に、列挙されない印 __pyfrozen__ を足したもの（ADR-039）。isSet も true（集合の演算・in・反復を共有する） */
+export const isFrozenSet = (v) => isSet(v) && v.__pyfrozen__ === true;
 export const isList  = (v) => Array.isArray(v) && !isTuple(v) && !isSet(v);
 /** 添字・スライス・連結・繰り返しができる並び（list・tuple。set は含まない） */
 export const isSeq   = (v) => Array.isArray(v) && !isSet(v);
@@ -422,6 +425,7 @@ function keyInfo(k, loc) {
     }
     if (isStr(x)) return `s:${x}`;
     if (isTuple(x)) return `t:(${x.map(h).join(',')})`;
+    if (isFrozenSet(x)) return `fs:{${x.map(h).sort().join(',')}}`;   // 要素の順によらない（ADR-039）
     if (x instanceof PyRange) return `r:${x.start},${x.stop},${x.step}`;
     if (x instanceof PySlice) return `sl:(${[x.start, x.stop, x.step].map(h).join(',')})`;   // Python 3.12 から slice はハッシュできる（ADR-038）
     // 組み込みのクラスで値として比べるもの（date・timedelta など）は、値からキーを作る（ADR-013）
@@ -584,6 +588,14 @@ export function makeSet(items = [], loc) {
   for (const x of items) setAdd(st, x, loc);
   return st;
 }
+/** frozenset を作る（ADR-039） */
+export function makeFrozenSet(items = [], loc) {
+  const st = makeSet(items, loc);
+  Object.defineProperty(st, '__pyfrozen__', { value: true, enumerable: false });
+  return st;
+}
+/** 集合の演算の結果：左の値（like）と同じ種類（set か frozenset）にする（CPython と同じ。frozenset | set は frozenset） */
+export const setLike = (like, items, loc) => (isFrozenSet(like) ? makeFrozenSet(items, loc) : makeSet(items, loc));
 export const setHas = (st, x, loc) => findKey(st, st, x, loc).pos !== undefined;
 export function setAdd(st, x, loc) {
   const { info, pos } = findKey(st, st, x, loc);
@@ -607,7 +619,7 @@ export function typeName(v) {
   if (isFloat(v)) return 'float';
   if (isStr(v)) return 'str';
   if (isTuple(v)) return v.pyCls?.name ?? 'tuple';   // 名前付きタプルはそのクラスの名前（ADR-023）
-  if (isSet(v)) return 'set';
+  if (isSet(v)) return isFrozenSet(v) ? 'frozenset' : 'set';
   if (Array.isArray(v) && v.__pydeque__ === true) return 'deque';
   if (isList(v)) return 'list';
   if (isDict(v)) return v.subtype ?? 'dict';   // Counter・defaultdict（ADR-013）
@@ -687,6 +699,7 @@ export function repr(v, seen = new Set()) {
       return `${v.pyCls.name}(${fields.map((f, i) => `${f}=${repr(v[i], seen)}`).join(', ')})`;
     }
     if (isTuple(v)) return v.length === 1 ? `(${repr(v[0], seen)},)` : `(${v.map(x => repr(x, seen)).join(', ')})`;
+    if (isFrozenSet(v)) return v.length === 0 ? 'frozenset()' : `frozenset({${v.map(x => repr(x, seen)).join(', ')}})`;   // ADR-039
     if (isSet(v)) return v.length === 0 ? 'set()' : `{${v.map(x => repr(x, seen)).join(', ')}}`;
     if (v.__pydeque__ === true) return `deque([${v.map(x => repr(x, seen)).join(', ')}]${v.maxlen != null ? `, maxlen=${v.maxlen}` : ''})`;
     if (Array.isArray(v)) return `[${v.map(x => repr(x, seen)).join(', ')}]`;

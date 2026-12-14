@@ -8,10 +8,12 @@
  * - 値は pyTypeName・pyRepr・pyGetAttr・pySnapshot を持つ（asyncio の値と同じ形。ADR-020）。トレースには、その時の repr の写しを残す
  */
 import {
-  PyError, iterate, makeTuple, makeDict, dictHas, dictGet, dictSet, dictDelete, truthy, pyEq, richCompare, repr, num, isInt, isBool,
+  PyError, iterate, makeTuple, isTuple, makeDict, dictHas, dictGet, dictSet, dictDelete, truthy, pyEq, richCompare, repr, num, isInt, isBool,
   typeName, NOT_IMPLEMENTED, snapshotOf,
 } from '../values.js';
 import { PyClass, ObjectClass, makeInstance, classLookup, isClass, isInstance } from '../objects.js';
+import { BUILTINS } from '../builtins.js';
+import { resolveFirstAnnotation } from '../interpreter.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
 
@@ -127,6 +129,89 @@ function argCountOne(name, args, loc) {
 }
 export const isCachedProperty = (v) => v instanceof PyCachedProperty;
 
+// ── singledispatch（ADR-030） ────────────────────────────────────────────────
+
+/** 組み込みの型（int・str などの型の関数）の、登録の鍵。type(None) のように呼ぶたびに作る型もあるので、名前で数える */
+const builtinKey = (name) => `builtin:${name}`;
+/** 組み込みの型の継承（bool は int の派生）。ほかは object だけ */
+const BUILTIN_BASES = { bool: ['int'] };
+
+/** 型（クラス・組み込みの型）の、探す順の鍵の並び（最後は object） */
+function keysOfType(t) {
+  if (isClass(t)) {
+    const out = [];
+    for (const c of t.mro) {
+      out.push(c);
+      if (c.enumMixinBase) out.push(builtinKey(c.enumMixinBase));   // IntEnum のメンバーは int としても探す（CPython の MRO と同じく Enum より前）
+    }
+    return out;
+  }
+  const name = t.pyName ?? t.name;
+  return [builtinKey(name), ...(BUILTIN_BASES[name] ?? []).map(builtinKey), ObjectClass];
+}
+/** 値の型の、探す順の鍵の並び */
+function keysOfValue(v) {
+  if (isInstance(v)) return keysOfType(v.cls);
+  if (isTuple(v) && v.pyCls) return [...v.pyCls.mro.filter(c => c !== ObjectClass), builtinKey('tuple'), ObjectClass];   // 名前付きタプル（ADR-023）
+  const name = typeName(v);
+  return [builtinKey(name), ...(BUILTIN_BASES[name] ?? []).map(builtinKey), ObjectClass];
+}
+const isTypeValue = (t) => isClass(t) || (typeof t === 'function' && t.isType);
+const keyOf = (t) => (isClass(t) ? t : builtinKey(t.pyName ?? t.name));
+
+/**
+ * @singledispatch を付けた関数。最初の引数の型で、register した関数から呼ぶ物を選ぶ（型の MRO の順に探し、なければ元の関数）。
+ * 呼ばれた関数は利用者の関数として呼ぶ（トレースにフレームを作る）。評価器からは「呼べる物」（pyCallG）として呼ばれる
+ */
+export class PySingleDispatch {
+  constructor(fn) {
+    this.fn = fn;
+    this.pyName = nameOf(fn);
+    this.impls = new Map([[ObjectClass, fn]]);   // 鍵 → 関数
+    this.types = new Map([[ObjectClass, ObjectClass]]);   // 鍵 → register に渡した型（registry の表示用）
+  }
+  get pyTypeName() { return 'function'; }
+  get pyBindable() { return true; }
+  pyRepr() { return `<function ${this.pyName}>`; }
+  toString() { return this.pyRepr(); }
+  pySnapshot() { return snapshotOf('function', this.pyRepr()); }
+  find(keys) { for (const k of keys) if (this.impls.has(k)) return this.impls.get(k); return this.fn; }
+  * pyCallG(args, kwargs, h) {
+    if (!args.length) throw new PyError('TypeError', `${this.pyName} は位置引数が 1 個以上要ります`, h.loc);
+    return yield h.call(this.find(keysOfValue(args[0])), args, kwargs);
+  }
+  add(t, fn) { this.impls.set(keyOf(t), fn); this.types.set(keyOf(t), t); return fn; }
+  register(args, ctx) {
+    const [t, fn] = args;
+    if (args.length === 2) {
+      if (!isTypeValue(t)) throw new PyError('TypeError', `register() の最初の引数 ${repr(t)} は型ではありません`, ctx.loc);
+      return this.add(t, fn);
+    }
+    if (isTypeValue(t)) return def('register', ([f]) => this.add(t, f));   // @show.register(int)
+    // @show.register：最初の引数の型注釈から型を決める
+    const ann = resolveFirstAnnotation(t, ctx.loc);
+    if (ann === undefined) throw new PyError('TypeError', `register() の最初の引数 ${repr(t)} は型ではありません（型注釈もありません）`, ctx.loc);
+    if (!isTypeValue(ann)) throw new PyError('TypeError', `register() に渡した関数の引数 ${t.paramSpec[0].name} の型注釈 ${repr(ann)} は型ではありません`, ctx.loc);
+    return this.add(ann, t);
+  }
+  pyGetAttr(name) {
+    switch (name) {
+      case 'register': return def('register', (args, _k, ctx) => {
+        if (args.length < 1 || args.length > 2) throw new PyError('TypeError', `register() の引数は 1〜2 個ですが、${args.length} 個渡されました`, ctx.loc);
+        return this.register(args, ctx);
+      });
+      case 'dispatch': return def('dispatch', ([t], _k, ctx) => {
+        if (!isTypeValue(t)) throw new PyError('TypeError', `dispatch() の引数 ${repr(t)} は型ではありません`, ctx.loc);
+        return this.find(keysOfType(t));
+      });
+      case 'registry': return makeDict([...this.types].map(([k, t]) => [t, this.impls.get(k)]));
+      case '__wrapped__': return this.fn;
+      case '__name__': return this.pyName;
+      default: return undefined;
+    }
+  }
+}
+
 // ── total_ordering（CPython の functools.py と同じ組み立て） ────────────────────
 
 const NOT = (v) => !truthy(v);
@@ -204,6 +289,10 @@ export const makeFunctoolsModule = () => ({
   cached_property: def('cached_property', (args, _k, ctx) => {
     argCountOne('cached_property', args, ctx.loc);   // 呼べるかは、引いたときに確かめる（CPython と同じ）
     return new PyCachedProperty(args[0]);
+  }),
+  singledispatch: def('singledispatch', (args, _k, ctx) => {
+    argCountOne('singledispatch', args, ctx.loc);
+    return new PySingleDispatch(args[0]);
   }),
   total_ordering: def('total_ordering', totalOrdering),
   cmp_to_key: def('cmp_to_key', cmpToKey),

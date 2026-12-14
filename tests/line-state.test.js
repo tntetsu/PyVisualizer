@@ -38,9 +38,10 @@ const STATEMENTS = new Set([
   'WithStatement', 'DecoratedStatement', 'MatchStatement', 'ImportStatement', 'ImportFromStatement',
 ]);
 
-// typing.Any は、CPython 3.12 ではクラス（class Any(metaclass=_AnyMeta)）なので、CPython 側の道具はクラスとして数えない（ADR-022）
+// typing.Any は、CPython 3.12 ではクラス（class Any(metaclass=_AnyMeta)）なので、CPython 側の道具はクラスとして数えない（ADR-022）。
+// singledispatch の値は CPython では関数（FunctionType）なので、写しの型の名前が function のものも関数として数える（ADR-030）
 const isFunctionValue = (v) => v && (v.__type__ === 'JSFunction' || typeof v === 'function' || isClass(v) || v.constructor?.name === 'PyModule'
-  || (v.__type__ === 'PySnapshot' && v.text === 'typing.Any'));
+  || (v.__type__ === 'PySnapshot' && (v.text === 'typing.Any' || v.pyTypeName === 'function')));
 
 /** repr と同じだが、集合は要素の repr を並べ替えて出す（tools/trace_states.py の srepr と同じ規則） */
 function srepr(v) {

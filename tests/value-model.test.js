@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { joinConsoleLines } from 'js-interpreter/core';
-import { PyDebugger } from '../src/engine/py-debugger.js';
+import { PyDebugger, runPython } from '../src/engine/py-debugger.js';
 import { pythonValueModel as m } from '../src/lang/python.js';
 
 const output = (src) => joinConsoleLines(new PyDebugger(src).consoleLogs).map(l => l.text);
@@ -235,4 +235,11 @@ test('ADR-022：itertools の引数の数の誤りは、組み込み関数と同
 
 test('ADR-022：組み込みの型に対応しない typing の型（Iterable・Deque）は呼び出せない（CPython は抽象クラスの文面や deque を作るので、比べるテストにはできない）', () => {
   assert.equal(stopMessage('import typing\n\ntyping.Iterable()\n'), 'TypeError: typing.Iterable からはインスタンスを作れません（3行目）');
+});
+
+test('同じプログラムを何度実行しても、組み込みのクラスと自分のクラスを辞書のキーにしたときにぶつからない（ADR-030 で見つけた）', () => {
+  const src = 'class MyErr(Exception):\n    pass\nd = {ValueError: 1, MyErr: 2, object: 3}\nprint(len(d))\n';
+  for (let i = 0; i < 3; i++) {
+    assert.deepEqual(runPython(src).consoleLogs.map(l => l.text), ['3'], `${i + 1} 回目`);
+  }
 });

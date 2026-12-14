@@ -870,3 +870,19 @@ test('ADR-029 例2：class Level(int, Enum) のメンバーは整数として計
 test('ADR-029 例3：列挙型のない class MyInt(int) は「まだ対応していません」', () => {
   assert.equal(errorBox('class MyInt(int):\n    pass\n', 'en'), 'NotImplemented: a class with the built-in type int as a base is not supported yet (line 1)');
 });
+
+// ── ADR-030：functools.singledispatch ─────────────
+test('ADR-030 例1：最初の引数の型で呼ぶ関数が選ばれ、型注釈（x: int）でも register(str) でも登録できる', () => {
+  const src = 'from functools import singledispatch\n@singledispatch\ndef show(x):\n    return "other"\n@show.register\ndef _(x: int):\n    return "int"\n@show.register(str)\ndef _(x):\n    return "str"\nprint(show(1), show("a"), show(1.5), show(True))\n';
+  assert.deepEqual(output(src), ['int str other int']);
+});
+
+test('ADR-030 例2：自分のクラスは継承をたどって選ばれる（Circle は Shape に登録した関数）', () => {
+  const src = 'from functools import singledispatch\nclass Shape:\n    pass\nclass Circle(Shape):\n    pass\n@singledispatch\ndef name(s):\n    return "?"\n@name.register\ndef _(s: Shape):\n    return "shape"\nprint(name(Circle()), name(3))\n';
+  assert.deepEqual(output(src), ['shape ?']);
+});
+
+test('ADR-030 例3：型注釈のない関数に @register を付けると TypeError', () => {
+  const src = 'from functools import singledispatch\n@singledispatch\ndef show(x):\n    return x\n@show.register\ndef _(x):\n    return x\n';
+  assert.equal(errorBox(src, 'en'), 'TypeError: Invalid first argument to `register()`: <function _>. Use either `@register(some_class)` or plain `@register` on an annotated function. (line 5)');
+});

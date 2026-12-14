@@ -346,11 +346,15 @@ function intCmp(a, b) {
 
 // ── dict ──────────────────────────────────────────────────────────────────────
 
-const funcIds = new WeakMap();
+let funcIds = new WeakMap();
 let nextFuncId = 1;
 
-/** 実行の始めに、同じ物ごとの番号（キー・hash() に使う）を数え直す（同じプログラムは何度実行しても同じ hash()。台帳 XR-017 と同じ） */
-export function resetObjectKeys() { nextFuncId = 1; }
+/**
+ * 実行の始めに、同じ物ごとの番号（キー・hash() に使う）を数え直す（同じプログラムは何度実行しても同じ hash()。台帳 XR-017 と同じ）。
+ * 番号の表も作り直す：数だけ戻すと、前の実行で番号の付いた組み込みのクラス（object・例外のクラスなど）と、新しく作った
+ * クラスが同じ番号になり、辞書のキーがぶつかる（ADR-030 で見つけた）
+ */
+export function resetObjectKeys() { funcIds = new WeakMap(); nextFuncId = 1; }
 
 const unhashable = (k, loc) => new PyError('TypeError', `${typeName(k)} は辞書のキーに使えません（unhashable type: '${typeName(k)}'）`, loc);
 

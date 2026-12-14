@@ -643,7 +643,13 @@ export function parse(src) {
   function params(paramList) {
     const inner = kids(paramList).filter(k => !isTok(k, '(', ')'));
     return splitBy(inner, [',']).filter(g => g.length).map(g0 => {
-      const g = g0.filter(k => k.name !== 'TypeDef');   // 引数の型注釈は読み飛ばす（ADR-011）
+      const g = g0.filter(k => k.name !== 'TypeDef');   // 引数の型注釈は評価しない（ADR-011）
+      const typeDef = g0.find(k => k.name === 'TypeDef');
+      // 注釈の文字列だけを、見えない欄に残す（functools.singledispatch の register が使う。ADR-030）
+      const keepAnnotation = (node) => {
+        if (typeDef) Object.defineProperty(node, 'annotationText', { value: text(typeDef).replace(/^\s*:\s*/, '').trim(), enumerable: false });
+        return node;
+      };
       if (isTok(g[0], '*', '**')) {
         if (g.length === 1 && isTok(g[0], '*')) return mk('KwOnlyMarker', g[0].from, g[0].to, {});
         if (g.length !== 2 || g[1].name !== 'VariableName') unsupported(`引数「${g.map(text).join('')}」`, g[0]);
@@ -651,7 +657,7 @@ export function parse(src) {
         return mk(isTok(g[0], '*') ? 'RestElement' : 'KeywordRestElement', g[0].from, g[1].to, { argument: arg });
       }
       if (g[0].name !== 'VariableName') unsupported(`引数「${g.map(text).join('')}」`, g[0]);
-      const id = mk('Identifier', g[0].from, g[0].to, { name: text(g[0]) });
+      const id = keepAnnotation(mk('Identifier', g[0].from, g[0].to, { name: text(g[0]) }));
       if (g.length === 1) return id;
       if (g.length !== 3) unsupported(`引数「${g.map(text).join('')}」`, g[0]);
       return mk('AssignmentPattern', g[0].from, g[2].to, { left: id, right: expr(g[2]) });

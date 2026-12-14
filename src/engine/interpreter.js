@@ -142,6 +142,20 @@ function lookup(name, env, loc) {
   return lookupGlobal(name, env, loc);
 }
 
+/**
+ * 関数の最初の引数の型注釈を、関数を定義した所の名前で引く（functools.singledispatch の register。ADR-030）。
+ * 名前（int・Point）と、ドットでつないだ名前（shapes.Circle）だけを扱う。注釈がなければ undefined
+ */
+export function resolveFirstAnnotation(fn, loc) {
+  const text = fn?.paramSpec?.[0]?.annotation;
+  if (text === undefined) return undefined;
+  if (!/^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(text)) throw new PyError('NotImplemented', `register() で、型注釈「${text}」から型を決める形 はまだ対応していません`, loc);
+  const [head, ...rest] = text.split('.');
+  let v = lookup(head, fn.closure, loc);
+  for (const name of rest) v = getAttr(v, name, loc);
+  return v;
+}
+
 function assignName(name, value, env, loc) {
   const scope = env.pyScope;
   if (scope?.globals.has(name)) { rootOf(env).bindings.set(name, value); return; }
@@ -390,6 +404,7 @@ function* makeFunction(node, env, rt, depth, callDepth) {
     spec.push({
       name: paramName(p), kind: afterStar ? 'kwonly' : 'pos',
       default: p.type === 'AssignmentPattern' ? yield evaluate(p.right, env, rt, depth, callDepth) : undefined,
+      annotation: (p.left ?? p).annotationText,   // 型注釈の文字列（評価しない。singledispatch の register が引く。ADR-030）
     });
   }
   return {

@@ -204,6 +204,16 @@ const MUTATIONS = [
   { name: 'C(str, Enum)：書式付きの format() で値を出す（format(Color.RED, ">8") が "     red"）', file: 'src/engine/builtins.js',
     from: '  if (isInstance(v) && v.cls.enumMixin) v = str(v);', to: '  if (isInstance(v) && v.cls.enumMixin) v = mixinValue(v);', test: 'tests/oracle.test.js' },
 
+  // functools.singledispatch（ADR-030）
+  { name: 'singledispatch：MRO をたどらず、値の型そのものだけを見る（Circle が Shape の関数にならない）', file: 'src/engine/lib/functools.js',
+    from: '  find(keys) { for (const k of keys) if (this.impls.has(k)) return this.impls.get(k); return this.fn; }', to: '  find(keys) { return this.impls.get(keys[0]) ?? this.fn; }', test: 'tests/oracle.test.js' },
+  { name: 'singledispatch：bool を int の派生として数えない（describe(True) が other になる）', file: 'src/engine/lib/functools.js',
+    from: "const BUILTIN_BASES = { bool: ['int'] };", to: 'const BUILTIN_BASES = {};', test: 'tests/oracle.test.js' },
+  { name: 'singledispatch：@register で型注釈を見ない', file: 'src/engine/lib/functools.js',
+    from: '    const ann = resolveFirstAnnotation(t, ctx.loc);', to: '    const ann = undefined;', test: 'tests/oracle.test.js' },
+  { name: '実行の始めに、番号の数だけ戻して表を作り直さない（2 回目の実行で {ValueError: 1, MyErr: 2} のキーがぶつかる）', file: 'src/engine/values.js',
+    from: 'export function resetObjectKeys() { funcIds = new WeakMap(); nextFuncId = 1; }', to: 'export function resetObjectKeys() { nextFuncId = 1; }', test: 'tests/value-model.test.js' },
+
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_in_wait(command):', to: '    if False:', test: 'tests/harness.test.js' },

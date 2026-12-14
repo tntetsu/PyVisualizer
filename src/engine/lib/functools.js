@@ -170,6 +170,8 @@ export class PySingleDispatch {
     this.impls = new Map([[ObjectClass, fn]]);   // 鍵 → 関数
     this.types = new Map([[ObjectClass, ObjectClass]]);   // 鍵 → register に渡した型（registry の表示用）
   }
+  /** register の型注釈を見る引数の位置（singledispatchmethod は self の次。ADR-033） */
+  get argIndex() { return 0; }
   get pyTypeName() { return 'function'; }
   get pyBindable() { return true; }
   pyRepr() { return `<function ${this.pyName}>`; }
@@ -189,9 +191,9 @@ export class PySingleDispatch {
     }
     if (isTypeValue(t)) return def('register', ([f]) => this.add(t, f));   // @show.register(int)
     // @show.register：最初の引数の型注釈から型を決める
-    const ann = resolveFirstAnnotation(t, ctx.loc);
+    const ann = resolveFirstAnnotation(t, ctx.loc, this.argIndex);
     if (ann === undefined) throw new PyError('TypeError', `register() の最初の引数 ${repr(t)} は型ではありません（型注釈もありません）`, ctx.loc);
-    if (!isTypeValue(ann)) throw new PyError('TypeError', `register() に渡した関数の引数 ${t.paramSpec[0].name} の型注釈 ${repr(ann)} は型ではありません`, ctx.loc);
+    if (!isTypeValue(ann)) throw new PyError('TypeError', `register() に渡した関数の引数 ${t.paramSpec[this.argIndex].name} の型注釈 ${repr(ann)} は型ではありません`, ctx.loc);
     return this.add(ann, t);
   }
   pyGetAttr(name) {
@@ -211,6 +213,44 @@ export class PySingleDispatch {
     }
   }
 }
+
+// ── singledispatchmethod（ADR-033） ──────────────────────────────────────────
+
+/**
+ * @singledispatchmethod を付けたメソッド。クラスの属性としては singledispatchmethod の値で、インスタンスから引くと、
+ * self の次の引数の型で関数を選ぶ関数（PyDispatchingMethod）になる（CPython 3.12 と同じく、bound method ではなく関数。register も持つ）。
+ * 登録は元の singledispatch と同じ表に入れるので、派生クラスの本体で @Base.method.register と書くと、基底のクラスにも効く（CPython と同じ）
+ */
+export class PySingleDispatchMethod extends PySingleDispatch {
+  get argIndex() { return 1; }
+  get pyTypeName() { return 'functools.singledispatchmethod'; }
+  get pyBindable() { return false; }
+  pyRepr() { return '<functools.singledispatchmethod object>'; }
+  pySnapshot() { return snapshotOf(this.pyTypeName, this.pyRepr()); }
+  * pyCallG(_args, _kwargs, h) { throw new PyError('TypeError', 'singledispatchmethod は関数ではないので呼び出せません', h.loc); }
+  /** インスタンス inst（クラスから引いたときは null）から引いたときの値 */
+  bindTo(inst) { return new PyDispatchingMethod(this, inst); }
+}
+
+/** singledispatchmethod をインスタンス（かクラス）から引いた値。呼ぶと、self の次の引数（クラスから引いたときは最初の引数）の型で選ぶ */
+class PyDispatchingMethod {
+  constructor(sdm, inst) { this.sdm = sdm; this.inst = inst; }
+  get pyTypeName() { return 'function'; }
+  pyRepr() { return `<function ${this.sdm.pyName}>`; }
+  toString() { return this.pyRepr(); }
+  pySnapshot() { return snapshotOf('function', this.pyRepr()); }
+  * pyCallG(args, kwargs, h) {
+    // CPython は args[0] を引いて IndexError（tuple index out of range）になる
+    if (!args.length) throw new PyError('IndexError', `${this.sdm.pyName} は型で選ぶための引数が 1 個以上要ります（引数がありません）`, h.loc);
+    const impl = this.sdm.find(keysOfValue(args[0]));
+    return yield h.call(impl, this.inst === null ? args : [this.inst, ...args], kwargs);
+  }
+  pyGetAttr(name) {
+    if (name === 'register' || name === '__name__' || name === '__wrapped__') return this.sdm.pyGetAttr(name);
+    return undefined;
+  }
+}
+export const isSingleDispatchMethod = (v) => v instanceof PySingleDispatchMethod;
 
 // ── total_ordering（CPython の functools.py と同じ組み立て） ────────────────────
 
@@ -293,6 +333,13 @@ export const makeFunctoolsModule = () => ({
   singledispatch: def('singledispatch', (args, _k, ctx) => {
     argCountOne('singledispatch', args, ctx.loc);
     return new PySingleDispatch(args[0]);
+  }),
+  singledispatchmethod: def('singledispatchmethod', (args, _k, ctx) => {
+    argCountOne('singledispatchmethod', args, ctx.loc);
+    if (args[0]?.__type__ === 'PyClassMethod' || args[0]?.__type__ === 'PyStaticMethod') {
+      throw new PyError('NotImplemented', 'singledispatchmethod を classmethod・staticmethod に重ねる形はまだ対応していません', ctx.loc);
+    }
+    return new PySingleDispatchMethod(args[0]);
   }),
   total_ordering: def('total_ordering', totalOrdering),
   cmp_to_key: def('cmp_to_key', cmpToKey),

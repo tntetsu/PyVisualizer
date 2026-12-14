@@ -261,7 +261,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `ascii` | `ascii("a")` | NameError |
 | `aiter`・`anext` | `anext(it)` | NameError |
 
-ほかに、`breakpoint`・`help` などの対話用の組み込み関数もない。使えるモジュールの中でも、`functools.singledispatchmethod`・`partialmethod` はない（ImportError）。
+ほかに、`breakpoint`・`help` などの対話用の組み込み関数もない。使えるモジュールの中でも、`functools.partialmethod` はない（ImportError）。
 
 扱いが CPython と違うもの：
 

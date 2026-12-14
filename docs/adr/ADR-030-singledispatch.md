@@ -14,7 +14,7 @@
 
 | 入れるもの | まだ入れないもの |
 |---|---|
-| `@singledispatch`、`@f.register`（型注釈の名前 `int`・`Shape`・`shapes.Circle` から）、`@f.register(int)`、`f.register(int, g)`、重ねた `@f.register(list)` `@f.register(tuple)`、`f.dispatch(型)`・`f.registry`・`f.__name__`。自分のクラスは MRO の順に探す（`Circle` は `Shape` の関数）。組み込みの型は `bool` → `int` → `object` の順。`type(None)` も登録できる。引数なしで呼ぶ・型でないものを登録するのは、CPython と同じ `TypeError` | `singledispatchmethod`、`register` で `int \| str` のような合併型・`list[int]` の注釈（「まだ対応していません」）、抽象基底クラス（`collections.abc.Sequence` など。モジュールがない） |
+| `@singledispatch`、`@f.register`（型注釈の名前 `int`・`Shape`・`shapes.Circle` から）、`@f.register(int)`、`f.register(int, g)`、重ねた `@f.register(list)` `@f.register(tuple)`、`f.dispatch(型)`・`f.registry`・`f.__name__`。自分のクラスは MRO の順に探す（`Circle` は `Shape` の関数）。組み込みの型は `bool` → `int` → `object` の順。`type(None)` も登録できる。引数なしで呼ぶ・型でないものを登録するのは、CPython と同じ `TypeError` | `singledispatchmethod`（→ [ADR-033](ADR-033-singledispatchmethod.md) で入れた）、`register` で `int \| str` のような合併型・`list[int]` の注釈（「まだ対応していません」）、抽象基底クラス（`collections.abc.Sequence` など。モジュールがない） |
 
 ## 利用者に見える例
 

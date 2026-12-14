@@ -21,7 +21,7 @@ import { noteHeapWrite } from 'js-interpreter/core';   // 書き込みの追跡�
 import { COUNTER_METHODS, DEQUE_METHODS, isDeque } from './lib/collections.js';
 import { checkFrozen } from './lib/classlib.js';
 import { namedTupleField, namedTupleSetAttr } from './lib/namedtuple.js';
-import { isCachedProperty } from './lib/functools.js';
+import { isCachedProperty, isSingleDispatchMethod } from './lib/functools.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
 /** 組み込みの型（int・str など）。isinstance の型に使え、repr は <class 'int'> */
@@ -1022,6 +1022,7 @@ function bindMethod(v, self) {
 /** クラスの属性 v を、インスタンス inst（なければクラス cls から）取り出したときの値（staticmethod・classmethod・メソッド。ADR-012） */
 function fromClass(v, cls, inst) {
   if (isStaticMethod(v)) return v.fn;
+  if (isSingleDispatchMethod(v)) return v.bindTo(inst ?? null);   // self の次の引数の型で選ぶ関数（ADR-033）
   if (isClassMethod(v)) return bindMethod(v.fn, cls);
   return inst ? bindMethod(v, inst) : v;
 }

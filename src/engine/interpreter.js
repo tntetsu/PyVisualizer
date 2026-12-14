@@ -144,11 +144,11 @@ function lookup(name, env, loc) {
 }
 
 /**
- * 関数の最初の引数の型注釈を、関数を定義した所の名前で引く（functools.singledispatch の register。ADR-030）。
- * 名前（int・Point）と、ドットでつないだ名前（shapes.Circle）だけを扱う。注釈がなければ undefined
+ * 関数の最初の引数（index 番目。singledispatchmethod は self の次）の型注釈を、関数を定義した所の名前で引く
+ * （functools.singledispatch の register。ADR-030・ADR-033）。名前（int・Point）と、ドットでつないだ名前（shapes.Circle）だけを扱う。注釈がなければ undefined
  */
-export function resolveFirstAnnotation(fn, loc) {
-  const text = fn?.paramSpec?.[0]?.annotation;
+export function resolveFirstAnnotation(fn, loc, index = 0) {
+  const text = fn?.paramSpec?.[index]?.annotation;
   if (text === undefined) return undefined;
   if (!/^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(text)) throw new PyError('NotImplemented', `register() で、型注釈「${text}」から型を決める形 はまだ対応していません`, loc);
   const [head, ...rest] = text.split('.');

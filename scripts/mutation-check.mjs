@@ -210,7 +210,7 @@ const MUTATIONS = [
   { name: 'singledispatch：bool を int の派生として数えない（describe(True) が other になる）', file: 'src/engine/lib/functools.js',
     from: "const BUILTIN_BASES = { bool: ['int'] };", to: 'const BUILTIN_BASES = {};', test: 'tests/oracle.test.js' },
   { name: 'singledispatch：@register で型注釈を見ない', file: 'src/engine/lib/functools.js',
-    from: '    const ann = resolveFirstAnnotation(t, ctx.loc);', to: '    const ann = undefined;', test: 'tests/oracle.test.js' },
+    from: '    const ann = resolveFirstAnnotation(t, ctx.loc, this.argIndex);', to: '    const ann = undefined;', test: 'tests/oracle.test.js' },
   { name: '実行の始めに、番号の数だけ戻して表を作り直さない（2 回目の実行で {ValueError: 1, MyErr: 2} のキーがぶつかる）', file: 'src/engine/values.js',
     from: 'export function resetObjectKeys() { funcIds = new WeakMap(); nextFuncId = 1; }', to: 'export function resetObjectKeys() { nextFuncId = 1; }', test: 'tests/value-model.test.js' },
 
@@ -231,6 +231,12 @@ const MUTATIONS = [
     from: "  Object.defineProperty(b, 'set', { value(k, v) { const r = proto.set.call(this, k, v); refresh(); return r; }, configurable: true });", to: '', test: 'tests/oracle.test.js' },
   { name: '__name__ を "__main__" にしない', file: 'src/engine/interpreter.js',
     from: "  if (name === '__name__') return '__main__';", to: '', test: 'tests/oracle.test.js' },
+
+  // functools.singledispatchmethod（ADR-033）
+  { name: 'singledispatchmethod：@register で self の型注釈を見る（self の次の引数を見ない）', file: 'src/engine/lib/functools.js',
+    from: '  get argIndex() { return 1; }', to: '  get argIndex() { return 0; }', test: 'tests/oracle.test.js' },
+  { name: 'singledispatchmethod：クラスから引いたときも self を前に付ける（Fmt.show(f, 1) の引数がずれる）', file: 'src/engine/lib/functools.js',
+    from: '    return yield h.call(impl, this.inst === null ? args : [this.inst, ...args], kwargs);', to: '    return yield h.call(impl, [this.inst, ...args], kwargs);', test: 'tests/oracle.test.js' },
 
   // 見張りが自分に当たる（HAR-013、Cpp-HAR-034。台帳 XR-022）
   { name: 'hook：while・until の条件の pgrep -f を止めない', file: '.claude/hooks/command-guard.py',

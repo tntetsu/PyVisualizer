@@ -919,3 +919,19 @@ test('ADR-032 例3：if __name__ == "__main__": の中が実行される', () =>
 test('ADR-032 例4：dir() に引数を渡す形は「まだ対応していません」', () => {
   assert.equal(errorBox('print(dir([1]))\n', 'en'), 'NotImplemented: dir() with an argument is not supported yet (line 1)');
 });
+
+// ── ADR-033：functools.singledispatchmethod ─────────────
+test('ADR-033 例1：メソッドの self の次の引数の型で、呼ぶ関数が選ばれる', () => {
+  const src = 'from functools import singledispatchmethod\nclass Fmt:\n    @singledispatchmethod\n    def show(self, x):\n        return "other"\n    @show.register\n    def _(self, x: int):\n        return "int"\n    @show.register(list)\n    def _(self, x):\n        return "list"\nf = Fmt()\nprint(f.show(1), f.show([1]), f.show("a"))\n';
+  assert.deepEqual(output(src), ['int list other']);
+});
+
+test('ADR-033 例2：派生クラスの本体で @Base.show.register と書くと、基底のクラスにも効く', () => {
+  const src = 'from functools import singledispatchmethod\nclass Base:\n    @singledispatchmethod\n    def show(self, x):\n        return "other"\nclass Sub(Base):\n    @Base.show.register\n    def _(self, x: str):\n        return "str"\nprint(Sub().show("a"), Base().show("b"))\n';
+  assert.deepEqual(output(src), ['str str']);
+});
+
+test('ADR-033 例3：classmethod に重ねる形は「まだ対応していません」', () => {
+  const src = 'from functools import singledispatchmethod\nclass A:\n    @singledispatchmethod\n    @classmethod\n    def make(cls, x):\n        return x\n';
+  assert.equal(errorBox(src, 'en'), 'NotImplemented: singledispatchmethod over classmethod or staticmethod is not supported yet (line 3)');
+});

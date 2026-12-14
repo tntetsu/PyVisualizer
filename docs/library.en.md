@@ -261,7 +261,7 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | `ascii` | `ascii("a")` | NameError |
 | `aiter`, `anext` | `anext(it)` | NameError |
 
-Interactive built-ins such as `breakpoint` and `help` are also missing. Within the supported modules, `functools.singledispatchmethod` and `partialmethod` are missing (ImportError).
+Interactive built-ins such as `breakpoint` and `help` are also missing. Within the supported modules, `functools.partialmethod` is missing (ImportError).
 
 Behaviour that differs from CPython:
 

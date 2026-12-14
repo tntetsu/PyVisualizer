@@ -246,7 +246,8 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `type` 文 | `type X = int` | SyntaxError（not supported） |
 | f 文字列の入れ子の書式指定 | `f"{x:{w}}"` | SyntaxError（not supported） |
 | ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
-| 次の 16 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing` | `import re` | ModuleNotFoundError |
+| ファイルを使う `json.dump`・`json.load`、`json` の `cls=` | `import json\njson.dump([1], None)` | NotImplemented（not supported） |
+| 次の 17 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing`・`json` | `import re` | ModuleNotFoundError |
 | `eval`・`exec`・`compile` | `eval("1")` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
 | `bytes` のリテラル | `x = b"ab"` | SyntaxError（not supported） |

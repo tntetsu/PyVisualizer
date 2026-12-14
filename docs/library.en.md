@@ -246,7 +246,8 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | The `type` statement | `type X = int` | SyntaxError (not supported) |
 | Nested format specs in f-strings | `f"{x:{w}}"` | SyntaxError (not supported) |
 | Reading and writing files | `open("a.txt")` | NotImplemented (not supported) |
-| Modules other than these 16 (and `__future__`): `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string`, `asyncio`, `enum`, `dataclasses`, `abc`, `heapq`, `itertools`, `functools`, `typing` | `import re` | ModuleNotFoundError |
+| `json.dump` and `json.load` (they use files), and `cls=` in `json` | `import json\njson.dump([1], None)` | NotImplemented (not supported) |
+| Modules other than these 17 (and `__future__`): `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string`, `asyncio`, `enum`, `dataclasses`, `abc`, `heapq`, `itertools`, `functools`, `typing`, `json` | `import re` | ModuleNotFoundError |
 | `eval`, `exec`, `compile` | `eval("1")` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
 | `bytes` literals | `x = b"ab"` | SyntaxError (not supported) |

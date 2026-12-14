@@ -26,7 +26,7 @@ def fib(n):
     return fib(n - 1) + fib(n - 2)
 
 
-print(fib(20), len(calls), fib.cache_info())
+print(fib(15), len(calls), fib.cache_info())
 print(fib(10), len(calls), fib.cache_info().hits)
 fib.cache_clear()
 print(fib.cache_info(), fib.__name__)

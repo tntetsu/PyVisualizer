@@ -660,10 +660,23 @@ export function truthy(v) {
 
 // ── 文字列化（repr / str） ─────────────────────────────────────────────────
 
+/** repr で \x・\u の形にする文字（CPython の str.isprintable() が偽のもの：制御文字・書式文字・サロゲート・私用・未割り当て・空白以外の区切り） */
+const NON_PRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]/u;
+const REPR_ESC = { '\\': '\\\\', '\n': '\\n', '\t': '\\t', '\r': '\\r' };
+
 export function strRepr(s) {
   const q = s.includes("'") && !s.includes('"') ? '"' : "'";
-  const body = s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r');
-  return q + (q === "'" ? body.replace(/'/g, "\\'") : body) + q;
+  let body = '';
+  for (const ch of s) {
+    const n = ch.codePointAt(0);
+    if (REPR_ESC[ch] !== undefined) body += REPR_ESC[ch];
+    else if (ch === q) body += '\\' + ch;
+    else if (ch === ' ' || !NON_PRINTABLE.test(ch)) body += ch;
+    else if (n <= 0xff) body += `\\x${n.toString(16).padStart(2, '0')}`;
+    else if (n <= 0xffff) body += `\\u${n.toString(16).padStart(4, '0')}`;
+    else body += `\\U${n.toString(16).padStart(8, '0')}`;
+  }
+  return q + body + q;
 }
 
 export function repr(v, seen = new Set()) {

@@ -436,6 +436,21 @@ const PATTERNS = [
   [null, /^(\w+)\(\) の最初の引数にはリストを渡します（(\S+) が渡されました）$/, (f, t) => `${f}() argument 1 must be list, not ${t}`],
   [null, /^空のヒープから取り出そうとしました$/,                  () => 'index out of range'],
 
+  // ── json（lib/json.js。ADR-040） ──
+  [null, /^JSON として読めません：.*（(.*)）$/s,                  (en) => en],
+  [null, /^(\S+) の値は JSON にできません$/,                     (t) => `Object of type ${t} is not JSON serializable`],
+  [null, /^JSON のキーにできるのは str・int・float・bool・None です（(\S+) が渡されました）$/, (t) => `keys must be str, int, float, bool or None, not ${t}`],
+  [null, /^JSON にする値が自分自身を含んでいます$/,               () => 'Circular reference detected'],
+  [null, /^allow_nan=False のときは (\S+) を JSON にできません$/, (r) => `Out of range float values are not JSON compliant: ${r}`],
+  [null, /^json\.loads\(\) には文字列を渡します（(\S+) が渡されました）$/, (t) => `the JSON object must be str, bytes or bytearray, not ${t}`],
+  [null, /^(loads|dumps)\(\) に必要な位置引数 '(\w+)' がありません$/, (f, a) => `${f}() missing 1 required positional argument: '${a}'`],
+  [null, /^(loads|dumps)\(\) の位置引数は 1 個です（(\d+) 個渡されました）$/, (f, n) => `${f}() takes 1 positional argument but ${n} were given`],
+  [null, /^json\.dumps\(\) の indent には整数か文字列を渡します（(\S+) が渡されました）$/, (t) => `indent must be an int or a str, not ${t}`],
+  [null, /^json\.dumps\(\) の separators には .*$/,           () => 'separators must be a pair of strings (item_separator, key_separator)'],
+  [null, /^json\.(loads|dumps)\(\) の cls= の指定はまだ対応していません$/, (f) => `cls= in json.${f}() is not supported yet`],
+  [null, /^json\.(dump|load)\(\) はファイルを使うので、まだ対応していません.*$/s,
+    (f) => `json.${f}() uses a file and is not supported yet (use json.${f}s() with a string)`],
+
   // ── math（modules.js） ──
   [null, /^math\.(\w+)\(\) には数を渡します（(\S+) が渡されました）$/, (_, t) => `must be real number, not ${t}`],
   [null, /^math\.(\w+)\(\) には整数を渡します（(\S+) が渡されました）$/, (_, t) => `'${t}' object cannot be interpreted as an integer`],

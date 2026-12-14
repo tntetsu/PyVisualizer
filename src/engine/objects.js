@@ -172,6 +172,7 @@ export function toPyException(err) {
     if (!cls) return null;
     // str(e) は実行したときの表示言語にする（英語表示なら CPython と同じ文面。ADR-010）
     const e = makeException(cls, [runtimeBody(err.pyType, err.pyMessage ?? err.message)]);
+    if (err.pyAttrs) Object.assign(e.attrs, err.pyAttrs);   // json.JSONDecodeError の msg・pos など（ADR-040）
     e.engineError = err;   // 捕まえずに実行が止まったときに、元の日本語のメッセージを出すため
     return e;
   }

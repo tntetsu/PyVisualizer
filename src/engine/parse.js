@@ -63,12 +63,15 @@ export function checkIndentation(src) {
   let prevEndsColon = false;
   let prevHeaderNoColon = 0; // 直前の論理行が「:」のない if/while/def… の行ならその行番号
   let indentChar = null;    // 最初に使われたインデント文字（' ' または '\t'）
+  let logical = '';         // 今の論理行（括弧の中・行継続で複数の行にまたがるときは、つないだもの）
 
   for (let li = 0; li < lines.length; li++) {
     const line = lines[li];
     const lineNo = li + 1;
     const logicalStart = depth === 0 && !tripleQuote && !continued;
     const trimmed = line.trim();
+    if (logicalStart) logical = '';
+    if (!tripleQuote) logical += (logical ? '\n' : '') + trimmed;
 
     if (logicalStart && trimmed !== '' && !trimmed.startsWith('#')) {
       const indent = line.match(/^[ \t]*/)[0];
@@ -124,14 +127,15 @@ export function checkIndentation(src) {
     continued = !tripleQuote && /\\\s*$/.test(line.replace(/#.*$/, ''));
     if (trimmed !== '' && !trimmed.startsWith('#') && depth === 0 && !tripleQuote && !continued) {
       // 「if x: pass」のように 1 行で本体まで書いた場合は行末が「:」でないので、次の行に字下げを求めない
-      prevEndsColon = lastSignificant === ':' && (HEADER_RE.test(trimmed) || SOFT_HEADER_RE.test(trimmed));
-      prevHeaderNoColon = HEADER_RE.test(trimmed) && !/:/.test(stripStringsAndComments(trimmed)) ? lineNo : 0;
+      // 見出しかどうかは論理行の最初の行で見る（for x in [1,\n 2]: のように括弧で次の行に続くとき）
+      prevEndsColon = lastSignificant === ':' && (HEADER_RE.test(logical) || SOFT_HEADER_RE.test(logical));
+      prevHeaderNoColon = HEADER_RE.test(logical) && !/:/.test(stripStringsAndComments(logical)) ? lineNo : 0;
     }
   }
 }
 
 function stripStringsAndComments(s) {
-  return s.replace(/("([^"\\]|\\.)*"|'([^'\\]|\\.)*')/g, '""').replace(/#.*$/, '');
+  return s.replace(/("([^"\\]|\\.)*"|'([^'\\]|\\.)*')/g, '""').replace(/#.*$/gm, '');
 }
 
 // ── 構文エラーの説明（Lezer のエラーノード → 初学者向けの日本語） ─────────────
@@ -189,7 +193,7 @@ function explainSyntaxError(src, errFrom) {
 
 // ── 文字列リテラル ──────────────────────────────────────────────────────────
 
-const SIMPLE_ESCAPES = { n: '\n', t: '\t', r: '\r', '\\': '\\', "'": "'", '"': '"', '0': '\0', a: '\x07', b: '\b', f: '\f', v: '\v', '\n': '' };
+const SIMPLE_ESCAPES = { n: '\n', t: '\t', r: '\r', '\\': '\\', "'": "'", '"': '"', a: '\x07', b: '\b', f: '\f', v: '\v', '\n': '' };
 
 function splitStringLiteral(raw) {
   const m = raw.match(/^([a-zA-Z]*)('''|"""|'|")/);
@@ -201,8 +205,11 @@ function splitStringLiteral(raw) {
 
 function unescape(body, isRaw) {
   if (isRaw) return body;
-  return body.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|[\s\S])/g, (all, e) => {
+  // \ooo（8 進で 1〜3 桁）・\xhh・\uXXXX・\UXXXXXXXX（CPython と同じ。\U は ADR-040 で足した）
+  return body.replace(/\\([0-7]{1,3}|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[\s\S])/g, (all, e) => {
+    if (/^[0-7]/.test(e)) return String.fromCharCode(parseInt(e, 8));
     if (e[0] === 'x' || (e[0] === 'u' && e.length === 5)) return String.fromCharCode(parseInt(e.slice(1), 16));
+    if (e[0] === 'U' && e.length === 9 && parseInt(e.slice(1), 16) <= 0x10ffff) return String.fromCodePoint(parseInt(e.slice(1), 16));
     return e in SIMPLE_ESCAPES ? SIMPLE_ESCAPES[e] : all;
   });
 }

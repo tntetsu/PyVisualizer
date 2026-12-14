@@ -189,7 +189,7 @@ test('ADR-007 例2：入力欄の行が足りないと EOFError になり、入�
 test('ADR-007 例3：import math が使え、用意していないモジュールは ModuleNotFoundError になる（使えるモジュールは ADR-013 で増やした）', () => {
   assert.deepEqual(output('import math\nfrom math import sqrt\nprint(math.floor(2.5), sqrt(2) ** 2 > 1.99)\n'), ['2 True']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022 で足した
+    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040 で足した
     return true;
   });
 });
@@ -454,7 +454,7 @@ test('ADR-013 例5：copy.copy は中のリストを共有し、copy.deepcopy �
 test('ADR-013 例6：statistics・string が使え、import できないモジュールは使えるモジュールの一覧を案内する', () => {
   assert.deepEqual(output('import statistics, string\nprint(statistics.mean([72, 88, 95]), statistics.median([3, 1, 2]), string.digits)\n'), ['85 2 0123456789']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022 で足した
+    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040 で足した
     return true;
   });
 });
@@ -1044,4 +1044,32 @@ test('ADR-039 例2：集合の演算の結果は左の値と同じ種類', () =>
 
 test('ADR-039 例3：frozenset に add すると AttributeError', () => {
   assert.equal(errorBox('f = frozenset([1])\nf.add(2)\n', 'en'), "AttributeError: 'frozenset' object has no attribute 'add' (line 2)");
+});
+
+test('ADR-040 例1：json.dumps で辞書を JSON の文字列にし、json.loads で読み戻す', () => {
+  const src = 'import json\nuser = {"name": "Alice", "langs": ["Python"], "admin": False}\ntext = json.dumps(user)\nprint(text)\nprint(json.loads(text) == user)\n';
+  assert.deepEqual(output(src), ['{"name": "Alice", "langs": ["Python"], "admin": false}', 'True']);
+});
+
+test('ADR-040 例2：indent・sort_keys・ensure_ascii=False で整えて書く', () => {
+  const src = 'import json\nprint(json.dumps({"b": 1, "a": "東京"}, indent=2, sort_keys=True, ensure_ascii=False))\n';
+  assert.deepEqual(output(src), ['{', '  "a": "東京",', '  "b": 1', '}']);
+});
+
+test('ADR-040 例3：読めない JSON は JSONDecodeError（CPython と同じ文面と位置）', () => {
+  const src = 'import json\ntry:\n    json.loads(\'{"a": 1,}\')\nexcept json.JSONDecodeError as e:\n    print(e.msg, e.pos, e.lineno, e.colno)\n';
+  assert.deepEqual(output(src), ['Expecting property name enclosed in double quotes 8 1 9']);
+  assert.equal(errorBox('import json\njson.loads("[1, 2")\n', 'en'), "JSONDecodeError: Expecting ',' delimiter: line 1 column 6 (char 5) (line 2)");
+});
+
+test('ADR-040 例4：JSON にできない値は TypeError', () => {
+  assert.equal(errorBox('import json\njson.dumps({1, 2})\n', 'en'), 'TypeError: Object of type set is not JSON serializable (line 2)');
+});
+
+test('ADR-040 例5：括弧で次の行に続く for の見出しの行が書ける', () => {
+  assert.deepEqual(output('for n in [1,\n          2]:\n    print(n)\n'), ['1', '2']);
+});
+
+test('ADR-040 例6：印字できない文字の repr は \\x・\\u の形', () => {
+  assert.deepEqual(output('print(repr("a\\x00\\ufeff"), "\\U0001F600")\n'), ["'a\\x00\\ufeff' 😀"]);
 });

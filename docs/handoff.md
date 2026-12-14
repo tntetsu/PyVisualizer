@@ -17,9 +17,8 @@
 
 1. **0.1.20（田中さん「進めてください」で push・Release・公開）**：65eb507（ADR-044〜046）・版上げ 3b98449。compare-lib-release：0.1.19 との違いは新しいテストケース 9 本と error_import_unknown（一覧に sys・bisect・operator）の日英 20 件だけ。push 済み（CI 49233578253 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.20 、公開 run 49233848408 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.20.js は手元の配布物と同じ sha256）。この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
 2. 開発でよく・ときどき使うものの片づけは、これで区切り（残りは今は扱わない。下の「決まっていること」）
-3. **田中さん「A-2も手間は小さそう」→ A-1・A-2 を ADR-047 に**：`exit("文")` の文を出力（warn）に書く（py-debugger.js）、エラーの文面の型の名前を CPython と同じ `datetime.date`・`re.Pattern`・`_io.TextIOWrapper` に（クラスの印 qualifiedName。`type(x).__name__`・ライブラリの typeName()・値の JSON は変えない）。tests/cases/error_datetime_type_name.py、ADR-047 例1〜3（例1・2 は 29a4648 のエンジンで失敗、例3 は守り）、わざと壊す確認（mutation）の表に 2 通り。npm test 1081 件通過。重い確認 3 つが通ってからコミットした（coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）65 通り検出）。push していない
-4. **田中さん「進めてください」**：わざと壊す確認（mutation）の全部の通り 160 通りをすべて検出（2026-12-14、922 秒。比較と重なった）。0.1.21（ADR-047）の版上げ（compare-lib-release：0.1.20 との違いは error_datetime_type_name（新規）と semantics_coverage（捕まえた例外の文面の型の名前）の日英 4 件）→ 重い確認 → コミット → push・CI → Release → 公開（**途中**）
-5. ほかの候補：台帳 XR-053（スレッドを Python にも足すか。田中さんの判断）
+3. **0.1.21（田中さん「A-2も手間は小さそう」→「進めてください」で push・Release・公開）**：2288e3d ADR-047（`exit("文")` の文を出力（warn）に書く、エラーの文面の型の名前を CPython と同じ `datetime.date`・`re.Pattern` などに。`typeName()`・値の JSON は変えない）、版上げ 4c9c94c。わざと壊す確認（mutation）の全部の通り 160 通りをすべて検出（922 秒。compare-lib-release と重なった。重ならなければもっと短い）。compare-lib-release：0.1.20 との違いは error_datetime_type_name（新規）と semantics_coverage（捕まえた例外の文面の型の名前）の日英 4 件。push 済み（CI 49239310108 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.21 、公開 run 49239526937 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.21.js は手元の配布物と同じ sha256）。この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
+4. 次の候補：台帳 XR-053（スレッドを Python にも足すか。田中さんの判断）。学期後に XR-001（作業ブランチのマージ）・XR-009（ハーネスの共有の置き場）
 
 ### 利用者とのやり取りで決まっていること
 

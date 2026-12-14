@@ -218,7 +218,9 @@ const MUTATIONS = [
   { name: 'dict.update：キーワード引数を入れない', file: 'src/engine/builtins.js',
     from: '  for (const [k, v] of Object.entries(kwargs ?? {})) dictSet(d, k, v, loc);', to: '', test: 'tests/oracle.test.js' },
   { name: 'dict.update・{**a}：keys() を持つ物を辞書として読まない', file: 'src/engine/builtins.js',
-    from: "  if (!(isInstance(src) && classLookup(src.cls, 'keys') !== undefined)) return null;", to: '  if (true) return null;', test: 'tests/oracle.test.js' },
+    from: "  if (!isDict(src) && !(isInstance(src) && classLookup(src.cls, 'keys') !== undefined)) return null;", to: '  if (!isDict(src)) return null;', test: 'tests/oracle.test.js' },
+  { name: 'dict.update：keys() を持つ物の組を、全部読んでから入れる（__getitem__ の中から見た d が空）', file: 'src/engine/builtins.js',
+    from: "    add(k, callSpecial(src, '__getitem__', [k]));\n  }\n  return out;", to: "    out.push([k, callSpecial(src, '__getitem__', [k])]);\n  }\n  if (put) out.forEach(([k, v]) => put(k, v));\n  return out;", test: 'tests/oracle.test.js' },
   { name: 'dict.update：組の並びの何番目かを数えない（いつも 0 番目と書く）', file: 'src/engine/builtins.js',
     from: '        dictSet(d, kv[0], kv[1], loc);\n        i++;', to: '        dictSet(d, kv[0], kv[1], loc);', test: 'tests/oracle.test.js' },
 

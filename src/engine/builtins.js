@@ -940,13 +940,18 @@ function globalsDict(root, loc) {
  * 辞書として読める物（辞書・keys() を持つインスタンス）の [キー, 値] の並び。読めない物は null。
  * keys() を持つ物は、keys() のキーごとに obj[キー] を引く（CPython と同じ。dict.update・{**a}・f(**a)。ADR-031・ADR-034）
  */
-export function mappingEntries(src, loc) {
-  if (isDict(src)) return dictEntries(src);
-  if (!(isInstance(src) && classLookup(src.cls, 'keys') !== undefined)) return null;
+export function mappingEntries(src, loc, put = null) {
+  if (!isDict(src) && !(isInstance(src) && classLookup(src.cls, 'keys') !== undefined)) return null;
+  // put を渡すと、組を 1 つ読むごとに入れる（d.update(obj) で、次の __getitem__ の中から見た d に前のキーが入っている。CPython と同じ）
   const out = [];
+  const add = put ?? ((k, v) => out.push([k, v]));
+  if (isDict(src)) {
+    for (const [k, v] of dictEntries(src)) add(k, v);
+    return out;
+  }
   for (const k of iterate(callSpecial(src, 'keys'), loc)) {
     if (classLookup(src.cls, '__getitem__') === undefined) throw new PyError('TypeError', `${typeName(src)} には [ ] で添字を付けられません`, loc);
-    out.push([k, callSpecial(src, '__getitem__', [k])]);
+    add(k, callSpecial(src, '__getitem__', [k]));
   }
   return out;
 }
@@ -959,9 +964,7 @@ function dictUpdateFrom(d, args, kwargs, fname, loc) {
   if (args.length > 1) throw new PyError('TypeError', `${fname}() は位置引数を 1 個までしか受け取りません（${args.length} 個渡されました）`, loc);
   if (args.length) {
     const src = args[0];
-    const entries = mappingEntries(src, loc);
-    if (entries) entries.forEach(([k, v]) => dictSet(d, k, v, loc));
-    else {
+    if (!mappingEntries(src, loc, (k, v) => dictSet(d, k, v, loc))) {
       let i = 0;
       for (const pair of iterate(src, loc)) {
         let kv;

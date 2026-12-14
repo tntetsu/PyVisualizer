@@ -37,3 +37,4 @@
 - CPython との比較テスト（出力・英語の文面・変数の状態の変化）が、上の 2 本で一致する
 - 画面：サンプルは変わらない（test:dom で確かめる）
 - ライブラリ：トレースの形は変わらない。構文木の `DictExpression` の項目に `{ spread }` の形が増える（library.md の構文木の表は型の名前だけなので変えない）
+- 直したこと（2026-12-14、0.1.16 を出す前）：最初のコミット（`2f90f6b`）では、`d.update(obj)` も `mappingEntries` で値を全部読んでから入れていたため、`obj.__getitem__` の中から見た `d` に前のキーが入っていなかった（CPython と 0.1.15 は 1 つずつ入れる）。compare-lib-release で `semantics_dict_update.py` のトレースの違いとして見つけた。`mappingEntries` に 1 組ずつ入れる関数を渡せるようにして戻し、`tests/cases/semantics_dict_update_progress.py`（`__getitem__` の中で `d` を表示する）を足した

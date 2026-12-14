@@ -916,8 +916,8 @@ test('ADR-032 例3：if __name__ == "__main__": の中が実行される', () =>
   assert.deepEqual(output('if __name__ == "__main__":\n    print("main", __name__)\n'), ['main __main__']);
 });
 
-test('ADR-032 例4（ADR-035 で変更）：dir() に組み込みの値を渡す形は「まだ対応していません」', () => {
-  assert.equal(errorBox('print(dir([1]))\n', 'en'), "NotImplemented: dir() of a built-in value ('list') is not supported yet (line 1)");
+test('ADR-032 例4（ADR-035・036 で変更）：dir() に組み込みの関数を渡す形は「まだ対応していません」', () => {
+  assert.equal(errorBox('print(dir(print))\n', 'en'), "NotImplemented: dir() of a built-in value ('builtin_function_or_method') is not supported yet (line 1)");
 });
 
 // ── ADR-033：functools.singledispatchmethod ─────────────
@@ -962,11 +962,37 @@ test('ADR-035 例2：クラスに __dir__ があれば、その結果を並べ�
   assert.deepEqual(output(src), ["['open', 'size']"]);
 });
 
-test('ADR-035 例3：組み込みの値を渡す形は「まだ対応していません」', () => {
-  assert.equal(errorBox('print(dir("abc"))\n', 'en'), "NotImplemented: dir() of a built-in value ('str') is not supported yet (line 1)");
+test('ADR-035 例3（ADR-036 で変更）：組み込みの関数を渡す形は「まだ対応していません」', () => {
+  assert.equal(errorBox('print(dir(len))\n', 'en'), "NotImplemented: dir() of a built-in value ('builtin_function_or_method') is not supported yet (line 1)");
 });
 
-test('ADR-035 例4：dataclass を渡す形は「まだ対応していません」', () => {
-  const src = 'from dataclasses import dataclass\n@dataclass\nclass P:\n    x: int\nprint(dir(P(1)))\n';
-  assert.equal(errorBox(src, 'en'), "NotImplemented: dir() of class 'P' or its instances is not supported yet (dataclasses, exceptions, enums, ABCs, classes with __slots__, etc.) (line 5)");
+test('ADR-035 例4（ADR-036 で変更）：__slots__ のあるクラスを渡す形は「まだ対応していません」', () => {
+  const src = 'class S:\n    __slots__ = ("a",)\nprint(dir(S()))\n';
+  assert.equal(errorBox(src, 'en'), "NotImplemented: dir() of class 'S' or its instances is not supported yet (enums mixed with int or str, named tuples, classes with __slots__, etc.) (line 3)");
+});
+
+// ── ADR-036：dir() の組み込みの値・例外・dataclass・列挙型 ─────────────
+test('ADR-036 例1：組み込みの値を渡すと、CPython と同じメソッドの名前が並ぶ', () => {
+  const src = 's = "abc"\nprint([n for n in dir(s) if not n.startswith("_")][:5])\n';
+  assert.deepEqual(output(src), ["['capitalize', 'casefold', 'center', 'count', 'encode']"]);
+});
+
+test('ADR-036 例2：自作の例外のインスタンスには args・with_traceback と、足した属性が並ぶ', () => {
+  const src = 'class AppError(ValueError):\n    pass\ne = AppError("x")\ne.code = 3\nprint([n for n in dir(e) if not n.startswith("_")])\n';
+  assert.deepEqual(output(src), ["['add_note', 'args', 'code', 'with_traceback']"]);
+});
+
+test('ADR-036 例3：dataclass には __dataclass_fields__ が並ぶ', () => {
+  const src = 'from dataclasses import dataclass\n@dataclass\nclass P:\n    x: int\nprint([n for n in dir(P(1)) if n.startswith("__d") or not n.startswith("_")])\n';
+  assert.deepEqual(output(src), ["['__dataclass_fields__', '__dataclass_params__', '__delattr__', '__dict__', '__dir__', '__doc__', 'x']"]);
+});
+
+test('ADR-036 例4：列挙型のクラスにはメンバー、メンバーには name・value・メソッドが並ぶ', () => {
+  const src = 'from enum import Enum\nclass Color(Enum):\n    RED = 1\n    GREEN = 2\n    def describe(self):\n        return 1\nprint([n for n in dir(Color) if not n.startswith("_")], [n for n in dir(Color.RED) if not n.startswith("_")])\n';
+  assert.deepEqual(output(src), ["['GREEN', 'RED'] ['describe', 'name', 'value']"]);
+});
+
+test('ADR-036 例5：int を混ぜた列挙型は「まだ対応していません」', () => {
+  const src = 'from enum import IntEnum\nclass P(IntEnum):\n    A = 1\nprint(dir(P.A))\n';
+  assert.equal(errorBox(src, 'en'), "NotImplemented: dir() of class 'P' or its instances is not supported yet (enums mixed with int or str, named tuples, classes with __slots__, etc.) (line 4)");
 });

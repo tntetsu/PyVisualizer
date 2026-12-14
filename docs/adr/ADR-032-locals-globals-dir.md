@@ -31,7 +31,7 @@ CPython と違うところ：モジュールの最上位の `globals()`・`local
 1. `def describe(name, age=20):` の中で `label = "adult"` として `"{name} ({age}, {label})".format(**locals())` を返すと、`print(describe("Ann"), sorted(vars()))` は `Ann (20, adult) ['describe']`（以前は `NameError: name 'locals' is not defined`）
 2. `def bump(): globals()["counter"] = globals().get("counter", 0) + 1` を 2 回呼ぶと、`print(counter, "bump" in dir())` は `2 True`
 3. `if __name__ == "__main__":` の中の `print("main", __name__)` は `main __main__` と出す（以前は `NameError`）
-4. `print(dir([1]))` は「NotImplemented: dir() with an argument is not supported yet」（[ADR-035](ADR-035-dir-object.md) で `dir(obj)` を入れたので、今は「NotImplemented: dir() of a built-in value ('list') is not supported yet」）
+4. `print(dir([1]))` は「NotImplemented: dir() with an argument is not supported yet」（[ADR-035](ADR-035-dir-object.md)・[ADR-036](ADR-036-dir-builtins.md) で `dir(obj)` と組み込みの値を入れたので、テストは `print(dir(print))` の「NotImplemented: dir() of a built-in value ('builtin_function_or_method') is not supported yet」に変えた）
 
 ## 決定
 

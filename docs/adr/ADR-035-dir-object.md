@@ -37,6 +37,8 @@ CPython と違うところ：
 3. `print(dir("abc"))` は「NotImplemented: dir() of a built-in value ('str') is not supported yet」
 4. `@dataclass` のクラス `P` のインスタンスで `print(dir(P(1)))` は「NotImplemented: dir() of class 'P' or its instances is not supported yet (dataclasses, exceptions, enums, ABCs, classes with __slots__, etc.)」
 
+> 2026-12-14 追記：[ADR-036](ADR-036-dir-builtins.md) で、組み込みの値・例外・dataclass・抽象基底クラス・列挙型も扱うようにした。例3・例4 のテストは、まだ扱わない組み込みの関数・`__slots__` のあるクラスに変えた（文面も変わった）。
+
 ## 決定
 
 1. **名前は値から組み立てる**（`builtins.js` の `dirOf`・`classDirNames`）。CPython 3.12 の `dir(object())` の 24 個を表に持ち、`__dict__`・`__module__`・`__weakref__`、MRO のクラス（`object` を除く）の属性、型注釈があれば `__annotations__`、インスタンスならその属性を足して並べ替える

@@ -17,6 +17,7 @@ import {
   invoke, isStaticMethod, isClassMethod, isProperty, makeProperty,
 } from './objects.js';
 import { isModule } from './modules.js';
+import { OBJECT_DIR, TYPE_DIR, EXCEPTION_DIR } from './dir-names.js';   // dir() の名前の表（CPython 3.12。ADR-036）
 import { noteHeapWrite } from 'js-interpreter/core';   // 書き込みの追跡（ADR-016。共通コア）
 import { COUNTER_METHODS, DEQUE_METHODS, isDeque } from './lib/collections.js';
 import { checkFrozen } from './lib/classlib.js';
@@ -589,7 +590,7 @@ export const BUILTINS = {
   dir: def('dir', (args, kwargs, ctx) => {
     if (!args.length) return [...namespaceDict(ctx.env, 'dir', ctx.loc).keys].sort();
     if (args.length > 1) throw new PyError('TypeError', `dir() は位置引数を 1 個までしか受け取りません（${args.length} 個渡されました）`, ctx.loc);
-    return dirOf(args[0], kwargs, ctx);   // 属性の名前の一覧（ADR-035）
+    return dirOf(args[0], ctx);   // 属性の名前の一覧（ADR-035・ADR-036）
   }),
   // vars(obj)：インスタンスの __dict__（ADR-027）。引数なしは locals() と同じ（ADR-032）。クラス・モジュールはまだ扱わない
   vars: def('vars', (args, kwargs, ctx) => {
@@ -804,46 +805,75 @@ const STR_METHODS = {
   removesuffix: (s, [p]) => (p && s.endsWith(p) ? s.slice(0, -p.length) : s),
 };
 
-// ── dir(obj)（ADR-035） ─────────────────────────────────────────────────────
+// ── dir(obj)（ADR-035・ADR-036） ──────────────────────────────────────────────
 
-/** CPython 3.12 の dir(object()) の名前（object の属性。版で変わる） */
-const OBJECT_DIR = ['__class__', '__delattr__', '__dir__', '__doc__', '__eq__', '__format__', '__ge__', '__getattribute__',
-  '__getstate__', '__gt__', '__hash__', '__init__', '__init_subclass__', '__le__', '__lt__', '__ne__', '__new__', '__reduce__',
-  '__reduce_ex__', '__repr__', '__setattr__', '__sizeof__', '__str__', '__subclasshook__'];
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const notSupportedDir = (cls, loc) => new PyError('NotImplemented', `dir() にクラス ${cls.name} とそのインスタンスを渡す形はまだ対応していません（int・str を混ぜた列挙型・名前付きタプル・__slots__ のあるクラスなど）`, loc);
 
-/** 組み込みのクラス（object を除く）を基底に持たず、dataclass・抽象基底クラス・__slots__ でもない自作のクラスか */
-const plainUserClass = (cls) => cls.mro.every(c => c === ObjectClass
-  || (!c.builtin && !c.dataclassFields && !c.isABC && !c.enumMembers && !Object.prototype.hasOwnProperty.call(c.attrs, '__slots__')));
-
-/** dir(クラス) の名前：object の名前、__dict__・__module__・__weakref__、MRO のクラスの属性（型注釈があれば __annotations__） */
+/**
+ * dir(クラス) の名前（CPython 3.12 と同じ）：object の名前に、MRO のクラスごとの名前を足す。
+ * 自作のクラスは属性と __dict__・__module__・__weakref__（型注釈があれば __annotations__、dataclass・抽象基底クラスはその名前も）、
+ * 組み込みの例外は表の名前、abc.ABC は __slots__ など。ほかの組み込みのクラスを基底に持つクラスは「まだ対応していません」
+ */
 function classDirNames(cls, loc) {
-  if (!plainUserClass(cls)) throw new PyError('NotImplemented', `dir() にクラス ${cls.name} とそのインスタンスを渡す形はまだ対応していません（dataclass・例外・列挙型・抽象基底クラス・__slots__ のあるクラスなど）`, loc);
-  const names = new Set([...OBJECT_DIR, '__dict__', '__module__', '__weakref__']);
+  const names = new Set(OBJECT_DIR);
+  const add = (...ks) => ks.forEach(k => names.add(k));
   for (const c of cls.mro) {
     if (c === ObjectClass) continue;
-    for (const k of Object.keys(c.attrs)) names.add(k);
-    if (c.annotations?.length) names.add('__annotations__');
+    if (c.builtin) {
+      if (EXCEPTIONS[c.name] === c && EXCEPTION_DIR[c.name]) add(...EXCEPTION_DIR[c.name]);
+      else if (c.isABC) add('__abstractmethods__', '__module__', '__slots__', '_abc_impl');   // abc.ABC
+      else throw notSupportedDir(cls, loc);
+      continue;
+    }
+    if (hasOwn(c.attrs, '__slots__') || c.enumMixin) throw notSupportedDir(cls, loc);
+    add(...Object.keys(c.attrs), '__dict__', '__module__', '__weakref__');
+    if (c.annotations?.length) add('__annotations__');
+    if (c.isABC) add('__abstractmethods__', '_abc_impl');
+    if (c.dataclassFields) add('__dataclass_fields__', '__dataclass_params__', '__match_args__');
   }
   return names;
 }
 
+/** dir(列挙型のクラス)：CPython 3.12 の EnumType.__dir__ と同じ（決まった名前とメンバーの名前。別名とメソッドは入らない） */
+function enumClassDir(cls, loc) {
+  if (cls.enumMixin) throw notSupportedDir(cls, loc);
+  return ['__class__', '__contains__', '__doc__', '__getitem__', '__init_subclass__', '__iter__', '__len__', '__members__',
+    '__module__', '__name__', '__qualname__', ...cls.enumMembers.map(m => m.attrs.name)].sort();
+}
+
+/** dir(列挙型のメンバー)：CPython 3.12 の Enum.__dir__ と同じ（決まった名前、name・value、_ で始まらないメソッドと属性。メンバーの名前は除く） */
+function enumMemberDir(obj, loc) {
+  const cls = obj.cls;
+  if (cls.enumMixin) throw notSupportedDir(cls, loc);
+  const names = new Set(['__class__', '__doc__', '__eq__', '__hash__', '__module__', 'name', 'value']);
+  const public_ = (k) => k[0] !== '_' && !cls.enumNames.has(k);
+  for (const k of Object.keys(obj.attrs)) if (public_(k)) names.add(k);
+  for (const c of cls.mro) if (!c.builtin) for (const k of Object.keys(c.attrs)) if (public_(k)) names.add(k);
+  return [...names].sort();
+}
+
 /**
- * dir(obj)：自作のクラス・そのインスタンス・モジュールの属性の名前を並べ替えたリスト。
- * インスタンスのクラスに __dir__ があれば、それを呼んで並べ替える（CPython と同じ）。
+ * dir(obj)：属性の名前を並べ替えたリスト（CPython 3.12 と同じ）。
+ * インスタンスのクラスに __dir__ があれば、それを呼んで並べ替える。組み込みの値と型は表（dir-names.js）から。
  * モジュールは、エンジンにある名前だけ（CPython の __doc__・__loader__ などは入れない）
  */
-function dirOf(obj, kwargs, ctx) {
+function dirOf(obj, ctx) {
+  const loc = ctx.loc;
   if (isInstance(obj) && classLookup(obj.cls, '__dir__') !== undefined) {
-    return sortItems([...iterate(callSpecial(obj, '__dir__'), ctx.loc)], {}, ctx);
+    return sortItems([...iterate(callSpecial(obj, '__dir__'), loc)], {}, ctx);
   }
   if (isModule(obj)) return Object.keys(obj.attrs).sort();
-  if (isClass(obj)) return [...classDirNames(obj, ctx.loc)].sort();
+  if (isClass(obj)) return obj.enumMembers ? enumClassDir(obj, loc) : [...classDirNames(obj, loc)].sort();
   if (isInstance(obj)) {
-    const names = classDirNames(obj.cls, ctx.loc);
+    if (obj.cls.enumMembers) return enumMemberDir(obj, loc);
+    const names = classDirNames(obj.cls, loc);
     for (const k of Object.keys(obj.attrs)) names.add(k);
     return [...names].sort();
   }
-  throw new PyError('NotImplemented', `dir() に組み込みの値（${typeName(obj)}）を渡す形はまだ対応していません`, ctx.loc);
+  if (typeof obj === 'function' && obj.isType && hasOwn(TYPE_DIR, obj.pyName)) return [...TYPE_DIR[obj.pyName]];   // dir(int)
+  if (typeof obj !== 'function' && hasOwn(TYPE_DIR, typeName(obj))) return [...TYPE_DIR[typeName(obj)]];   // dir(1)・dir([])
+  throw new PyError('NotImplemented', `dir() に組み込みの値（${typeName(obj)}）を渡す形はまだ対応していません`, loc);
 }
 
 // ── locals()・globals()・vars()・dir()（ADR-032） ──────────────────────────────

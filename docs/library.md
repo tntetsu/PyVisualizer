@@ -254,7 +254,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `bytearray`・`memoryview` | `bytearray(2)` | NameError |
 | 例外のグループ（`except*`） | `try:\n    pass\nexcept* ValueError:\n    pass` | SyntaxError（not supported） |
 | 型引数（Python 3.12） | `def f[T](x): return x` | SyntaxError（not supported） |
-| 組み込みの値・dataclass・例外・列挙型などを渡す `dir()` | `dir([1])` | NotImplemented（not supported） |
+| 関数・`int`・`str` を混ぜた列挙型・名前付きタプル・`__slots__` のあるクラスなどを渡す `dir()` | `dir(print)` | NotImplemented（not supported） |
 | クラス・モジュールを渡す `vars()` | `class A:\n    pass\nvars(A)` | NotImplemented（not supported） |
 | `slice` | `slice(0, 1)` | NameError |
 | `ascii` | `ascii("a")` | NameError |
@@ -266,7 +266,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 - `input()` で読んだ行が出力に入る（CPython に標準入力をパイプで渡したときは入らない。自動採点で CPython の出力と比べるときは、読んだ行を除く）
 - モジュールの最上位の `globals()`・`locals()`・`vars()`・`dir()` には、プログラムで定義した名前だけが入る（CPython は `__name__`・`__builtins__` などのモジュールの名前も入る）
-- モジュールを渡す `dir(math)` には、エンジンにある名前だけが入る（CPython は `__doc__`・`__loader__` などと、エンジンにまだない関数も入る）。自作のクラス・インスタンスの `dir()` に出る特殊な名前（`__sizeof__` など）には、`getattr()` で引けないものがある（[ADR-035](adr/ADR-035-dir-object.md)）
+- モジュールを渡す `dir(math)` には、エンジンにある名前だけが入る（CPython は `__doc__`・`__loader__` などと、エンジンにまだない関数も入る）。`dir()` に出る名前（`__sizeof__`・例外の `__traceback__` など）には、`getattr()` で引けないものがある。組み込みの値・例外の名前は CPython 3.12 のもの（[ADR-035](adr/ADR-035-dir-object.md)・[ADR-036](adr/ADR-036-dir-builtins.md)）
 - 列挙型の `__members__` は辞書（CPython は `mappingproxy`）、`dataclasses.fields()` の `Field` は名前だけを持つ（`Field(name='x')`）。dataclass の作った `__init__` はトレースにフレームを作らない（[ADR-021](adr/ADR-021-enum-dataclasses-abc.md)）
 
 - 型注釈は評価しない（`def f(x: Undefined)` の注釈の名前が定義されていなくても動く。CPython で `from __future__ import annotations` を書いたときと同じ）。typing の型は実行時に検査しない（CPython と同じ）。[ADR-022](adr/ADR-022-itertools-functools-typing.md)

@@ -1091,3 +1091,18 @@ test('ADR-041 例3：パターンの誤りは re.error（CPython と同じ文面
 test('ADR-041 例4：長い文字列の (?:ab)* も最後まで照合する', () => {
   assert.deepEqual(output('import re\nprint(re.match(r"(?:ab)*", "ab" * 5000).end())\n'), ['10000']);
 });
+
+// ── ADR-042：f 文字列の入れ子の書式指定 ─────────────
+test('ADR-042 例1：書式指定の中に {変数} を書くと、その値で幅・桁数が決まる', () => {
+  const src = 'width = 8\ndigits = 2\nprint(f"[{3.14159:{width}.{digits}f}]")\n';
+  assert.deepEqual(output(src), ['[    3.14]']);
+});
+
+test('ADR-042 例2：計算した幅で表をそろえられる', () => {
+  const src = 'rows = [("apple", 120), ("kiwi", 1500)]\nw = max(len(name) for name, _ in rows)\nfor name, price in rows:\n    print(f"{name:<{w}} | {price:>6,}")\n';
+  assert.deepEqual(output(src), ['apple |    120', 'kiwi  |  1,500']);
+});
+
+test('ADR-042 例3：作った書式指定が値に合わなければ、CPython と同じ ValueError', () => {
+  assert.equal(errorBox('width = 8\nprint(f"{42:>{width}.2d}")\n', 'en'), 'ValueError: Precision not allowed in integer format specifier (line 2)');
+});

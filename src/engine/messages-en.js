@@ -43,7 +43,6 @@ const UNSUPPORTED = [
   [/^async の内包表記（内包表記の中の (await|async for)）$/, (w) => `async comprehensions (${w === 'await' ? 'await' : "'async for'"} inside a comprehension)`],
   [/^async ジェネレーター（async def の中の yield）$/, () => "async generators ('yield' inside 'async def')"],
   [/^f 文字列の !r などの変換$/,          () => 'conversions such as !r in f-strings'],
-  [/^f 文字列の入れ子の書式指定$/,        () => 'nested format specifications in f-strings'],
   [/^複素数$/,                          () => 'complex numbers'],
   [/^bytes$/,                           () => 'bytes'],
   [/^except\*$/,                        () => "'except*'"],
@@ -92,6 +91,7 @@ const PATTERNS = [
   [null, /^async の内包表記（中に await のある内包表記）は async def の中でだけ使えます$/, () => 'asynchronous comprehension outside of an asynchronous function'],
   [null, /^(.+)の中では (.+?) は使えません$/s,
     (c, w) => `'${w}' inside ${{ リストの内包表記: 'list comprehension', 集合の内包表記: 'set comprehension', 辞書の内包表記: 'dict comprehension', ジェネレーター式: 'generator expression' }[c] ?? c}`],
+  [null, /^括弧のないジェネレーター式は、ほかの引数と並べられません（ジェネレーター式を \( \) で囲みます）$/, () => 'Generator expression must be parenthesized'],
   [null, /^0 で始まる整数は書けません（8 進数は 0o を付けます）$/,
     () => 'leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers'],
   [null, /^(.*) はまだ対応していません$/s, (what) => {

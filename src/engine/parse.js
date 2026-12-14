@@ -712,12 +712,20 @@ export function parse(src) {
   function formatString(n) {
     const raw = text(n);
     const { prefix, q, bodyOffset } = splitStringLiteral(raw);
-    const isRaw = prefix.includes('r');
+    return formatPieces(n, n.from + bodyOffset, n.to - q.length, prefix.includes('r'), true);
+  }
+
+  /**
+   * f 文字列の本体（from〜stop）→ TemplateLiteral。書式指定の中に置き換えの欄（f"{x:{w}}"）があれば、
+   * 書式指定も TemplateLiteral にして、評価のときに作る（なければ文字列のまま）。
+   * 書式指定の地の文字はエスケープを読まない（前からの扱い）。
+   */
+  function formatPieces(n, from, stop, isRaw, cook) {
     const quasis = [], expressions = [], specs = [], conversions = [];
-    let pos = n.from + bodyOffset;
-    const stop = n.to - q.length;
-    const pushQuasi = (from, to) => {
-      const s = unescape(src.slice(from, to).replace(/\{\{/g, '{').replace(/\}\}/g, '}'), isRaw);
+    let pos = from;
+    const pushQuasi = (a, b) => {
+      let s = src.slice(a, b);
+      if (cook) s = unescape(s.replace(/\{\{/g, '{').replace(/\}\}/g, '}'), isRaw);
       quasis.push({ type: 'TemplateElement', value: { raw: s, cooked: s } });
     };
     for (const r of kids(n)) {
@@ -726,7 +734,6 @@ export function parse(src) {
       const selfDoc = rk.find(k => k.name === 'FormatSelfDoc');
       const conv = rk.find(k => k.name === 'FormatConversion');
       const spec = rk.find(k => k.name === 'FormatSpec');
-      if (spec && kids(spec).some(k => k.name === 'FormatReplacement')) unsupported('f 文字列の入れ子の書式指定', r);
       // f"{x=}"：式の書き方と「=」（前後の空白も含む）をそのまま出し、書式指定がなければ repr にする（ADR-011）
       if (selfDoc) {
         pushQuasi(pos, r.from);
@@ -737,7 +744,10 @@ export function parse(src) {
         pushQuasi(pos, r.from);
       }
       expressions.push(exprList(rk.filter(k => !['FormatSpec', 'FormatSelfDoc', 'FormatConversion'].includes(k.name))));
-      specs.push(spec ? src.slice(spec.from + 1, spec.to) : '');
+      // 書式指定の入れ子（f"{x:>{w}.{p}f}"。ADR-042）
+      specs.push(!spec ? '' : kids(spec).some(k => k.name === 'FormatReplacement')
+        ? formatPieces(spec, spec.from + 1, spec.to, isRaw, false)
+        : src.slice(spec.from + 1, spec.to));
       conversions.push(conv ? text(conv).slice(1) : (selfDoc && !spec ? 'r' : ''));
       pos = r.to;
     }
@@ -748,17 +758,27 @@ export function parse(src) {
   /** 呼び出しの引数の並び（ArgList）→ 引数のノードの配列 */
   function callArgs(argList) {
     const inner = kids(argList).filter(k => !isTok(k, '(', ')'));
+    // f(v for k, v in d.items())：括弧のないジェネレーター式は、引数がそれだけのときに書ける（CPython と同じ）。
+    // 受け手（for と in の間）のカンマで引数を分けない。ほかの所にカンマがあれば構文エラー
+    if (inner.some(k => isTok(k, 'for'))) {
+      let inTarget = false;
+      for (const k of inner) {
+        if (isTok(k, 'for')) inTarget = true;
+        else if (isTok(k, 'in')) inTarget = false;
+        else if (k.name === ',' && !inTarget) {
+          const p = pm.loc(k.from);
+          throw new PySyntaxError('括弧のないジェネレーター式は、ほかの引数と並べられません（ジェネレーター式を ( ) で囲みます）', p.line, p.column);
+        }
+      }
+      const { head, generators } = comprehension(inner);
+      return [mk('GeneratorExpression', inner[0].from, inner[inner.length - 1].to, { element: exprList(head), generators })];
+    }
     const args = splitBy(inner, [',']).filter(g => g.length).map(g => {
       if (g.length === 3 && g[1].name === 'AssignOp') {
         return mk('KeywordArgument', g[0].from, g[2].to, { name: text(g[0]), value: expr(g[2]) });
       }
       if (isTok(g[0], '*', '**') && g.length === 2) {
         return mk(isTok(g[0], '*') ? 'SpreadElement' : 'KeywordSpreadElement', g[0].from, g[1].to, { argument: expr(g[1]) });
-      }
-      if (g.some(k => isTok(k, 'for'))) {
-        // f(x for x in xs)：括弧のないジェネレーター式
-        const { head, generators } = comprehension(g);
-        return mk('GeneratorExpression', g[0].from, g[g.length - 1].to, { element: exprList(head), generators });
       }
       if (g.length !== 1) unsupported(`引数「${g.map(text).join('')}」`, g[0]);
       return expr(g[0]);

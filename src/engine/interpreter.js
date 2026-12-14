@@ -1562,8 +1562,11 @@ function* _eval(node, env, rt, depth, callDepth) {
         // !r・!s・!a の変換（f"{x=}" は書式指定がなければ !r。ADR-011）
         const conv = node.conversions?.[i];
         let v = yield ev(e);
+        // 入れ子の書式指定（f"{x:{w}}"）は、値の後・変換の前に作る（CPython 3.12 と同じ順。ADR-042）
+        const spec = node.formatSpecs[i];
+        const specText = typeof spec === 'string' ? spec : yield ev(spec);
         if (conv === 'r' || conv === 'a') v = repr(v); else if (conv === 's') v = str(v);
-        s += formatValue(v, node.formatSpecs[i], e.loc) + node.quasis[i + 1].value.cooked;
+        s += formatValue(v, specText, e.loc) + node.quasis[i + 1].value.cooked;
       }
       return s;
     }

@@ -2,23 +2,19 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-14。0.1.9〜0.1.17 を Release・公開）
+## 0. 最新（2026-12-14。開発でよく・ときどき使うものの片づけ）
 
 ### 今の状態
 
-- **出したもの**（どれも push・CI 成功・Release・公開済み。経緯は handoff-history.md の 2026-12-13〜14）：IntEnum・StrEnum（ADR-024、0.1.9）〜 itertools.tee（ADR-028、0.1.13）、0.1.14（ADR-029 class C(str, Enum)・ADR-030 singledispatch）
-- **0.1.15（田中さん「次の候補を順にお願いします」→「お願いします」で push・Release・公開）**：21c0cb8 dict.update のキーワード引数・組の並び（ADR-031）、178b142 locals()・globals()・引数のない vars()・dir()、`__name__`（ADR-032）、36312b2 functools.singledispatchmethod（ADR-033）、版上げ a2cc5c0。どのコミットも重い確認 3 つが通ってからコミットした（版上げの後は coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）2 通り検出）。compare-lib-release：0.1.14 との違いは新しいテストケース 8 本 × 日英の 16 件だけ。push 済み（CI 49193340572 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.15 、公開 run 49193846248 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.15.js は手元の配布物と同じ sha256）
-- **0.1.16（田中さん「お願いします」で push・Release・公開）**：2f90f6b 辞書の ** 展開（ADR-034）、98ea9ec dir(obj)（ADR-035）、f5321aa ADR-034 の戻りの直し（compare-lib-release で見つけた：d.update(obj) が値を全部読んでから入れていた）、版上げ f4a9ebe（どのコミットも重い確認 3 つが通ってからコミットした。中身は各 ADR とコミットのメッセージ）。compare-lib-release：0.1.15 との違いは新しいテストケース 5 本 × 日英の 10 件だけ。push 済み（CI 49199864398 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.16 、公開 run 49200244684 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.16.js は手元の配布物と同じ sha256）
-- **田中さん「次の候補 2 つを進めてください」（コミットした・push していない。重い確認 3 つは通った：coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）41 通り検出）**
-  - ADR-036 dir() の組み込みの値・例外・dataclass・抽象基底クラス・列挙型：src/engine/dir-names.js（新規。CPython 3.12 の dir() の表を python3 で出して写した）、builtins.js の classDirNames（MRO のクラスごとに名前を足す）・enumClassDir・enumMemberDir。関数・int/str を混ぜた列挙型・名前付きタプル・__slots__ は NotImplemented（文面を変えた）。tests/cases/semantics_dir_builtins.py（CPython と同じ）、ADR-036 例1〜5（f4a9ebe のエンジンで 5 件とも失敗）、ADR-032 例4・ADR-035 例3〜4 をまだ扱わないものに変えた。文書：ADR-036、ADR-032・035 に追記、写し 6 つの印、README・manual・library.md／en・開発計画書・CLAUDE.md の構成。npm test 917 件通過
-  - coverage-allowlist の古い登録（parse.js のデコレーターの unsupported）：届いたらファイルに書く印を入れて全テストを流し、0 回だった（本当に届かない。測り方のぶれ）。外すと失敗する回が出るので残し、"unstable": true を付けて、coverage-check.mjs が古い登録として出さないようにした（c656557）
-- **0.1.17（田中さん「おねがいします」で push・Release・公開）**：c656557 カバレッジの unstable の印、4057c58 dir() の組み込みの値・例外・dataclass・列挙型（ADR-036）、版上げ ded8d23（どれも重い確認 3 つが通ってからコミット）。compare-lib-release：0.1.16 との違いは semantics_dir_builtins（新規）と semantics_dir_object（0.1.16 の dir(object()) が 27 個を返していたバグが直った分）の日英 4 件。push 済み（CI 49205190375 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.17 、公開 run 49205387540 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.17.js は手元の配布物と同じ sha256）
-- この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
+- 0.1.18 まで push・Release・公開済み（経緯は handoff-history.md の先頭）。fb0feab・09505f2（引継ぎだけ）は push していない（次の作業のコミットと一緒に出す）
+- **田中さん「「開発でよく・ときどき使うもの」の片づけをお願いします」→「進めてください」**（このセッション）。1 つずつ ADR・テスト・重い確認 3 つ・コミットで進める
+  - ADR-042 f 文字列の入れ子の書式指定（`f"{x:>{w}.{p}f}"`）：parse.js の formatPieces（書式指定に欄があれば TemplateLiteral）、interpreter.js は値 → 書式指定 → 変換の順（CPython 3.12）。あわせて、括弧のないジェネレーター式の受け手が組のとき（`sum(v for k, v in d.items())`）に読み取りが止まらなかった前からのバグを直した（ほかの引数と並べたら CPython と同じ「Generator expression must be parenthesized」）。tests/cases の 3 本、parse.test.js に 2 件、ADR-042 例1〜3（09505f2 のエンジンで失敗を確かめた）。文書：ADR-042、写し 6 つの印、library.md／en の表、README・manual・開発計画書。npm test 1015 件通過。**重い確認 3 つを流している途中・まだコミットしていない**
 
 ### 次にやること
 
-1. 田中さん「開発でよく使う re・json のモジュールと frozenset・slice・%(name)s から進めてください」は済んだ（ADR-037〜041。0.1.18 で push・Release・公開。経緯は上の「今の状態」）。fb0feab（引継ぎだけ）は push していない（次の作業のコミットと一緒に出す）
-2. **次の作業**（田中さん「「開発でよく・ときどき使うもの」の片づけをお願いします」、2026-12-14。新しいセッションで始める）：Known Limitations の残りの「開発でよく・ときどき使うもの」を片づける：import os.path のようなドットを含むモジュール名、f 文字列の入れ子の書式指定、async ジェネレーター・async の内包表記・aiter／anext、dataclass の kw_only・slots と field の kw_only・metadata、functools.partialmethod、vars() のクラス・モジュール、dir() の関数など。sys・os などのモジュールも候補
+1. 重い確認が通ったら ADR-042 をコミットする
+2. 次の項目（調べた）：書式化の CPython とのずれ。自作のクラスの `__format__` を呼ばない（黙って str になる）、`datetime` の `f"{d:%Y/%m/%d}"` が NotImplemented、`f"{None:>8}"`・リスト・タプルに書式指定を付けても通る（CPython は TypeError: unsupported format string passed to NoneType.__format__）、書式のエラーの英語の文面のずれ（Unknown format code 'd' for object of type 'float'・Cannot specify ',' with 's'.・Sign not allowed in string format specifier・Invalid format specifier '  8' for object of type 'float' など）。CPython の振る舞いは集めた
+3. その後の候補：import os.path のようなドットを含むモジュール名、async ジェネレーター・async の内包表記・aiter／anext、dataclass の kw_only・slots と field の kw_only・metadata、functools.partialmethod、vars() のクラス・モジュール、dir() の関数など。sys・os などのモジュールも候補
 
 ### 利用者とのやり取りで決まっていること
 

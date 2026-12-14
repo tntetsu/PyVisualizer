@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-041 -->
+<!-- 反映済み: ADR-042 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -151,6 +151,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **frozenset**（2026-12-14〜） | set と同じ配列に印を足して表し、`in`・反復・比べ方・画面の描き方を共有する。演算子とメソッドの結果は左の値と同じ種類、中身を変えるメソッドはない、辞書のキーは要素の順によらない。集合のメソッドの残り（`symmetric_difference`・`isdisjoint`・`*_update`）も入れた | [ADR-039](adr/ADR-039-frozenset.md)、`values.js` の `makeFrozenSet`・`setLike`、`builtins.js` の `FROZENSET_METHODS` | `tests/cases/` の 2 本が、出力・英語のメッセージ（変数の状態の変化は 1 本）まで CPython と同じ |
 | **json**（2026-12-14〜） | `dumps`（indent・separators・sort_keys・ensure_ascii・default など）と `loads`（object_hook など）。読み方は CPython の C の scanner と同じ手順で、`JSONDecodeError` の文面・位置・属性までそろえる。あわせて、括弧で次の行に続く見出しの行の構文エラー・印字できない文字の `repr`・`\U` と 8 進のエスケープを直した | [ADR-040](adr/ADR-040-json.md)、`lib/json.js` | `tests/cases/` の 6 本が、出力・英語のメッセージ（変数の状態の変化は 4 本）まで CPython と同じ |
 | **re**（2026-12-14〜） | 正規表現の読み取りは CPython の `re/_parser.py` の写し（構文・エラーの文面と位置）、照合は `_sre` と同じ順に試すバックトラック。Pattern・Match は CPython と同じ属性を持つ組み込みのクラスのインスタンス。1 文字の物などの繰り返しは回数を先に数えて深い再帰にしない | [ADR-041](adr/ADR-041-re.md)、`lib/re.js`・`lib/re-core.js` | `tests/cases/` の 4 本が、出力・英語のメッセージ（変数の状態の変化は 3 本）まで CPython と同じ |
+| **f 文字列の入れ子の書式指定**（2026-12-14〜） | `f"{x:>{w}.{p}f}"` の書式指定の中の欄を、値の後・変換の前に作る（CPython 3.12 の順）。あわせて、括弧のないジェネレーター式の受け手が組のとき（`sum(v for k, v in d.items())`）に読み取りが止まらなかったのを直した | [ADR-042](adr/ADR-042-fstring-nested-spec.md)、`parse.js` の `formatPieces` | `tests/cases/` の 3 本が、出力・英語のメッセージ（変数の状態の変化は 2 本）まで CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

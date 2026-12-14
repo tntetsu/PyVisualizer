@@ -244,7 +244,6 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | `Flag`, `IntFlag`, and the form `Enum("C", "A B")` | `from enum import Flag\nclass N(Flag):\n    ONE = 1` | NotImplemented (not supported) |
 | `slots`, `kw_only` and similar arguments of `dataclass`; `kw_only`, `metadata` and similar arguments of `field` | `from dataclasses import dataclass\n@dataclass(slots=True)\nclass P:\n    x: int` | NotImplemented (not supported) |
 | The `type` statement | `type X = int` | SyntaxError (not supported) |
-| Nested format specs in f-strings | `f"{x:{w}}"` | SyntaxError (not supported) |
 | Reading and writing files | `open("a.txt")` | NotImplemented (not supported) |
 | `json.dump` and `json.load` (they use files), and `cls=` in `json` | `import json\njson.dump([1], None)` | NotImplemented (not supported) |
 | Modules other than these 18 (and `__future__`): `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string`, `asyncio`, `enum`, `dataclasses`, `abc`, `heapq`, `itertools`, `functools`, `typing`, `json`, `re` | `import os` | ModuleNotFoundError |

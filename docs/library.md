@@ -244,7 +244,6 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `Flag`・`IntFlag`、`Enum("C", "A B")` の形 | `from enum import Flag\nclass N(Flag):\n    ONE = 1` | NotImplemented（not supported） |
 | `dataclass` の `slots`・`kw_only` など、`field` の `kw_only`・`metadata` など | `from dataclasses import dataclass\n@dataclass(slots=True)\nclass P:\n    x: int` | NotImplemented（not supported） |
 | `type` 文 | `type X = int` | SyntaxError（not supported） |
-| f 文字列の入れ子の書式指定 | `f"{x:{w}}"` | SyntaxError（not supported） |
 | ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
 | ファイルを使う `json.dump`・`json.load`、`json` の `cls=` | `import json\njson.dump([1], None)` | NotImplemented（not supported） |
 | 次の 18 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing`・`json`・`re` | `import os` | ModuleNotFoundError |

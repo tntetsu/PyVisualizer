@@ -14,7 +14,14 @@
 ### 次にやること
 
 1. 0.1.19 は済んだ（このファイルの「今の状態」）。この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
-2. 次の候補：import os.path のようなドットを含むモジュール名、async ジェネレーター・async の内包表記・aiter／anext、dataclass の kw_only・slots と field の kw_only・metadata、functools.partialmethod、vars() のクラス・モジュール、dir() の関数、datetime.time など。sys・os などのモジュールも候補
+2. **次の作業の優先順位**（2026-12-14 に案を出した。田中さんの確認待ち。よく使う度合い・止まり方（import の 1 行目で全部が止まるものを先に）・手間で並べた。★は Known Limitations の一覧になかったもの）
+   - A1 `sys`（`stdin.readline`・`setrecursionlimit`・`exit`・`maxsize`・`argv`・`stdout.write`）：競技プログラミングとスクリプトの決まり文句。手間は小
+   - A2 ★`bisect`・`operator`（`itemgetter`・`attrgetter`）：探索と `sorted(key=...)` でよく使う。手間は小
+   - A3 `os.path` とドットを含むモジュール名（`import os.path`）、`os.environ.get`：パスの文字列の操作だけ（ファイルには触れない）。手間は中
+   - B1 async ジェネレーター・async の内包表記・`aiter`／`anext`：async のコードでときどき。手間は大（実行の流れ）
+   - B2 dataclass の `kw_only`・`slots`、`field` の `kw_only`・`metadata`：手間は小〜中
+   - B3 `datetime.time`：手間は小
+   - C `functools.partialmethod`、`vars()` のクラス・モジュール、`dir()` の関数：開発のコードではまれ（`dir`・`vars` は対話で使う道具）。★`decimal`・`fractions`・`textwrap` は、A・B が済んでから要るかを決める
 
 ### 利用者とのやり取りで決まっていること
 

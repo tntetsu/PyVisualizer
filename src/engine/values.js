@@ -46,6 +46,35 @@ export class PyRange {
   toString() { return this.step === 1 ? `range(${this.start}, ${this.stop})` : `range(${this.start}, ${this.stop}, ${this.step})`; }
 }
 
+/** slice(start, stop, step)（ADR-038）。不変。a[1:3] の添字を自作のクラスの __getitem__ に渡すときにも作る */
+export class PySlice {
+  constructor(start, stop, step) { this.start = start; this.stop = stop; this.step = step; Object.freeze(this); }
+  toString() { return `slice(${repr(this.start)}, ${repr(this.stop)}, ${repr(this.step)})`; }
+}
+
+/** スライスの位置を整数（か null）にする：整数・bool・__index__ を持つ物・None（CPython と同じ。ADR-038） */
+export function sliceInt(v, loc) {
+  if (v === null || v === undefined) return null;
+  v = mixinValue(v);   // IntEnum のメンバーは値で（ADR-024）
+  if (isInt(v) || isBool(v)) return num(v);
+  if (isInstance(v) && classLookup(v.cls, '__index__') !== undefined) return num(callSpecial(v, '__index__'));
+  throw new PyError('TypeError', 'スライスの位置には整数か None を書きます', loc);
+}
+export const sliceInts = (sl, loc) => [sliceInt(sl.start, loc), sliceInt(sl.stop, loc), sliceInt(sl.step, loc)];
+
+/** slice.indices(len) と同じ (start, stop, step)（CPython の PySlice_AdjustIndices） */
+export function sliceAdjust(len, sl, loc) {
+  const [lo, hi, st] = sliceInts(sl, loc);
+  const step = st ?? 1;
+  if (step === 0) throw new PyError('ValueError', 'スライスの step に 0 は使えません', loc);
+  const fix = (v, dflt) => {
+    if (v === null) return dflt;
+    if (v < 0) { v += len; if (v < 0) v = step < 0 ? -1 : 0; } else if (v >= len) v = step < 0 ? len - 1 : len;
+    return v;
+  };
+  return [fix(lo, step < 0 ? len - 1 : 0), fix(hi, step < 0 ? -1 : len), step];
+}
+
 /**
  * イテレーター（map・filter・iter() の結果。ADR-011）。要素は作ったときに全部求めておき（map の関数もその場で呼ぶ）、
  * next() や for で先頭から取り出す。取り出した要素は戻らない（CPython のイテレーターと同じく 1 回だけ使える）
@@ -394,6 +423,7 @@ function keyInfo(k, loc) {
     if (isStr(x)) return `s:${x}`;
     if (isTuple(x)) return `t:(${x.map(h).join(',')})`;
     if (x instanceof PyRange) return `r:${x.start},${x.stop},${x.step}`;
+    if (x instanceof PySlice) return `sl:(${[x.start, x.stop, x.step].map(h).join(',')})`;   // Python 3.12 から slice はハッシュできる（ADR-038）
     // 組み込みのクラスで値として比べるもの（date・timedelta など）は、値からキーを作る（ADR-013）
     if (isInstance(x) && x.cls.valueKey) return `v:${x.cls.name}:${x.cls.valueKey(x)}`;
     if (isInstance(x)) {
@@ -582,6 +612,7 @@ export function typeName(v) {
   if (isList(v)) return 'list';
   if (isDict(v)) return v.subtype ?? 'dict';   // Counter・defaultdict（ADR-013）
   if (v instanceof PyRange) return 'range';
+  if (v instanceof PySlice) return 'slice';
   if (v instanceof PyIterator) return v.kind;
   if (v instanceof PyGenerator) return 'generator';
   if (v instanceof PyCoroutine) return 'coroutine';
@@ -629,7 +660,7 @@ export function repr(v, seen = new Set()) {
   if (isInt(v)) return String(v);
   if (isFloat(v)) return v.toString();
   if (isStr(v)) return strRepr(v);
-  if (v instanceof PyRange || v instanceof PyIterator || v instanceof PyGenerator || v instanceof PyCoroutine || v instanceof PyTraceback) return v.toString();
+  if (v instanceof PyRange || v instanceof PySlice || v instanceof PyIterator || v instanceof PyGenerator || v instanceof PyCoroutine || v instanceof PyTraceback) return v.toString();
   if (typeof v?.pyRepr === 'function') return v.pyRepr(seen);   // asyncio の Task・Future・Queue など（ADR-020）
   if (typeof v === 'function') return v.isType ? `<class '${v.pyName}'>` : `<built-in function ${v.pyName ?? v.name}>`;
   if (isClass(v) && v.mro.some(c => c.isEnumBase)) return `<enum '${v.name}'>`;   // 列挙型（ADR-021）
@@ -710,6 +741,7 @@ export function pyEq(a, b) {
     return a.keys.length === b.keys.length
       && a.keys.every((k, i) => dictHas(b, k) && pyEq(a.values[i], dictGet(b, k)));
   }
+  if (a instanceof PySlice && b instanceof PySlice) return pyEq(a.start, b.start) && pyEq(a.stop, b.stop) && pyEq(a.step, b.step);
   if (a instanceof PyRange && b instanceof PyRange) return a.length === b.length && (a.length === 0 || (a.start === b.start && (a.length === 1 || a.step === b.step)));
   return a === b;
 }
@@ -760,6 +792,7 @@ export function pyCmp(a, b, op, loc) {
     return num(a) - num(b);
   }
   if (isStr(a) && isStr(b)) return a < b ? -1 : a > b ? 1 : 0;
+  if (a instanceof PySlice && b instanceof PySlice) return pyCmp(makeTuple([a.start, a.stop, a.step]), makeTuple([b.start, b.stop, b.step]), op, loc);   // (start, stop, step) の組で比べる（CPython と同じ。ADR-038）
   if (isSeq(a) && isSeq(b) && isTuple(a) === isTuple(b)) {
     for (let i = 0; i < Math.min(a.length, b.length); i++) {
       if (!pyEq(a[i], b[i])) return pyCmp(a[i], b[i], op, loc);

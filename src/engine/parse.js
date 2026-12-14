@@ -870,12 +870,20 @@ export function parse(src) {
           });
         }
         const inner = c.slice(2, -1); // [ ... ] の中身
-        let property;
-        if (inner.some(k => isTok(k, ':'))) {
-          const parts = splitBy(inner, [':']);
+        const slice = (g, from, to) => {
+          const parts = splitBy(g, [':']);
           if (parts.length > 3) unsupported('この形のスライス', n);
-          const [lower, upper, step] = parts.map(g => (g.length ? expr(g[0]) : null));
-          property = mk('SliceExpression', c[1].to, c[c.length - 1].from, { lower, upper, step: step ?? null });
+          const [lower, upper, step] = parts.map(x => (x.length ? expr(x[0]) : null));
+          return mk('SliceExpression', from, to, { lower, upper, step: step ?? null });
+        };
+        let property;
+        const groups = splitBy(inner, [',']);
+        if (groups.length > 1 && inner.some(k => isTok(k, ':'))) {
+          // a[1:2, 3]：スライスを含む組（ADR-038。CPython は (slice(1, 2, None), 3) を __getitem__ に渡す）
+          const elements = groups.filter(g => g.length).map(g => (g.some(k => isTok(k, ':')) ? slice(g, g[0].from, g[g.length - 1].to) : element(g)));
+          property = mk('TupleExpression', inner[0].from, inner[inner.length - 1].to, { elements });
+        } else if (inner.some(k => isTok(k, ':'))) {
+          property = slice(inner, c[1].to, c[c.length - 1].from);
         } else {
           property = exprList(inner);
         }

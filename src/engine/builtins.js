@@ -5,7 +5,7 @@
  * 名前の解決の最後（LEGB の B）でだけ参照するので、変数ビューに print や len が並ぶことはない。
  */
 import {
-  PyError, PyRange, makeFloat, makeTuple, makeDict, dictSet, dictGet, dictHas, dictDelete, dictEntries,
+  PyError, PyRange, PySlice, sliceAdjust, makeFloat, makeTuple, makeDict, dictSet, dictGet, dictHas, dictDelete, dictEntries,
   intOp, normInt, makeSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED, ELLIPSIS,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator, clearKeys, userHash, hashKey,
@@ -31,7 +31,7 @@ const defType = (name, fn) => { def(name, fn); fn.isType = true; return fn; };
 /** 組み込みの型の名前 → その型の値か */
 const TYPE_TESTS = {
   int: (v) => isInt(v) || isBool(v) || v?.cls?.enumMixin === 'int', bool: isBool, float: isFloat, str: (v) => isStr(v) || v?.cls?.enumMixin === 'str',   // IntEnum・StrEnum（ADR-024）
-  list: (v) => isList(v) && !isDeque(v), tuple: isTuple, dict: isDict, set: isSet, object: () => true,
+  list: (v) => isList(v) && !isDeque(v), tuple: isTuple, dict: isDict, set: isSet, object: () => true, slice: (v) => v instanceof PySlice,
   // collections（ADR-013）
   Counter: (v) => isDict(v) && v.subtype === 'Counter', defaultdict: (v) => isDict(v) && v.subtype === 'defaultdict', deque: isDeque,
 };
@@ -448,6 +448,13 @@ export const BUILTINS = {
     if (n.length === 1) return new PyRange(0, n[0], 1);
     if (n[2] === 0) throw new PyError('ValueError', 'range() の step に 0 は使えません', ctx.loc);
     return new PyRange(n[0], n[1], n[2] ?? 1);
+  }),
+  // slice(stop)・slice(start, stop[, step])（ADR-038）。位置の型は使うときに調べる（CPython と同じ。slice(1, 2.5) も作れる）
+  slice: defType('slice', (args, kwargs, ctx) => {
+    if (Object.keys(kwargs ?? {}).length) throw new PyError('TypeError', 'slice() はキーワード引数を受け取りません', ctx.loc);
+    if (!args.length) throw new PyError('TypeError', `slice() の引数は 1 個以上です（${args.length} 個渡されました）`, ctx.loc);
+    if (args.length > 3) throw new PyError('TypeError', `slice() の引数は 3 個までです（${args.length} 個渡されました）`, ctx.loc);
+    return args.length === 1 ? new PySlice(null, args[0], null) : new PySlice(args[0], args[1], args[2] ?? null);
   }),
   abs: def('abs', (args, _k, ctx) => {
     argCount('abs', args, 1, 1, ctx.loc);
@@ -1259,6 +1266,16 @@ export function getAttr(obj, name, loc) {
   if (typeof obj?.pyGetAttr === 'function') {
     const v = obj.pyGetAttr(name, loc);
     if (v !== undefined) return v;
+  }
+  // slice の start・stop・step・indices()、range の start・stop・step（ADR-038）
+  if ((obj instanceof PySlice || obj instanceof PyRange) && (name === 'start' || name === 'stop' || name === 'step')) return obj[name];
+  if (obj instanceof PySlice && name === 'indices') {
+    return def('slice.indices', (args, _k, ctx) => {
+      argCount('slice.indices', args, 1, 1, ctx.loc);
+      const n = toInt(args[0], ctx.loc, 'slice.indices()');
+      if (n < 0) throw new PyError('ValueError', 'slice.indices() の長さに負の数は使えません', ctx.loc);
+      return makeTuple(sliceAdjust(n, obj, ctx.loc));
+    });
   }
   // int・float の属性 real・imag など（ADR-025）
   const props = isInt(obj) || isBool(obj) ? INT_PROPS : isFloat(obj) ? FLOAT_PROPS : null;

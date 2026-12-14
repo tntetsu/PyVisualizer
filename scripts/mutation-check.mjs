@@ -75,8 +75,8 @@ const MUTATIONS = [
   { name: '書き込みの追跡：defaultdict の読み出しで入れたのを知らせない', file: 'src/engine/interpreter.js',
     from: '      noteHeapWrite();   // defaultdict は読み出しで入れる', to: '      // defaultdict は読み出しで入れる', test: 'tests/write-tracking.test.js' },
   { name: '書き込みの追跡：del xs[0] で、添字を評価する前に知らせる（添字の記録で使われてしまい、消したことが知らされない）', file: 'src/engine/interpreter.js',
-    from: '  const key = yield ev(t.property);\n  if (isDict(obj)) { dictDelete(obj, key, t.loc); noteHeapWrite(); return; }\n  if (isList(obj)) { obj.splice(normIndex(obj, key, t.loc, true), 1); noteHeapWrite(); return; }',
-    to: '  noteHeapWrite();\n  const key = yield ev(t.property);\n  if (isDict(obj)) { dictDelete(obj, key, t.loc); return; }\n  if (isList(obj)) { obj.splice(normIndex(obj, key, t.loc, true), 1); return; }', test: 'tests/write-tracking.test.js' },
+    from: '  const key = yield* subscriptKey(t.property, ev);\n  if (delItem(obj, key, t.loc)) noteHeapWrite();',
+    to: '  noteHeapWrite();\n  const key = yield* subscriptKey(t.property, ev);\n  delItem(obj, key, t.loc);', test: 'tests/write-tracking.test.js' },
 
   // 利用者の __hash__・__eq__（ADR-017）
   { name: '辞書のキー：利用者の __hash__ を使わず、同じ物かだけで比べる（前の誤り）', file: 'src/engine/values.js',

@@ -17,7 +17,7 @@
 
 ### 次にやること
 
-1. 田中さん「開発でよく使う re・json のモジュールと frozenset・slice・%(name)s から進めてください」：%(name)s（ADR-037）はコミットした（push していない。重い確認 3 つは通った：coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）57 通り検出）。次は slice と、自作のクラスの添字の特殊メソッド（__getitem__・__setitem__・__delitem__。今は c[3] が「not subscriptable」で止まる）を ADR-038 にする。その後 frozenset → json → re の順に、1 つずつ ADR・テスト・重い確認・コミット
+1. 田中さん「開発でよく使う re・json のモジュールと frozenset・slice・%(name)s から進めてください」：%(name)s（ADR-037）はコミットした（push していない。重い確認 3 つは通った：coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）57 通り検出）。slice と、自作のクラスの添字の特殊メソッド（ADR-038。エンジン・テストケース 4 本・ADR-038 例1〜4（3394fb8 のエンジンで失敗）・わざと壊す確認の表の 1 通りの場所・文書は書いた）はコミットした（push していない。重い確認 3 つは通った：coverage:check 理由のない行 0、test:dom 29 本・2059 件同じ、わざと壊す確認（mutation）77 通り検出。compare-tracking 187 本同じ）。その後 frozenset → json → re の順に、1 つずつ ADR・テスト・重い確認・コミット
 2. その後、Known Limitations の残りの「開発でよく・ときどき使うもの」を片づける：import os.path のようなドットを含むモジュール名、f 文字列の入れ子の書式指定、async ジェネレーター・async の内包表記・aiter／anext、dataclass の kw_only・slots と field の kw_only・metadata、functools.partialmethod、vars() のクラス・モジュール、dir() の関数など。sys・os などのモジュールも候補
 
 ### 利用者とのやり取りで決まっていること

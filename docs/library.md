@@ -219,6 +219,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | クラス（`int` などの組み込みの型も） | `{"type": "class", "name": "Dog"}` |
 | モジュール | `{"type": "module", "name": "math"}` |
 | `range` | `{"type": "range", "start": 0, "stop": 5, "step": 1}` |
+| `slice` | `{"type": "slice", "repr": "slice(1, 5, None)"}`（ADR-038） |
 | イテレーター・ジェネレーター | `{"type": "generator", "repr": "<generator object gen>"}` など |
 | コルーチン・asyncio のタスクなど | `{"type": "coroutine", "repr": "<coroutine object f>"}`・`{"type": "Task", "repr": "<Task pending name='Task-2' coro=<f()>>"}` など（`Task`・`Future`・`Queue`・`Lock`・`Event`・`TaskGroup` は、その時の状態の `repr`） |
 
@@ -255,7 +256,6 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | 型引数（Python 3.12） | `def f[T](x): return x` | SyntaxError（not supported） |
 | 関数・`int`・`str` を混ぜた列挙型・名前付きタプル・`__slots__` のあるクラスなどを渡す `dir()` | `dir(print)` | NotImplemented（not supported） |
 | クラス・モジュールを渡す `vars()` | `class A:\n    pass\nvars(A)` | NotImplemented（not supported） |
-| `slice` | `slice(0, 1)` | NameError |
 | `ascii` | `ascii("a")` | NameError |
 | `aiter`・`anext` | `anext(it)` | NameError |
 

@@ -219,6 +219,7 @@ Trace values stay in the engine's internal representation, which is not promised
 | Classes (including built-in types such as `int`) | `{"type": "class", "name": "Dog"}` |
 | Modules | `{"type": "module", "name": "math"}` |
 | `range` | `{"type": "range", "start": 0, "stop": 5, "step": 1}` |
+| `slice` | `{"type": "slice", "repr": "slice(1, 5, None)"}` (ADR-038) |
 | Iterators, generators | `{"type": "generator", "repr": "<generator object gen>"}`, etc. |
 | Coroutines, asyncio tasks, etc. | `{"type": "coroutine", "repr": "<coroutine object f>"}`, `{"type": "Task", "repr": "<Task pending name='Task-2' coro=<f()>>"}`, etc. (`Task`, `Future`, `Queue`, `Lock`, `Event`, and `TaskGroup` carry the `repr` of their state at that time) |
 
@@ -255,7 +256,6 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 | Type parameters (Python 3.12) | `def f[T](x): return x` | SyntaxError (not supported) |
 | `dir()` of a function, an enum mixed with `int` or `str`, a named tuple, a class with `__slots__`, etc. | `dir(print)` | NotImplemented (not supported) |
 | `vars()` of a class or module | `class A:\n    pass\nvars(A)` | NotImplemented (not supported) |
-| `slice` | `slice(0, 1)` | NameError |
 | `ascii` | `ascii("a")` | NameError |
 | `aiter`, `anext` | `anext(it)` | NameError |
 

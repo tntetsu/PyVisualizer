@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-037 -->
+<!-- 反映済み: ADR-038 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -147,6 +147,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **dir(obj)**（2026-12-14〜） | 自作のクラス・そのインスタンスは CPython 3.12 と同じ名前の並び（`object` の 24 個・`__dict__`・`__module__`・`__weakref__`・MRO のクラスの属性・型注釈があれば `__annotations__`・インスタンスの属性）。`__dir__` があればその結果を並べ替えたもの。モジュールはエンジンにある名前だけ。組み込みの値・dataclass・例外・列挙型・抽象基底クラス・`__slots__` のあるクラスはまだ | [ADR-035](adr/ADR-035-dir-object.md)、`builtins.js` の `dirOf`・`classDirNames` | `tests/cases/` の 2 本が、出力・英語のメッセージ（変数の状態の変化は 1 本）まで CPython と同じ |
 | **dir() の組み込みの値・例外・dataclass・列挙型**（2026-12-14〜） | 10 種の組み込みの値と型・組み込みの例外は CPython 3.12 の名前の表（`dir-names.js`）から。自作のクラスの名前に、例外・dataclass・抽象基底クラスの名前を MRO のクラスごとに足す。列挙型は CPython 3.12 の `__dir__` の規則。関数・`int`・`str` を混ぜた列挙型・名前付きタプル・`__slots__` はまだ | [ADR-036](adr/ADR-036-dir-builtins.md)、`builtins.js` の `classDirNames`・`enumClassDir`・`enumMemberDir` | `tests/cases/semantics_dir_builtins.py` が、出力・変数の状態の変化まで CPython と同じ |
 | **% 書式の名前付きの形 %(名前)s**（2026-12-14〜） | 右側が辞書（と `__getitem__` を持つ物）なら名前で引く。名前で引いた後の名前のない `%` は値が足りない、名前がなければ `KeyError`、辞書でなければ `TypeError: format requires a mapping`（どれも CPython と同じ） | [ADR-037](adr/ADR-037-percent-mapping.md)、`builtins.js` の `percentFormat` | `tests/cases/` の 3 本が、出力・英語のメッセージ（変数の状態の変化は 1 本）まで CPython と同じ |
+| **slice と、自作のクラスの添字の特殊メソッド**（2026-12-14〜） | `slice()`・属性・`indices()`・比べ方・ハッシュ。添字の書き方は lower・upper・step を評価した slice の値を通し、取り出し・代入・削除・複合代入はどれも添字の値で分ける。自作のクラスの `__getitem__`・`__setitem__`・`__delitem__`（スライス・組の添字も。前は `not subscriptable`）、`range` のスライスと `start`・`stop`・`step` | [ADR-038](adr/ADR-038-slice-and-subscript-methods.md)、`values.js` の `PySlice`・`sliceAdjust`、`interpreter.js` の `subscriptKey`・`getItem`・`setItem`・`delItem` | `tests/cases/` の 4 本が、出力・英語のメッセージ（変数の状態の変化は 2 本）まで CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

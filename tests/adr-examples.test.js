@@ -1010,3 +1010,23 @@ test('ADR-037 例2：辞書にない名前は KeyError', () => {
 test('ADR-037 例3：辞書でない値を渡すと TypeError', () => {
   assert.equal(errorBox('print("%(name)s" % ("Ann",))\n', 'en'), 'TypeError: format requires a mapping (line 1)');
 });
+
+// ── ADR-038：slice と、自作のクラスの添字の特殊メソッド ─────────────
+test('ADR-038 例1：slice() で作ったスライスを添字に使える', () => {
+  const src = 'items = list(range(10))\nevens = slice(None, None, 2)\nprint(items[evens], evens)\n';
+  assert.deepEqual(output(src), ['[0, 2, 4, 6, 8] slice(None, None, 2)']);
+});
+
+test('ADR-038 例2：自作のクラスの __getitem__ が添字で呼ばれ、a[1:5:2] には slice が渡る', () => {
+  const src = 'class Show:\n    def __getitem__(self, key):\n        return key\ns = Show()\nprint(s[4], s[1:5:2], s[1:2, 3])\n';
+  assert.deepEqual(output(src), ['4 slice(1, 5, 2) (slice(1, 2, None), 3)']);
+});
+
+test('ADR-038 例3：__setitem__・__delitem__ が代入・del・複合代入で呼ばれる', () => {
+  const src = 'class Store:\n    def __init__(self):\n        self.data = {}\n    def __getitem__(self, k):\n        return self.data.get(k, 0)\n    def __setitem__(self, k, v):\n        self.data[k] = v\n    def __delitem__(self, k):\n        del self.data[k]\ns = Store()\ns["a"] = 1\ns["a"] += 5\ns["b"] = 2\ndel s["b"]\nprint(s.data)\n';
+  assert.deepEqual(output(src), ["{'a': 6}"]);
+});
+
+test('ADR-038 例4：スライスの位置が整数でないと TypeError', () => {
+  assert.equal(errorBox('letters = ["a", "b"]\nprint(letters["a":])\n', 'en'), 'TypeError: slice indices must be integers or None or have an __index__ method (line 2)');
+});

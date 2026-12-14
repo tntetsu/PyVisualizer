@@ -13,7 +13,7 @@ import {
   Recorder, Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal, ThrowSignal,
 } from 'js-interpreter/core';
 import {
-  PyError, PyRange, makeFloat, floatDivmod, floatPow, makeTuple, makeDict, dictSet, dictGet, dictDelete, dictEntries, dictHas, intOp, normInt, big,
+  PyError, PyRange, PySlice, sliceInts, sliceAdjust, makeFloat, floatDivmod, floatPow, makeTuple, makeDict, dictSet, dictGet, dictDelete, dictEntries, dictHas, intOp, normInt, big,
   makeSet, setAdd, setHas, isSet, isSeq, NOT_IMPLEMENTED, ELLIPSIS,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, contains, pyCloneHook, PyTraceback, mixinValue,
@@ -334,6 +334,9 @@ export function getItem(obj, key, loc) {
     }
     return dictGet(obj, key, loc);
   }
+  // 自作のクラスの __getitem__（a[1:3] は slice(1, 3, None) を渡す。ADR-038）
+  if (isInstance(obj) && classLookup(obj.cls, '__getitem__') !== undefined) return callSpecial(obj, '__getitem__', [key]);
+  if (key instanceof PySlice) return getSlice(obj, key, loc);
   if (obj instanceof PyRange) return obj.at(normIndex(obj, key, loc));
   if (isStr(obj) || isSeq(obj)) return obj[normIndex(obj, key, loc)];
   if (isEnumClass(obj)) return enumByName(obj, key, loc);   // Color['RED']（ADR-021）
@@ -348,8 +351,28 @@ function setItem(obj, key, value, loc) {
   key = mixinValue(key);   // ADR-024
   // 書き換えの後に知らせる（dictSet は __eq__ を呼びうるので、前に知らせると、その記録で使われてしまう。ADR-016）
   if (isDict(obj)) { dictSet(obj, key, value, loc); noteHeapWrite(); return; }
+  if (isInstance(obj) && classLookup(obj.cls, '__setitem__') !== undefined) { callSpecial(obj, '__setitem__', [key, value]); return; }   // ADR-038
+  if (key instanceof PySlice && isList(obj)) { setSlice(obj, key, value, loc); return; }
   if (isList(obj)) { obj[normIndex(obj, key, loc, true)] = value; noteHeapWrite(); return; }
   throw new PyError('TypeError', `${typeName(obj)} の要素は変更できません`, loc);
+}
+
+/**
+ * del obj[key]（ADR-038 で setItem と同じ形にした）。辞書・自作のクラスの __delitem__・リスト（スライスも）。
+ * 組み込みの辞書・リストを書き換えたら true（呼んだ側が書き換えの後に知らせる。ADR-016）
+ */
+function delItem(obj, key, loc) {
+  key = mixinValue(key);
+  if (isDict(obj)) { dictDelete(obj, key, loc); return true; }
+  if (isInstance(obj) && classLookup(obj.cls, '__delitem__') !== undefined) { callSpecial(obj, '__delitem__', [key]); return false; }
+  if (key instanceof PySlice && isList(obj)) {
+    const idx = new Set(sliceIndices(obj.length, ...sliceInts(key, loc), loc));
+    const keep = obj.filter((_, i) => !idx.has(i));
+    obj.splice(0, obj.length, ...keep);
+    return true;
+  }
+  if (isList(obj)) { obj.splice(normIndex(obj, key, loc, true), 1); return true; }
+  throw new PyError('TypeError', `${typeName(obj)} の要素は消せません`, loc);
 }
 
 function sliceIndices(len, lo, hi, st, loc) {
@@ -370,8 +393,12 @@ function sliceIndices(len, lo, hi, st, loc) {
   return out;
 }
 
-function getSlice(obj, lo, hi, st, loc) {
-  const ints = [lo, hi, st].map(v => (v === null || v === undefined ? null : num(v)));
+function getSlice(obj, sl, loc) {
+  const ints = sliceInts(sl, loc);
+  if (obj instanceof PyRange) {   // range(10)[2:8:2] は range(2, 8, 2)（CPython と同じ）
+    const [a, b, k] = sliceAdjust(obj.length, sl, loc);
+    return new PyRange(obj.start + a * obj.step, obj.start + b * obj.step, obj.step * k);
+  }
   if (isStr(obj)) return sliceIndices(obj.length, ...ints, loc).map(i => obj[i]).join('');
   if (isSeq(obj)) {
     const out = sliceIndices(obj.length, ...ints, loc).map(i => obj[i]);
@@ -870,13 +897,8 @@ function* assignTarget(target, value, env, rt, d, callDepth) {
         setAttr(yield ev(target.object), target.property.name, value, target.loc);
         return;
       }
-      if (target.property.type === 'SliceExpression') {
-        const obj = yield ev(target.object);
-        setSlice(obj, yield* sliceBounds(target.property, ev), value, target.loc);
-        return;
-      }
       const obj = yield ev(target.object);
-      const key = yield ev(target.property);
+      const key = yield* subscriptKey(target.property, ev);
       setItem(obj, key, value, target.loc);
       return;
     }
@@ -884,16 +906,22 @@ function* assignTarget(target, value, env, rt, d, callDepth) {
   throw new PyError('SyntaxError', 'ここには代入できません', target.loc);
 }
 
-/** スライスの lower・upper・step をこの順に評価して数にする（書いていないものは null） */
-function* sliceBounds(p, ev) {
+/** 添字の式を評価する。a[1:3] の添字は lower・upper・step をこの順に評価した slice（書いていないものは None。ADR-038） */
+function* subscriptKey(p, ev) {
+  if (p.type === 'TupleExpression' && p.elements.some(e => e.type === 'SliceExpression')) {   // a[1:2, 3]
+    const items = [];
+    for (const e of p.elements) items.push(yield* subscriptKey(e, ev));
+    return makeTuple(items);
+  }
+  if (p.type !== 'SliceExpression') return yield ev(p);
   const out = [];
-  for (const x of [p.lower, p.upper, p.step]) out.push(x ? num(yield ev(x)) : null);
-  return out;
+  for (const x of [p.lower, p.upper, p.step]) out.push(x ? yield ev(x) : null);
+  return new PySlice(...out);
 }
 
 /** obj[lo:hi:st] = value（list だけ）。step が 1 なら長さが変わってよい。拡張スライスは同じ長さのときだけ */
-function setSlice(obj, [lo, hi, st], value, loc) {
-  if (!isList(obj)) throw new PyError('TypeError', `${typeName(obj)} の要素は変更できません`, loc);
+function setSlice(obj, sl, value, loc) {
+  const [lo, hi, st] = sliceInts(sl, loc);
   const items = [...iterate(value, loc)];
   const idx = sliceIndices(obj.length, lo, hi, st, loc);
   if ((st ?? 1) === 1) {
@@ -921,19 +949,8 @@ function* deleteTarget(t, env, rt, d, callDepth) {
   const ev = (n) => evaluate(n, env, rt, d, callDepth);
   const obj = yield ev(t.object);
   if (!t.computed) { delAttr(obj, t.property.name, t.loc); return; }   // delAttr が知らせる
-  if (t.property.type === 'SliceExpression') {
-    if (!isList(obj)) throw new PyError('TypeError', `${typeName(obj)} の要素は消せません`, t.loc);
-    const bounds = yield* sliceBounds(t.property, ev);
-    const idx = new Set(sliceIndices(obj.length, ...bounds, t.loc));
-    const keep = obj.filter((_, i) => !idx.has(i));
-    obj.splice(0, obj.length, ...keep);
-    noteHeapWrite();   // 書き換えの後に知らせる（ADR-016）
-    return;
-  }
-  const key = yield ev(t.property);
-  if (isDict(obj)) { dictDelete(obj, key, t.loc); noteHeapWrite(); return; }
-  if (isList(obj)) { obj.splice(normIndex(obj, key, t.loc, true), 1); noteHeapWrite(); return; }
-  throw new PyError('TypeError', `${typeName(obj)} の要素は消せません`, t.loc);
+  const key = yield* subscriptKey(t.property, ev);
+  if (delItem(obj, key, t.loc)) noteHeapWrite();   // 書き換えの後に知らせる（ADR-016）
 }
 
 /**
@@ -1511,9 +1528,9 @@ function* _eval(node, env, rt, depth, callDepth) {
         assignName(t.name, value, env, t.loc);
         return value;
       }
-      if (t.type === 'MemberExpression' && t.computed && t.property.type !== 'SliceExpression') {
+      if (t.type === 'MemberExpression' && t.computed) {   // a[i] += 1・a[1:3] += [9]（スライスは ADR-038）
         const obj = yield ev(t.object);
-        const key = yield ev(t.property);
+        const key = yield* subscriptKey(t.property, ev);
         const cur = getItem(obj, key, t.loc);
         const value = binop(op, cur, yield ev(node.right), node.loc);
         setItem(obj, key, value, t.loc);
@@ -1617,14 +1634,7 @@ function* _eval(node, env, rt, depth, callDepth) {
     case 'MemberExpression': {
       const obj = yield ev(node.object);
       if (!node.computed) return getAttr(obj, node.property.name, node.loc);
-      if (node.property.type === 'SliceExpression') {
-        const p = node.property;
-        const lo = p.lower && (yield ev(p.lower));
-        const hi = p.upper && (yield ev(p.upper));
-        const st = p.step && (yield ev(p.step));
-        return getSlice(obj, lo, hi, st, node.loc);
-      }
-      return getItem(obj, yield ev(node.property), node.loc);
+      return getItem(obj, yield* subscriptKey(node.property, ev), node.loc);
     }
     case 'ArrayExpression':  return yield spreadElements(node.elements, env, rt, d, callDepth);
     case 'TupleExpression':  return makeTuple(yield spreadElements(node.elements, env, rt, d, callDepth));

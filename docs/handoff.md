@@ -15,7 +15,7 @@
 
 ### 次にやること
 
-1. **0.1.20（田中さん「進めてください」で push・Release・公開）**：版上げ（compare-lib-release：0.1.19 との違いは新しいテストケース 9 本と error_import_unknown（一覧に sys・bisect・operator）の日英 20 件だけ）→ 重い確認 → コミット → push・CI → Release py-interpreter-v0.1.20 → 公開（**途中**）
+1. **0.1.20（田中さん「進めてください」で push・Release・公開）**：65eb507（ADR-044〜046）・版上げ 3b98449。compare-lib-release：0.1.19 との違いは新しいテストケース 9 本と error_import_unknown（一覧に sys・bisect・operator）の日英 20 件だけ。push 済み（CI 49233578253 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.20 、公開 run 49233848408 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.20.js は手元の配布物と同じ sha256）。この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
 2. 開発でよく・ときどき使うものの片づけは、これで区切り（残りは今は扱わない。下の「決まっていること」）
 
 ### 利用者とのやり取りで決まっていること

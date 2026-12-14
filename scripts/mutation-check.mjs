@@ -152,6 +152,16 @@ const MUTATIONS = [
   { name: 'typing：Union[X, None] を typing.Optional[X] と書かない', file: 'src/engine/lib/typing.js',
     from: "        if (this.name === 'Union' && this.args.length === 2 && this.args.includes(null))", to: '        if (false)', test: 'tests/oracle.test.js' },
 
+  // re（ADR-041）
+  { name: 're：空に合った次の照合で、同じ位置の空を認める（re.findall("|a", "a") が CPython と違う）', file: 'src/engine/lib/re-core.js',
+    from: '      if (advance && j === p) return false;\n', to: '', test: 'tests/oracle.test.js' },
+  { name: 're：空に合った繰り返しを止めない（(a*)* が止まらない）', file: 'src/engine/lib/re-core.js',
+    from: "      if (count < max && i !== last && item(st, i, (j) => rep(st, j, count + 1, i, k))) return true;",
+    to: "      if (count < max && item(st, i, (j) => rep(st, j, count + 1, i, k))) return true;", test: 'tests/oracle.test.js' },
+  { name: 're：\\w を ASCII だけにする（é・東京 に合わない）', file: 'src/engine/lib/re-core.js',
+    from: "const isWordChar = (ch, ascii) => (ascii ? /[A-Za-z0-9_]/.test(ch) : RE_WORD.test(ch));",
+    to: "const isWordChar = (ch) => /[A-Za-z0-9_]/.test(ch);", test: 'tests/oracle.test.js' },
+
   // 名前付きタプル（ADR-023）
   { name: '名前付きタプル：hash を repr から作る（同じ要素の tuple と辞書の同じキーにならない）', file: 'src/engine/builtins.js',
     from: '  if (isTuple(v) && v.pyCls) return pyHash(makeTuple(v), loc);', to: '', test: 'tests/oracle.test.js' },

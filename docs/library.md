@@ -247,7 +247,8 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | f 文字列の入れ子の書式指定 | `f"{x:{w}}"` | SyntaxError（not supported） |
 | ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
 | ファイルを使う `json.dump`・`json.load`、`json` の `cls=` | `import json\njson.dump([1], None)` | NotImplemented（not supported） |
-| 次の 17 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing`・`json` | `import re` | ModuleNotFoundError |
+| 次の 18 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing`・`json`・`re` | `import os` | ModuleNotFoundError |
+| 正規表現の `\N{名前}` | `import re\nre.compile(r"\N{EM DASH}")` | NotImplemented（not supported） |
 | `eval`・`exec`・`compile` | `eval("1")` | NameError |
 | `complex` | `complex(1, 2)` | NameError |
 | `bytes` のリテラル | `x = b"ab"` | SyntaxError（not supported） |
@@ -282,6 +283,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 | `time.sleep()` | 待たずに、時刻だけを進める |
 | `asyncio` | イベントループは仮の時計で動く（`asyncio.sleep()` は待たずに時刻だけを進める。順は CPython と同じ。ただし長い計算をはさむと、CPython では計算の間も時計が進むので、タイマーの順が変わることがある）。待っているタスクがあるのに進められるものがないときは、CPython のように止まったままにならず `RuntimeError` で止まる。結果を取り出さなかったタスクの例外・`await` しなかったコルーチンの知らせ（CPython の標準エラーの文）は、プログラムの終わりに出力に書く（`consoleLogs` の `level` が `'warn'`）。asyncio の範囲は [ADR-020](adr/ADR-020-async-await-asyncio.md) |
 | 表示 | 集合は入れた順に表示する（CPython はハッシュ値の順）。インスタンスの既定の表示（`<__main__.Dog object>`）・`<generator object f>` にアドレスを付けない |
+| `re` | フラグ（`re.I` など）はただの `int`（`print(re.I)` は CPython の `re.IGNORECASE` ではなく `2`）。照合はバックトラックで、中身が 1 文字の物の並びでない繰り返し（`(?:ab|c)*` など）が数百回を超えると、ホストのスタックで `RecursionError` になる（`\w+`・`(?:ab)*`・`(\d,)*`・`(?:a|b)*` は長い文字列でもよい）。範囲は [ADR-041](adr/ADR-041-re.md) |
 | 実行の並行 | 実行は同期的に最後まで行う（`run` は返るまで止まる）。長い実行で画面を止めたくないときは、Web Worker の中で呼ぶ |
 
 ## 版と変更の記録

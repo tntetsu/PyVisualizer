@@ -36,8 +36,8 @@ function runCPython(file) {
     const args = stdin ? ['-I', join(ROOT, 'tests/tools/run_echo.py'), file] : ['-I', file];
     return { out: execFileSync('python3', args, { encoding: 'utf8', input: stdin, stdio: ['pipe', 'pipe', 'pipe'] }), errType: null, errLine: null };
   } catch (e) {
-    // モジュールの例外（statistics.StatisticsError・json.decoder.JSONDecodeError）は、PyVisualizer ではモジュール名を付けずに表示するので、前置きを除いて比べる
-    const last = e.stderr.trim().split('\n').pop().replace(/^(?:[a-z_]+\.)+(?=[A-Z]\w*(:|$))/, '');
+    // モジュールの例外（statistics.StatisticsError・json.decoder.JSONDecodeError・re.error）は、PyVisualizer ではモジュール名を付けずに表示するので、前置きを除いて比べる
+    const last = e.stderr.trim().split('\n').pop().replace(/^(?:[a-z_]+\.)+(?=(?:[A-Z]\w*|error)(:|$))/, '');
     return { out: e.stdout, errType: last.split(':')[0], errLine: last };
   }
 }

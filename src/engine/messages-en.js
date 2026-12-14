@@ -451,6 +451,21 @@ const PATTERNS = [
   [null, /^json\.(dump|load)\(\) はファイルを使うので、まだ対応していません.*$/s,
     (f) => `json.${f}() uses a file and is not supported yet (use json.${f}s() with a string)`],
 
+  // ── re（lib/re.js。ADR-041） ──
+  [null, /^正規表現の書き方に誤りがあります（(.*)）$/s,           (en) => en],
+  [null, /^そのグループはありません$/,                            () => 'no such group'],
+  [null, /^グループの名前 (.+) はありません$/s,                   (n) => `unknown group name ${n}`],
+  [null, /^正規表現で調べる値には文字列を渡します（(\S+) が渡されました）$/, (t) => `expected string or bytes-like object, got '${t}'`],
+  [null, /^正規表現のパターンには文字列かコンパイル済みのパターンを渡します（(\S+) が渡されました）$/, () => 'first argument must be string or compiled pattern'],
+  [null, /^コンパイル済みのパターンにはフラグを指定できません$/,   () => 'cannot process flags argument with a compiled pattern'],
+  [null, /^re\.sub\(\) の置き換えの関数は文字列を返します（(\S+) が返されました）$/, (t) => `expected str instance, ${t} found`],
+  [null, /^(\w+) には整数を渡します（(\S+) が渡されました）$/,  (_, t) => `'${t}' object cannot be interpreted as an integer`],
+  [null, /^正規表現の繰り返しの回数が大きすぎます$/,              () => 'the repetition number is too large'],
+  [null, /^正規表現の照合が深くなりすぎました（文字列が長すぎます）$/, () => 'maximum recursion depth exceeded while matching a regular expression (the string is too long)'],
+  [null, /^正規表現の (.+) はまだ対応していません$/,              (w) => `${w} in regular expressions is not supported yet`],
+  [null, /^(\w+)\(\) の位置引数は (\d+)〜(\d+) 個です（(\d+) 個渡されました）$/, (f, lo, hi, n) => `${f}() takes from ${lo} to ${hi} positional arguments but ${n} were given`],
+  [null, /^(\w+)\(\) に必要な位置引数 '(\w+)' がありません$/,  (f, a) => `${f}() missing required argument '${a}'`],
+
   // ── math（modules.js） ──
   [null, /^math\.(\w+)\(\) には数を渡します（(\S+) が渡されました）$/, (_, t) => `must be real number, not ${t}`],
   [null, /^math\.(\w+)\(\) には整数を渡します（(\S+) が渡されました）$/, (_, t) => `'${t}' object cannot be interpreted as an integer`],

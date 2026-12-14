@@ -243,3 +243,8 @@ test('同じプログラムを何度実行しても、組み込みのクラス�
     assert.deepEqual(runPython(src).consoleLogs.map(l => l.text), ['3'], `${i + 1} 回目`);
   }
 });
+
+test('re：中身が 1 文字の物の並びでない繰り返しが深すぎると RecursionError、\\N{名前} は NotImplemented（ADR-041。CPython は照合できる）', () => {
+  assert.match(stopMessage('import re\nre.match(r"(?:ab|c)*", "abc" * 3000)\n'), /^RecursionError: 正規表現の照合が深くなりすぎました/);
+  assert.match(stopMessage('import re\nre.compile(r"\\N{EM DASH}")\n'), /^NotImplemented: 正規表現の \\N\{…\} はまだ対応していません/);
+});

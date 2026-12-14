@@ -45,5 +45,11 @@
       "code": "return unsupported(`パターン「${text(p)}」`, p);",
       "why": "Lezer のパターンの種類はすべて上の case で扱う（守り）"
     }
+  ],
+  "src/engine/lib/re.js": [
+    {
+      "code": "return e;",
+      "why": "convertError は re-core.js の ReError・ReOverflow・ReUnsupported だけを受ける所で呼ぶ。それ以外の JS のエラーはエンジンの不具合で、そのまま投げ直す守り"
+    }
   ]
 }

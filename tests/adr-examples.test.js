@@ -189,7 +189,7 @@ test('ADR-007 例2：入力欄の行が足りないと EOFError になり、入�
 test('ADR-007 例3：import math が使え、用意していないモジュールは ModuleNotFoundError になる（使えるモジュールは ADR-013 で増やした）', () => {
   assert.deepEqual(output('import math\nfrom math import sqrt\nprint(math.floor(2.5), sqrt(2) ** 2 > 1.99)\n'), ['2 True']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040 で足した
+    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041 で足した
     return true;
   });
 });
@@ -454,7 +454,7 @@ test('ADR-013 例5：copy.copy は中のリストを共有し、copy.deepcopy �
 test('ADR-013 例6：statistics・string が使え、import できないモジュールは使えるモジュールの一覧を案内する', () => {
   assert.deepEqual(output('import statistics, string\nprint(statistics.mean([72, 88, 95]), statistics.median([3, 1, 2]), string.digits)\n'), ['85 2 0123456789']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040 で足した
+    assert.match(e.message, /import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re です/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041 で足した
     return true;
   });
 });
@@ -1072,4 +1072,22 @@ test('ADR-040 例5：括弧で次の行に続く for の見出しの行が書け
 
 test('ADR-040 例6：印字できない文字の repr は \\x・\\u の形', () => {
   assert.deepEqual(output('print(repr("a\\x00\\ufeff"), "\\U0001F600")\n'), ["'a\\x00\\ufeff' 😀"]);
+});
+
+test('ADR-041 例1：re.search で探し、グループを番号と名前で取り出す', () => {
+  const src = 'import re\nm = re.search(r"(?P<date>\\d{4}-\\d\\d-\\d\\d) (\\w+)", "log: 2026-12-14 ERROR")\nprint(m)\nprint(m.group("date"), m.group(2), m.span())\n';
+  assert.deepEqual(output(src), ["<re.Match object; span=(5, 21), match='2026-12-14 ERROR'>", '2026-12-14 ERROR (5, 21)']);
+});
+
+test('ADR-041 例2：findall・sub・split', () => {
+  const src = 'import re\nprint(re.findall(r"\\d+", "a1 b22 c333"))\nprint(re.sub(r"(\\w+)@(\\w+)", r"\\2: \\1", "joe@example"))\nprint(re.split(r"[,;]\\s*", "a, b;c"))\n';
+  assert.deepEqual(output(src), ["['1', '22', '333']", 'example: joe', "['a', 'b', 'c']"]);
+});
+
+test('ADR-041 例3：パターンの誤りは re.error（CPython と同じ文面と位置）', () => {
+  assert.equal(errorBox('import re\nre.compile("(a")\n', 'en'), 'error: missing ), unterminated subpattern at position 0 (line 2)');
+});
+
+test('ADR-041 例4：長い文字列の (?:ab)* も最後まで照合する', () => {
+  assert.deepEqual(output('import re\nprint(re.match(r"(?:ab)*", "ab" * 5000).end())\n'), ['10000']);
 });

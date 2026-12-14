@@ -16,7 +16,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.15.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.16.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 Download `py-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/PyVisualizer/releases) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './py-interpreter-0.1.15.js';
+import { run } from './py-interpreter-0.1.16.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 `py-interpreter-cli-X.Y.Z.mjs` in the Releases (one file with the library bundled in).
 
 ```bash
-node py-interpreter-cli-0.1.15.mjs program.py                  # print the output
-node py-interpreter-cli-0.1.15.mjs program.py input.txt        # input() reads input.txt line by line
-node py-interpreter-cli-0.1.15.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
+node py-interpreter-cli-0.1.16.mjs program.py                  # print the output
+node py-interpreter-cli-0.1.16.mjs program.py input.txt        # input() reads input.txt line by line
+node py-interpreter-cli-0.1.16.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
 ```
 
 | Option | Meaning |
@@ -72,7 +72,7 @@ Only the following exports are promised. The engine's internals (the internal re
 | `repr(value)` | The same string as Python's `repr()` |
 | `typeName(value)` | The same string as Python's `type(x).__name__` |
 | `traceToJSON(trace, options?)` | Convert a whole trace into JSON-ready form (for storing learning logs) |
-| `VERSION` | The version (`'0.1.15'`) |
+| `VERSION` | The version (`'0.1.16'`) |
 | `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (tag and commit of the shared core, PyVisualizer commit) |
 
 ### run(source, options?)
@@ -298,6 +298,7 @@ Old versions are not patched (a fix is a new PATCH). The contents behind a pinne
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.1.16 | 2026-12-14 | `**` unpacking in a dict display (`{**defaults, **options}`) now works (before, `SyntaxError`). `f(**obj)` also takes objects with `keys()` and `__getitem__` (before, only a dict). A non-mapping after `**` raises `TypeError: 'list' object is not a mapping`, as in CPython. `dir(obj)` now works for a user-defined class, its instances and modules (before, `NotImplemented`). The names are the same as CPython 3.12, and a `__dir__` method's result is sorted (a module lists only the names the engine has). Built-in values, dataclasses, exceptions, enums and so on raise `NotImplemented` (with a new message). `dir()` with two arguments raises `TypeError`, as in CPython. The trace format and the value JSON shape are the same as 0.1.15. [ADR-034](adr/ADR-034-dict-unpacking.md), [ADR-035](adr/ADR-035-dir-object.md) |
 | 0.1.15 | 2026-12-14 | `d.update()` now takes keyword arguments, a sequence of (key, value) pairs, and objects with `keys()` and `__getitem__` (before, only a dict; anything else raised `NotImplemented`). The English messages of `dict()`/`update()` for a pair of wrong length, a non-sequence element and two positional arguments are now the same as CPython (they name the element index). `locals()`, `globals()`, `vars()` without an argument and `dir()` without an argument now work (before, `NameError`/`NotImplemented`). In a function, `locals()` returns one dict per call that is refreshed on each call, as in CPython 3.12; writing to `globals()` changes the variables. At module level they hold only the names the program defines. `__name__` is `'__main__'` (before, `NameError`). `functools.singledispatchmethod` now works (before, `ImportError`). `dir(obj)`, `locals()` in a class body and `singledispatchmethod` over `classmethod` raise `NotImplemented`. The trace format and the value JSON shape are the same as 0.1.14. [ADR-031](adr/ADR-031-dict-update-arguments.md), [ADR-032](adr/ADR-032-locals-globals-dir.md), [ADR-033](adr/ADR-033-singledispatchmethod.md) |
 | 0.1.14 | 2026-12-14 | `class C(str, Enum)` and `class N(int, Enum)` now work (before, `TypeError: bases must be classes`). Members compare and compute as their values, and `str()`/`print` give `C.RED` (as for Enum). `int`/`str` as a base of a non-enum class gives `NotImplemented`. `functools.singledispatch` now works (before, `ImportError`): it picks the implementation in the MRO order of the first argument's type, with `@f.register(type)`, plain `@f.register` on an annotated function, `f.register(type, func)`, `f.registry` and `f.dispatch(type)`. Fixed classes used as dict keys sometimes colliding from the second `run` in the same page on. The trace format and the value JSON shape are the same as 0.1.13. [ADR-029](adr/ADR-029-enum-mixin-bases.md), [ADR-030](adr/ADR-030-singledispatch.md) |
 | 0.1.13 | 2026-12-14 | `itertools.tee` now works (before, `ImportError`). Every split iterator reads all values from the start, and the source iterator advances only once. The `__name__` of built-in types no longer includes the module name (`type(chain(...)).__name__` is `chain`, likewise `partial`; before, `itertools.chain`). The type name of `cached_property` is now `functools.cached_property`, as in CPython (this changes the value JSON `type` and the message `'functools.cached_property' object has no attribute ...`; 0.1.11 and 0.1.12 used `cached_property`). The trace format is the same as 0.1.12. [ADR-028](adr/ADR-028-itertools-tee.md) (Japanese) |

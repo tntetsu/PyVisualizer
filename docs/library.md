@@ -16,7 +16,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.15.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.16.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 [GitHub の Release](https://github.com/tntetsu/PyVisualizer/releases) から `py-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './py-interpreter-0.1.15.js';
+import { run } from './py-interpreter-0.1.16.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 Release の `py-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node py-interpreter-cli-0.1.15.mjs program.py                  # 出力を表示する
-node py-interpreter-cli-0.1.15.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
-node py-interpreter-cli-0.1.15.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
+node py-interpreter-cli-0.1.16.mjs program.py                  # 出力を表示する
+node py-interpreter-cli-0.1.16.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
+node py-interpreter-cli-0.1.16.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -72,7 +72,7 @@ node py-interpreter-cli-0.1.15.mjs program.py --trace out.json # トレースを
 | `repr(value)` | Python の `repr()` と同じ文字列 |
 | `typeName(value)` | Python の `type(x).__name__` と同じ文字列 |
 | `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
-| `VERSION` | 版（`'0.1.15'`） |
+| `VERSION` | 版（`'0.1.16'`） |
 | `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、PyVisualizer のコミット） |
 
 ### run(source, options?)
@@ -298,6 +298,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | 版 | 日付 | 内容 |
 |---|---|---|
+| 0.1.16 | 2026-12-14 | 辞書の表示の中の `**` 展開（`{**defaults, **options}`）を使えるようにした（前は `SyntaxError`）。`f(**obj)` も `keys()` と `__getitem__` を持つ物を受け取る（前は辞書だけ）。`**` の後ろが辞書でなければ CPython と同じ `TypeError: 'list' object is not a mapping`。`dir(obj)` を自作のクラス・そのインスタンス・モジュールに使えるようにした（前は `NotImplemented`）。名前の並びは CPython 3.12 と同じで、`__dir__` があればその結果を並べ替えたもの（モジュールはエンジンにある名前だけ）。組み込みの値・dataclass・例外・列挙型などは `NotImplemented`（文面が変わる）。`dir()` に引数を 2 つ渡すと CPython と同じ `TypeError`。トレースの形・値の JSON の形は 0.1.15 と同じ。[ADR-034](adr/ADR-034-dict-unpacking.md)・[ADR-035](adr/ADR-035-dir-object.md) |
 | 0.1.15 | 2026-12-14 | `d.update()` にキーワード引数・(キー, 値) の組の並び・`keys()` と `__getitem__` を持つ物を渡せるようにした（前は辞書だけで、ほかは `NotImplemented`）。`dict()`・`update()` の組の長さ・並びでない要素・位置引数 2 つの英語の文面を CPython と同じにした（何番目の要素かを書く）。`locals()`・`globals()`・引数のない `vars()`・`dir()` を使えるようにした（前は `NameError`・`NotImplemented`）。関数の中の `locals()` は CPython 3.12 と同じく呼び出しごとに 1 つの辞書を呼ぶたびに合わせ直し、`globals()` は書くと変数が変わる。モジュールの最上位ではプログラムで定義した名前だけが入る。`__name__` は `'__main__'`（前は `NameError`）。`functools.singledispatchmethod` を使えるようにした（前は `ImportError`）。`dir(obj)`・クラスの本体の `locals()`・`classmethod` に重ねた `singledispatchmethod` は `NotImplemented`。トレースの形・値の JSON の形は 0.1.14 と同じ。[ADR-031](adr/ADR-031-dict-update-arguments.md)・[ADR-032](adr/ADR-032-locals-globals-dir.md)・[ADR-033](adr/ADR-033-singledispatchmethod.md) |
 | 0.1.14 | 2026-12-14 | `class C(str, Enum)`・`class N(int, Enum)` を使えるようにした（前は `TypeError: bases must be classes`）。メンバーは値として比べ・計算でき、`str()`・`print` は `C.RED`（Enum と同じ）。列挙型でないクラスの基底に `int`・`str` を書くと `NotImplemented`。`functools.singledispatch` を使えるようにした（前は `ImportError`）。最初の引数の型の MRO の順に実装を選び、`@f.register(型)`・型注釈の付いた関数の `@f.register`・`f.register(型, 関数)`・`f.registry`・`f.dispatch(型)` が使える。同じページで 2 回目以降に run すると、クラスを辞書のキーにしたときにキーが重なることがあったのを直した。トレースの形・値の JSON の形は 0.1.13 と同じ。[ADR-029](adr/ADR-029-enum-mixin-bases.md)・[ADR-030](adr/ADR-030-singledispatch.md) |
 | 0.1.13 | 2026-12-14 | `itertools.tee` を使えるようにした（前は `ImportError`）。分けたイテレーターはどれも先頭から全部の値を読め、元のイテレーターは 1 回だけ進む。組み込みの型の `__name__` をモジュールの名前を除いた名前にした（`type(chain(...)).__name__` は `chain`、`partial` も。前は `itertools.chain`）。`cached_property` の型の名前を CPython と同じ `functools.cached_property` にした（値の JSON の `type`・エラーの文面 `'functools.cached_property' object has no attribute ...` が変わる。0.1.11・0.1.12 では `cached_property`）。トレースの形は 0.1.12 と同じ。[ADR-028](adr/ADR-028-itertools-tee.md) |

@@ -108,6 +108,8 @@ const MUTATIONS = [
     from: '      return a.length === 0 ? null : a.length === 1 ? a[0] : obj.args;', to: '      return a.length === 0 ? null : obj.args;', test: 'tests/oracle.test.js' },
   { name: 'ライブラリ：前の Release と比べる道具が、トレース全体を 1 つの文字列にしてハッシュを取る（台帳 XR-058）', file: 'scripts/compare-lib-release.mjs',
     from: "  for (const ev of trace) h.update(JSON.stringify(lib.traceToJSON([ev])[0]) + '\\n');", to: '  h.update(JSON.stringify(lib.traceToJSON(trace)));', test: 'tests/library.test.js' },
+  { name: 'トレースを比べる道具：エラーで終わるプログラムの途中までのトレースを読まない（空どうしを比べて「同じ」になる）', file: 'scripts/compare-traces.mjs',
+    from: 'const trace = e.partialTrace ?? [];', to: 'const trace = e.trace ?? [];', test: 'tests/library.test.js' },
   // async／await と asyncio（ADR-020）
   { name: 'asyncio：1 回りで、回りの途中で待ち行列に入った物まで動かす（CPython と順が変わる）', file: 'src/engine/asyncio.js',
     from: '    for (let i = 0; i < n; i++) {\n      const h = this.ready.shift();', to: '    while (this.ready.length) {\n      const h = this.ready.shift();', test: 'tests/oracle.test.js' },

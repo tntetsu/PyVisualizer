@@ -17,7 +17,7 @@ const files = process.argv.slice(2).length ? process.argv.slice(2).map(f => reso
   ...readdirSync(join(ROOT, 'samples')).filter(f => f.endsWith('.py')).map(f => join(ROOT, 'samples', f)),
   ...readdirSync(join(ROOT, 'tests/cases')).filter(f => f.endsWith('.py')).map(f => join(ROOT, 'tests/cases', f)),
 ];
-const run = (src, stdin, trackWrites) => { try { return runPython(src, { stdin, trackWrites }).trace; } catch (e) { return e.trace ?? []; } };
+const run = (src, stdin, trackWrites) => { try { return runPython(src, { stdin, trackWrites }).trace; } catch (e) { return e.partialTrace ?? []; } };
 let bad = 0, events = 0;
 for (const f of files) {
   const src = readFileSync(f, 'utf8');

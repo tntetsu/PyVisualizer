@@ -65,15 +65,16 @@ export function programs() {
   return list;
 }
 
-function runOne({ src, stdin }, lang) {
+/** 1 つのプログラムを実行して、比べる形にまとめる。エラーで終わったら、途中までのトレース・出力（ExecutionError の partial…）を使う */
+export function runOne({ src, stdin }, lang) {
   try {
     const r = runPython(src, { stdin, lang });
     const { hash, each } = traceHashes(r.trace);
     return { ok: true, events: r.trace.length, hash, each, logs: JSON.stringify(r.consoleLogs) };
   } catch (e) {
-    const trace = e.trace ?? [];
+    const trace = e.partialTrace ?? [];
     const { hash, each } = traceHashes(trace);
-    return { ok: false, events: trace.length, hash, each, error: `${e.constructor.name}: ${e.message}`, logs: JSON.stringify(e.consoleLogs ?? null) };
+    return { ok: false, events: trace.length, hash, each, error: `${e.constructor.name}: ${e.message}`, logs: JSON.stringify(e.partialConsoleLogs ?? null) };
   }
 }
 

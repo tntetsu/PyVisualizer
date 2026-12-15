@@ -21,6 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { buildLib, changelogHas, coreTag, libNames } from '../scripts/build-lib.mjs';
 import { sortVersions } from '../scripts/lib-releases.mjs';
 import { traceHash } from '../scripts/compare-lib-release.mjs';
+import { runOne } from '../scripts/compare-traces.mjs';
 import { unreleasedNote } from '../scripts/lib/unreleased.mjs';
 import * as source from '../src/lib/py-interpreter.js';
 import { VERSION } from '../src/lib/version.js';
@@ -422,4 +423,16 @@ test('ADR-019：前の Release と比べる道具は、トレースをイベン�
   assert.equal(traceHash(source, r.trace), h);
   const other = source.run('xs = []\nfor i in range(3):\n    xs.append(i * 2)\nprint(xs)\n');
   assert.notEqual(traceHash(source, other.trace), h);
+});
+
+test('トレースを比べる道具（compare-traces・compare-tracking）は、エラーで終わるプログラムの途中までのトレースと出力も比べる', () => {
+  const before = runOne({ src: 'x = 1\nprint(x)\nprint(x // 0)\n', stdin: '' }, 'en');
+  const after = runOne({ src: 'x = 2\nprint(x)\nprint(x // 0)\n', stdin: '' }, 'en');
+  assert.equal(before.ok, false);
+  assert.ok(before.events > 0 && before.each.length === before.events, `イベントの数：${before.events}`);
+  assert.equal(before.error, after.error);
+  assert.notEqual(before.hash, after.hash);   // エラーの文面が同じでも、途中のトレース・出力の違いが見える
+  assert.notEqual(before.logs, after.logs);
+  const out = execFileSync('node', ['scripts/compare-tracking.mjs', 'tests/cases/error_zero_division.py'], { cwd: ROOT, encoding: 'utf8' });
+  assert.match(out, /^1 本・[1-9]\d* イベントがすべて同じ$/m);
 });

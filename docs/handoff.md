@@ -6,6 +6,11 @@
 
 ### 今の状態
 
+- **共通コア・JS のエンジンのタグを 2026.12.15 に上げた（b31f67d。push 済み、CI 49484490826 成功。公開はしていない）**（12-15、JSInterpreter の feature/js-lezer のセッション「XR-060 他言語とのレベル統一」の依頼。CLAUDE.md の「タグを上げる依頼」の決まりの範囲）：`multilang-core-2026.12.08` → `.12.15`、`multilang-lezer-2026.12.08.3` → `.12.15`。画面のタグは変えていない
+  - 確かめたこと（すべて違いなし）：古い共通コアと新しい共通コアで 478 件（239 本 × 日英）のトレース・停止点・出力・エラーの文面。test:dom 31 本・2201 件（`--base-core multilang-core-2026.12.08 --base-visualizer multilang-2026.12.12`）。compare-lib-release 478 件（0.1.23 と同じなので、ライブラリの新しい版は要らない）。npm test 1184 本、タグだけの環境で CI と同じ手順、わざと壊す確認（mutation）変わった 2 通り検出
+  - 台帳 XR-037 に 1 行書いた（done のまま。台帳は push しない）
+  - 画面の新しいタグ `multilang-2026.12.15`（JS の入力欄。JS のプロファイルと文書だけの変更）ができた。Python の画面は変わらないので、`VISUALIZER_REF` は急いで上げなくてよい（依頼元の知らせ）。次に画面のタグを上げるときに一緒に上げる
+- **トレースを比べる道具が、エラーで終わる題材の途中までのトレースを比べていなかったのを直した（push は田中さん「通ったらコミットして push してください」）**（田中さん「直してください」、12-15）：`scripts/compare-traces.mjs`・`scripts/compare-tracking.mjs`・`tests/debugger.test.js` の ADR-018 のテストが `e.trace`（ない欄）を読んで、空どうしを比べていた → `ExecutionError` の `partialTrace`・`partialConsoleLogs` を読む（CppVisualizer・JavaVisualizer は前から正しい）。テストを `tests/library.test.js` に、わざと壊す確認（mutation）の表に 1 通り足した。前に `compare-traces --save` で控えた記録は、直した後の道具とは比べられない（控え直す）。確かめたこと：compare-tracking 239 本・214930 イベント同じ（12 分ほどかかる。semantics_sys.py の 3,000 段の再帰が遅い。CLAUDE.md の「約 30 秒」は古い）、エラーの題材 238 件で 27740 イベントを記録（2 回流して同じ）、coverage:check 理由のない行 0、わざと壊す確認（mutation）変わった 20 通り検出。全題材の compare-traces の控えと比べ直しは、時間がかかるので途中で止めた
 - **7c5b6d7 スレッド（threading）の段階 1（ADR-048）と、取り出したメソッドを駆動役の上で呼ぶ直し（ADR-015 の追記）をコミットした（push していない）**。田中さん「Cppのスレッドを進めました」「Javaのスレッドも参照してください」（2026-12-15）で、JavaVisualizer の threads.js・race.js を写して作った
   - 作ったもの：src/engine/threads.js・race.js・lib/threading.js（Thread・Lock・RLock・current_thread など）、競合の候補の知らせ、`time.sleep` をスレッドの待ちに、デッドロック・スレッドの中の例外・daemon の打ち切りの文面（日英）、言語プロファイル（`thread`・見出し・`flowStacks`・`messages`）、サンプル 30_threads.py、tests/cases 13 本、ADR-048 例1〜8・ライブラリの例・ADR-015 例3（追記）、わざと壊す確認（mutation）の表に 5 通り。CI の画面のタグを `multilang-2026.12.12` に上げた
   - 前からのバグ：`obj.m(…)` を入れ子の駆動役で呼んでいて、メソッドの中で待てず、メソッドの再帰も約 550 段で止まっていた → 直した（`with` の `__enter__`・`__exit__` も。記録の深さと位置は前と同じ）
@@ -23,7 +28,8 @@
    - 田中さん「進めてください」（12-15）で、push・0.1.23 の版上げと Release・公開・台帳 XR-053 への記録を進めている。dab2aa7 は push 済み
    - 0.1.23 の版上げ（コミットしていない）：compare-lib-release は 0.1.22 と 28 件違い、すべて意図どおり（段階 2 の題材 11 本、error_import_unknown、RLock の repr が owner=0 になった 2 本）。変更の記録に書いた。版上げの後の確認：coverage:check 理由のない行 0、test:dom 31 本すべて同じ、わざと壊す確認（mutation）変わった 2 通り検出。版上げをコミットした（c2884b7）。台帳 XR-053 に段階 2 を書いた（agentic-coding-notes 2a9b365。台帳は push しない）。push 済み（c2884b7 まで。CI 49407429366・49409672025 成功）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.23 、公開 run 49410872076 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.23.js は手元の配布物と同じ sha256、画面にサンプル「Queue and thread pool」が入っている）。この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
    - scratchpad の HEAD の worktree（head2）は消した
-4. 次の候補：学期後に XR-001（作業ブランチのマージ）・XR-009（ハーネスの共有の置き場）
+4. （済み）田中さん「次へ」で選んだ「台帳 XR-053 を閉じる」：status: done にして、Java・C++・Python のコミットを「済み」に書いた（agentic-coding-notes d578f8a。台帳は push しない）。docs/feature-parity.md の Py の列（`✗ threading`）は、ほかのセッションが書き換え中（コミットしていない変更がある）なので触っていない
+5. 次の候補：学期後に XR-001（作業ブランチのマージ）・XR-009（ハーネスの共有の置き場）・Phase 6。わざと壊す確認（mutation）の全部の通りは最後が 2026-12-07（流すかは田中さんに聞く）
 
 ### 利用者とのやり取りで決まっていること
 

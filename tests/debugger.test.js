@@ -70,7 +70,7 @@ test('ADR-018：どのサンプル・テストケースでも、各イベント�
   const bad = [];
   for (const f of files) {
     let trace;
-    try { trace = runPython(readFileSync(f, 'utf8'), { maxSteps: 2_000_000 }).trace; } catch (e) { trace = e.trace ?? []; }
+    try { trace = runPython(readFileSync(f, 'utf8'), { maxSteps: 2_000_000 }).trace; } catch (e) { trace = e.partialTrace ?? []; }
     const ev = trace.find(e => e.callDepth !== e.callStack.length);
     if (ev) bad.push(`${f.slice(root.length)}：${ev.loc?.line} 行目の ${ev.nodeType}（深さ ${ev.callDepth}・スタック ${ev.callStack.length}）`);
   }

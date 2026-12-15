@@ -1,7 +1,7 @@
 /**
  * compare-tracking.mjs — 書き込みの追跡（ADR-016）のあり・なしで、全サンプル・tests/cases のトレースが同じかを比べる
  *
- *   node scripts/compare-tracking.mjs                 全部（約 30 秒）
+ *   node scripts/compare-tracking.mjs                 全部（約 12 分。深い再帰の題材が遅い）
  *   node scripts/compare-tracking.mjs a.py b.py       一部だけ
  *
  * イベントごとに、1 つのイベントの中の同一性の形まで比べる（tests/tools/trace-serialize.js）。評価器に書き換えの所を足したら、

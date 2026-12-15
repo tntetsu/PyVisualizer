@@ -145,7 +145,7 @@ node scripts/capture-manual-screenshots.mjs   # 画面を変えたらマニュ�
 node scripts/capture-spike.mjs <出力先> [サンプルid...]   # スクリーンショットの収集
 node scripts/compare-js-core.mjs       # JSInterpreter の master と作業ブランチで JS のトレースが一致するか
 node scripts/compare-traces.mjs --save｜--check <記録.json>   # 全サンプル・テストケースのトレース（同一性の形まで）・出力・エラーを控えて、前と後で比べる（土台を替えるとき。台帳 XR-030）
-node scripts/compare-tracking.mjs      # 書き込みの追跡（ADR-016）のあり・なしで、全サンプル・テストケースのトレースが同じか（約 30 秒。評価器に書き換えの所を足したら）
+node scripts/compare-tracking.mjs      # 書き込みの追跡（ADR-016）のあり・なしで、全サンプル・テストケースのトレースが同じか（約 12 分（2026-12-15 に計測。深い再帰の題材が遅い）。ファイルを渡せば一部だけ。評価器に書き換えの所を足したら）
 ```
 
 > **依存先**：`js-interpreter` は JSInterpreter の作業ブランチ `feature/interp-core` を指す（`file:../JSInterpreter-core`。`git -C ../JSInterpreter worktree add ../JSInterpreter-core feature/interp-core` で作る）。共通コア（`js-interpreter/core`）は main（master）にはまだない（学期後にマージ）。`js-visualizer` は JSVisualizer の作業ブランチ `feature/multilang` を指す（`file:../JSVisualizer-multilang`。`git -C ../JSVisualizer worktree add ../JSVisualizer-multilang feature/multilang` で作る。言語プロファイルは main にはまだない）。CI（`.github/workflows/deploy.yml`）は、兄弟リポジトリをブランチの最新ではなくタグ（ワークフローの `env`）で固定して取得する。いまの最新は JSInterpreter の `multilang-core-2026.12.15`・`multilang-master-2026.11.25.2`・`multilang-lezer-2026.12.15`（共通コアと JS のエンジンは 2026-12-15 に上げた。台帳 XR-037：画面の `build:interp` が JS のエンジンを feature/js-lezer（`../JSInterpreter-lezer`）から作る。CI はそこを取って `npm ci` してから画面を作る。master は画面の package.json の `file:../JSInterpreter` のために残す。手元の作業ツリーの点検は `npm run doctor`）、JSVisualizer の `multilang-2026.12.12`（2026-12-15 に上げた。言語プロファイルの `messages` を使うため。CI のタグと同じことを `tests/harness.test.js` が確かめる）。土台を変えたら兄弟リポジトリに新しいタグを付け、`env` を書き換える（[docs/multilang-plan.md](docs/multilang-plan.md) 3.1 節）。

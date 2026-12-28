@@ -52,17 +52,19 @@ function makePosMapper(src) {
 
 /**
  * 論理行の先頭のインデントを検査する。括弧の中・三重引用符の文字列の中・行継続（\）の行は対象外。
+ * 深さは CPython と同じく 2 通りに数える：col はタブを次の 8 の倍数の桁まで、alt はタブを 1 桁とする。2 つの数え方で深い・浅いが
+ * 食い違う行だけが「タブと空白の混在」（TabError）。ブロックごとに字下げがタブか空白でそろっていれば、混在ではない（台帳 XR-068）
  * @throws {PySyntaxError}
  */
 export function checkIndentation(src) {
   const lines = src.split('\n');
-  const stack = [''];
+  const stack = [{ col: 0, alt: 0 }];
   let depth = 0;            // 括弧の深さ
   let tripleQuote = null;   // 三重引用符の文字列の中なら その引用符
   let continued = false;    // 前の行が \ で終わった
   let prevEndsColon = false;
   let prevHeaderNoColon = 0; // 直前の論理行が「:」のない if/while/def… の行ならその行番号
-  let indentChar = null;    // 最初に使われたインデント文字（' ' または '\t'）
+  const mixed = (lineNo) => new PySyntaxError('インデントにタブと空白が混ざっています（どちらかに統一してください）', lineNo, 1);
   let logical = '';         // 今の論理行（括弧の中・行継続で複数の行にまたがるときは、つないだもの）
 
   for (let li = 0; li < lines.length; li++) {
@@ -74,30 +76,22 @@ export function checkIndentation(src) {
     if (!tripleQuote) logical += (logical ? '\n' : '') + trimmed;
 
     if (logicalStart && trimmed !== '' && !trimmed.startsWith('#')) {
-      const indent = line.match(/^[ \t]*/)[0];
-      if (indent.includes(' ') && indent.includes('\t')) {
-        throw new PySyntaxError('インデントにタブと空白が混ざっています（どちらかに統一してください）', lineNo, 1);
-      }
-      if (indent.length > 0) {
-        if (indentChar === null) indentChar = indent[0];
-        else if (indent[0] !== indentChar) {
-          throw new PySyntaxError('インデントにタブと空白が混ざっています（どちらかに統一してください）', lineNo, 1);
-        }
-      }
+      const { col, alt } = indentWidth(line);
       const top = stack[stack.length - 1];
+      // 字句の検査（CPython の tokenizer と同じ順）：混在と、外側のどの行ともそろわない字下げ
+      if (col === top.col ? alt !== top.alt : col > top.col && alt <= top.alt) throw mixed(lineNo);
+      if (col < top.col) {
+        while (stack[stack.length - 1].col > col) stack.pop();
+        const outer = stack[stack.length - 1];
+        if (outer.col !== col) throw new PySyntaxError('インデントの深さが、外側のどの行ともそろっていません', lineNo, 1);
+        if (outer.alt !== alt) throw mixed(lineNo);
+      }
       if (prevEndsColon) {
-        if (indent.length <= top.length) {
-          throw new PySyntaxError('「:」の次の行はインデント（字下げ）が必要です', lineNo, 1);
-        }
-        stack.push(indent);
-      } else if (indent.length > top.length) {
+        if (col <= top.col) throw new PySyntaxError('「:」の次の行はインデント（字下げ）が必要です', lineNo, 1);
+        stack.push({ col, alt });
+      } else if (col > top.col) {
         if (prevHeaderNoColon) throw new PySyntaxError('行末に「:」がありません', prevHeaderNoColon, 1);
         throw new PySyntaxError('予期しないインデントがあります（前の行と同じ深さにそろえてください）', lineNo, 1);
-      } else if (indent.length < top.length) {
-        while (stack.length > 1 && stack[stack.length - 1].length > indent.length) stack.pop();
-        if (stack[stack.length - 1].length !== indent.length) {
-          throw new PySyntaxError('インデントの深さが、外側のどの行ともそろっていません', lineNo, 1);
-        }
       }
     }
 
@@ -132,6 +126,15 @@ export function checkIndentation(src) {
       prevHeaderNoColon = HEADER_RE.test(logical) && !/:/.test(stripStringsAndComments(logical)) ? lineNo : 0;
     }
   }
+}
+
+/** 行の字下げの深さ（col：タブを 8 の倍数の桁まで、alt：タブを 1 桁と数える） */
+function indentWidth(line) {
+  let col = 0, alt = 0;
+  for (const ch of line) {
+    if (ch === ' ') { col++; alt++; } else if (ch === '\t') { col = (Math.floor(col / 8) + 1) * 8; alt++; } else break;
+  }
+  return { col, alt };
 }
 
 function stripStringsAndComments(s) {
@@ -228,13 +231,30 @@ const STATEMENT_TYPES = new Set([
 ]);
 
 /**
+ * Lezer で構文木を作る。@lezer/python は、小数点で終わる小数（90.・1.e5）を「整数 90 の属性」と読み、名前がなければ誤りにする。
+ * そこで、10 進の整数のすぐ後ろの「.」を数字の 0 に置き換えた文字列（長さは同じ）を読ませ直す。位置は変わらないので、
+ * 数の文字列は元のソースから取り出せる（台帳 XR-068）。文字列・コメントの中は、数のノードにならないので変わらない
+ */
+function parseTree(src) {
+  const tree = parser.parse(src);
+  const dots = [];
+  tree.iterate({ enter: n => {
+    if (n.name === 'Number' && src[n.to] === '.' && src[n.to + 1] !== '_' && /^\d[\d_]*$/.test(src.slice(n.from, n.to))) dots.push(n.to);
+  } });
+  if (!dots.length) return tree;
+  const chars = src.split('');
+  for (const i of dots) chars[i] = '0';
+  return parser.parse(chars.join(''));
+}
+
+/**
  * @param {string} src
  * @returns {object} Program ノード
  * @throws {PySyntaxError}
  */
 export function parse(src) {
   checkIndentation(src);
-  const tree = parser.parse(src);
+  const tree = parseTree(src);
   let firstErr = null;
   tree.iterate({ enter: n => {
     // Lezer は「case str():」「case []:」の空の中身に幅 0 のエラーノードを作る（書き方は正しい）ので、誤りとみなさない（ADR-012）

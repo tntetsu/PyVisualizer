@@ -8,6 +8,7 @@
  */
 import { PyError, PyIterator, isStr, isInt, isBool, typeName, normInt, iterate } from '../values.js';
 import { PyClass, ObjectClass, EXCEPTIONS, MODULE_EXCEPTIONS, makeInstance, isInstance } from '../objects.js';
+import { signAll } from '../signatures.js';
 import { exitProgram } from '../builtins.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
@@ -98,6 +99,8 @@ Object.assign(TextIOClass.attrs, {
   flush: def('flush', () => null),
   isatty: def('isatty', () => false),
 });
+
+signAll(TextIOClass.attrs, 'TextIOWrapper', true);   // 引数の決まり（ADR-049）
 
 function stream(name) {
   const s = makeInstance(TextIOClass);

@@ -19,7 +19,8 @@ import {
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, contains, pyCloneHook, PyTraceback, mixinValue,
   PyIterator, PyGenerator, PyCoroutine, setGeneratorResume,
 } from './values.js';
-import { BUILTINS, getAttr, setAttr, delAttr, formatValue, percentFormat, mappingEntries } from './builtins.js';
+import { BUILTINS, getAttr, setAttr, delAttr, formatValue, percentFormat, mappingEntries, fromClass } from './builtins.js';
+import { applySignature } from './signatures.js';
 import {
   PyClass, ObjectClass, isClass, isInstance, isExceptionClass, isException, makeInstance, makeException,
   classLookup, PyRaise, toPyException, setInvoker, EXCEPTIONS, callSpecial,
@@ -190,7 +191,13 @@ const ZERO_DIV_MESSAGES = {
 const zeroDiv = (loc, op, float) => new PyError('ZeroDivisionError', ZERO_DIV_MESSAGES[op][float ? 1 : 0], loc);
 
 /** float を含む演算：JS の number で計算して float にする */
-const fl = (a, b, f) => makeFloat(f(num(a), num(b)));
+const fl = (a, b, loc, f) => makeFloat(f(toFloat(a, loc), toFloat(b, loc)));
+/** 小数の計算に使う値。小数にできないほど大きな整数は、CPython と同じく OverflowError（inf にしない） */
+const toFloat = (v, loc) => {
+  const x = num(v);
+  if (typeof v === 'bigint' && !Number.isFinite(x)) throw new PyError('OverflowError', '整数が大きすぎて小数にできません', loc);
+  return x;
+};
 /** int（bool を含む）どうしか */
 const bothInt = (a, b) => (isInt(a) || isBool(a)) && (isInt(b) || isBool(b));
 const isZero = (v) => num(v) === 0;
@@ -212,7 +219,7 @@ export function binop(op, a, b, loc) {
   switch (op) {
     case '+':
       if (ints) return intOp('+', a, b);
-      if (nums) return fl(a, b, (x, y) => x + y);
+      if (nums) return fl(a, b, loc, (x, y) => x + y);
       if (isStr(a) && isStr(b)) return a + b;
       if (isList(a) && isList(b)) return [...a, ...b];
       if (isTuple(a) && isTuple(b)) return makeTuple([...a, ...b]);
@@ -220,11 +227,11 @@ export function binop(op, a, b, loc) {
     case '-':
       if (isSet(a) && isSet(b)) return setLike(a, a.filter(x => !setHas(b, x)));
       if (ints) return intOp('-', a, b);
-      if (nums) return fl(a, b, (x, y) => x - y);
+      if (nums) return fl(a, b, loc, (x, y) => x - y);
       break;
     case '*':
       if (ints) return intOp('*', a, b);
-      if (nums) return fl(a, b, (x, y) => x * y);
+      if (nums) return fl(a, b, loc, (x, y) => x * y);
       for (const [s, n] of [[a, b], [b, a]]) {
         if ((isInt(n) || isBool(n)) && (isStr(s) || isSeq(s))) {
           const k = Math.max(0, num(n));
@@ -243,20 +250,20 @@ export function binop(op, a, b, loc) {
           const A = big(a), B = big(b), q = A / B;
           return makeFloat(Number(q) + Number(A - q * B) / Number(B));
         }
-        return makeFloat(num(a) / num(b));
+        return fl(a, b, loc, (x, y) => x / y);
       }
       break;
     case '//':
       if (nums) {
         if (isZero(b)) throw zeroDiv(loc, '//', !ints);
-        return ints ? intOp('//', a, b) : fl(a, b, (x, y) => floatDivmod(x, y)[0]);
+        return ints ? intOp('//', a, b) : fl(a, b, loc, (x, y) => floatDivmod(x, y)[0]);
       }
       break;
     case '%':
       if (isStr(a)) return percentFormat(a, b, loc, getItem);
       if (nums) {
         if (isZero(b)) throw zeroDiv(loc, '%', !ints);
-        return ints ? intOp('%', a, b) : fl(a, b, (x, y) => floatDivmod(x, y)[1]);
+        return ints ? intOp('%', a, b) : fl(a, b, loc, (x, y) => floatDivmod(x, y)[1]);
       }
       break;
     case '**':
@@ -333,8 +340,8 @@ function normIndex(seq, key, loc, assign = false) {
   if (!(isInt(key) || isBool(key))) {
     throw new PyError('TypeError', `${typeName(seq)} の添字は整数でなければなりません（${typeName(key)} が指定されました）`, loc);
   }
-  const n = seq instanceof PyRange ? seq.length : seq.length;
-  const i = num(key) < 0 ? num(key) + n : num(key);
+  const n = seq instanceof PyRange ? seq.exactLength : seq.length;
+  const i = key < 0 ? intOp('+', key, n) : isBool(key) ? num(key) : key;   // 大きな range（個数が 2**53 を超える）でも正確に
   if (i < 0 || i >= n) {
     throw new PyError('IndexError', assign
       ? `${typeName(seq)} の範囲外の位置 ${num(key)} は変更・削除できません（長さ ${n}）`
@@ -418,7 +425,7 @@ function getSlice(obj, sl, loc) {
   const ints = sliceInts(sl, loc);
   if (obj instanceof PyRange) {   // range(10)[2:8:2] は range(2, 8, 2)（CPython と同じ）
     const [a, b, k] = sliceAdjust(obj.length, sl, loc);
-    return new PyRange(obj.start + a * obj.step, obj.start + b * obj.step, obj.step * k);
+    return new PyRange(obj.at(a), obj.at(b), intOp('*', obj.step, k));
   }
   if (isStr(obj)) return sliceIndices(obj.length, ...ints, loc).map(i => obj[i]).join('');
   if (isSeq(obj)) {
@@ -529,6 +536,8 @@ function* callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env = n
   if (typeof callee === 'function' && callee.pyBound) {
     return yield* callFunctionG(callee.pyBound.fn, [callee.pyBound.self, ...args], kwargs, rt, depth, callDepth, loc, env);
   }
+  // 組み込みの引数の決まり（signatures.js。ADR-049）：知らない引数・多い引数を黙って捨てない。名前で渡した引数は位置に直す
+  if (callee?.pySig) [args, kwargs] = applySignature(callee, args, kwargs, loc);
   if (typeof callee === 'function') {
     // 組み込みの関数・メソッドは、引数や self の中身を書き換えうる（list.append・random.shuffle・next など）。控えめに、いつも
     // 終わった後に知らせる（例外で終わっても）。中から利用者の関数を呼び戻すときは、その前にも知らせる（書き換えの後に呼び戻すと、
@@ -560,6 +569,11 @@ function* callFunctionG(callee, args, kwargs, rt, depth, callDepth, loc, env = n
       isThrow: (r) => r instanceof ThrowSignal,
       loc, rt,
     });
+  }
+  // __call__ を持つクラスのインスタンス（ADR-050）：クラスから __call__ を取り出し、この駆動役の上で呼ぶ（インスタンスの属性は見ない。CPython と同じ）
+  if (isInstance(callee)) {
+    const m = classLookup(callee.cls, '__call__');
+    if (m !== undefined) return yield* callFunctionG(fromClass(m, callee.cls, callee), args, kwargs, rt, depth, callDepth, loc, env);
   }
   if (!callee || callee.__type__ !== 'JSFunction') {
     throw new PyError('TypeError', `${typeName(callee)} は関数ではないので呼び出せません`, loc);

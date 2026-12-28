@@ -228,9 +228,9 @@ test('ADR-023：namedtuple() の引数の誤り（CPython の文面と同じ形�
   assert.equal(stopMessage('from typing import NamedTuple\n\nNamedTuple("P", [("x", int, 0)])\n'), 'TypeError: NamedTuple() のフィールドは (名前, 型) の組で書きます（3行目）');
 });
 
-test('ADR-022：itertools の引数の数の誤りは、組み込み関数と同じ文面（CPython は関数ごとに文面が違うので、比べるテストにはできない）', () => {
-  assert.equal(stopMessage('import itertools\n\nitertools.pairwise()\n'), 'TypeError: pairwise() の引数は 1 個ですが、0 個渡されました（3行目）');
-  assert.equal(stopMessage('import itertools\n\nitertools.islice([1])\n'), 'TypeError: islice() の引数は 2〜4 個ですが、1 個渡されました（3行目）');
+test('ADR-049：itertools の引数の数の誤りの日本語の文面', () => {
+  assert.equal(stopMessage('import itertools\n\nitertools.pairwise()\n'), 'TypeError: pairwise の引数は 1 個です（0 個渡されました）（3行目）');
+  assert.equal(stopMessage('import itertools\n\nitertools.islice([1])\n'), 'TypeError: islice の引数は 2 個以上です（1 個渡されました）（3行目）');
 });
 
 test('ADR-022：組み込みの型に対応しない typing の型（Iterable・Deque）は呼び出せない（CPython は抽象クラスの文面や deque を作るので、比べるテストにはできない）', () => {

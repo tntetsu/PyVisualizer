@@ -17,12 +17,11 @@ function intArg(v, loc) {
 }
 
 /** 引数（a, x, lo=0, hi=len(a), *, key=None）を読む */
-function readArgs(name, args, kwargs, ctx) {
+function readArgs(args, kwargs, ctx) {
   const [a, x] = args;
-  if (args.length < 2) throw new PyError('TypeError', `${name}() に引数 '${args.length ? 'x' : 'a'}'（${args.length + 1} 番目）がありません`, ctx.loc);
-  const lo = intArg(args[2] ?? kwargs.lo ?? 0, ctx.loc);
+  const lo = intArg(args[2] ?? 0, ctx.loc);
   if (lo < 0) throw new PyError('ValueError', 'bisect の lo は 0 以上にします', ctx.loc);
-  const hiArg = args[3] ?? kwargs.hi ?? null;
+  const hiArg = args[3] ?? null;
   const hi = hiArg === null ? num(BUILTINS.len([a], {}, ctx)) : intArg(hiArg, ctx.loc);
   const key = kwargs.key ?? null;
   return { a, x, lo, hi, key };
@@ -38,8 +37,8 @@ function search(right, { a, x, lo, hi, key }, ctx) {
   return lo;
 }
 
-function insort(right, name, args, kwargs, ctx) {
-  const p = readArgs(name, args, kwargs, ctx);
+function insort(right, args, kwargs, ctx) {
+  const p = readArgs(args, kwargs, ctx);
   const x = p.x;
   if (p.key !== null) p.x = ctx.call(p.key, [x]);
   const i = search(right, p, ctx);
@@ -49,13 +48,13 @@ function insort(right, name, args, kwargs, ctx) {
 }
 
 export function makeBisectModule() {
-  const bisectRight = def('bisect_right', (args, kwargs, ctx) => search(true, readArgs('bisect_right', args, kwargs, ctx), ctx));
-  const insortRight = def('insort_right', (args, kwargs, ctx) => insort(true, 'insort_right', args, kwargs, ctx));
+  const bisectRight = def('bisect_right', (args, kwargs, ctx) => search(true, readArgs(args, kwargs, ctx), ctx));
+  const insortRight = def('insort_right', (args, kwargs, ctx) => insort(true, args, kwargs, ctx));
   return {
-    bisect_left: def('bisect_left', (args, kwargs, ctx) => search(false, readArgs('bisect_left', args, kwargs, ctx), ctx)),
+    bisect_left: def('bisect_left', (args, kwargs, ctx) => search(false, readArgs(args, kwargs, ctx), ctx)),
     bisect_right: bisectRight,
     bisect: bisectRight,
-    insort_left: def('insort_left', (args, kwargs, ctx) => insort(false, 'insort_left', args, kwargs, ctx)),
+    insort_left: def('insort_left', (args, kwargs, ctx) => insort(false, args, kwargs, ctx)),
     insort_right: insortRight,
     insort: insortRight,
   };

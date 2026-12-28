@@ -146,7 +146,6 @@ export function makeRandomModule() {
     getrandbits: def('getrandbits', (args, _k, ctx) => normInt(g.getrandbits(Number(toBig(args[0], 'getrandbits', ctx.loc))))),
     randrange: def('randrange', (args, _k, ctx) => randrange(args, randbelow, ctx.loc)),
     randint: def('randint', (args, _k, ctx) => {
-      if (args.length !== 2) throw new PyError('TypeError', `random.randint() の引数は 2 個ですが、${args.length} 個渡されました`, ctx.loc);
       return randrange([args[0], normInt(toBig(args[1], 'randint', ctx.loc) + 1n)], randbelow, ctx.loc, 'randint');
     }),
     choice: def('choice', (args, _k, ctx) => {
@@ -163,9 +162,9 @@ export function makeRandomModule() {
       }
       return null;
     }),
-    sample: def('sample', (args, kwargs, ctx) => {
+    sample: def('sample', (args, _k, ctx) => {
       const pop = seqOf(args[0], 'sample', ctx.loc);
-      const k = Number(toBig(args[1] ?? kwargs.k, 'sample', ctx.loc));
+      const k = Number(toBig(args[1], 'sample', ctx.loc));
       const n = pop.length;
       if (k < 0 || k > n) throw new PyError('ValueError', '取り出す数が、並びの長さより大きいか負です', ctx.loc);
       const result = new Array(k);
@@ -193,11 +192,12 @@ export function makeRandomModule() {
       const pop = seqOf(args[0], 'choices', ctx.loc);
       const n = pop.length;
       const k = kwargs.k !== undefined ? Number(toBig(kwargs.k, 'choices', ctx.loc)) : 1;
-      const weights = args[1] ?? kwargs.weights ?? null;
-      if (weights === null) return Array.from({ length: k }, () => pop[Math.floor(g.random() * n)]);
-      const cum = [];
+      const weights = args[1] ?? null, cumWeights = kwargs.cum_weights ?? null;
+      if (weights !== null && cumWeights !== null) throw new PyError('TypeError', 'weights と cum_weights は、どちらか 1 つだけを渡します', ctx.loc);
+      if (weights === null && cumWeights === null) return Array.from({ length: k }, () => pop[Math.floor(g.random() * n)]);
+      const cum = cumWeights === null ? [] : [...iterate(cumWeights, ctx.loc)].map(num);
       let acc = 0;
-      for (const w of iterate(weights, ctx.loc)) { acc += num(w); cum.push(acc); }
+      if (weights !== null) for (const w of iterate(weights, ctx.loc)) { acc += num(w); cum.push(acc); }
       if (cum.length !== n) throw new PyError('ValueError', '重みの数が、並びの長さと違います', ctx.loc);
       const total = cum[n - 1];
       if (!(total > 0)) throw new PyError('ValueError', '重みの合計は 0 より大きくなければなりません', ctx.loc);
@@ -214,12 +214,12 @@ export function makeRandomModule() {
 /** randrange(stop) / randrange(start, stop[, step])（CPython と同じ手順） */
 function randrange(args, randbelow, loc, fname = 'randrange') {
   const start = toBig(args[0], fname, loc);
-  if (args.length === 1 || args[1] === null) {
+  if ((args[1] ?? null) === null) {
     if (start > 0n) return normInt(randbelow(start));
     throw new PyError('ValueError', `random.${fname}() の範囲が空です`, loc);
   }
   const stop = toBig(args[1], fname, loc);
-  const step = args.length > 2 ? toBig(args[2], fname, loc) : 1n;
+  const step = args[2] !== undefined ? toBig(args[2], fname, loc) : 1n;
   const width = stop - start;
   if (step === 1n) {
     if (width > 0n) return normInt(start + randbelow(width));

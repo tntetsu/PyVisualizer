@@ -76,8 +76,7 @@ export function createEncoder(roots) {
   const encode = (v) => {
     if (v === undefined || v === null) return null;
     if (typeof v === 'boolean' || typeof v === 'string') return v;
-    if (typeof v === 'number') return v;   // int（安全な範囲）
-    if (typeof v === 'bigint') return { type: 'int', value: String(v) };
+    if (typeof v === 'number' || typeof v === 'bigint') return intJSON(v);
     if (v instanceof PyFloat) return { type: 'float', value: floatJSON(v.v) };
     if (!isContainer(v)) return leaf(v);
     if (done.has(v)) return { type: 'ref', id: ids.get(v) };
@@ -118,9 +117,12 @@ function children(v) {
   return [...(isException(v) ? v.args : []), ...Object.values(v.attrs)];
 }
 
+/** int：安全な範囲は数、超えたら { type: 'int', value: 文字列 } */
+const intJSON = (v) => (typeof v === 'bigint' ? { type: 'int', value: String(v) } : v);
+
 /** 中を書かない値（関数・クラス・モジュール・range・イテレーターなど） */
 function leaf(v) {
-  if (v instanceof PyRange) return { type: 'range', start: v.start, stop: v.stop, step: v.step };
+  if (v instanceof PyRange) return { type: 'range', start: intJSON(v.start), stop: intJSON(v.stop), step: intJSON(v.step) };
   if (isClass(v)) return { type: 'class', name: v.name };
   if (isModule(v)) return { type: 'module', name: v.name };
   if (typeof v === 'function') return v.isType ? { type: 'class', name: v.pyName } : { type: 'builtin_function', name: v.pyName ?? v.name };

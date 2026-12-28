@@ -68,6 +68,10 @@ export function setInvoker(f) { invoker = f; }
 /** Python の関数を呼ぶ（property の getter・setter など。ADR-012） */
 export const invoke = (fn, args) => invoker(fn, args);
 
+/** 呼び出せるものか（関数・クラス・呼べる物・__call__ を持つクラスのインスタンス。callable() と同じ。ADR-050） */
+export const isCallable = (v) => typeof v === 'function' || isClass(v) || (v != null && v.__type__ === 'JSFunction') || typeof v?.pyCallG === 'function'
+  || (isInstance(v) && classLookup(v.cls, '__call__') !== undefined);
+
 /** staticmethod・classmethod・property で包んだもの（ADR-012） */
 export const isStaticMethod = (v) => v != null && v.__type__ === 'PyStaticMethod';
 export const isClassMethod = (v) => v != null && v.__type__ === 'PyClassMethod';
@@ -89,9 +93,21 @@ const mk = (name, base) => new PyClass(name, base ? [base] : [], {}, { builtin: 
 /** すべてのクラスの基底 object */
 export const ObjectClass = mk('object');
 
+const AttributeErrorKeys = { cls: 'AttributeError', keys: ['name', 'obj'] }, NameErrorKeys = { cls: 'NameError', keys: ['name'] }, ImportErrorKeys = { cls: 'ImportError', keys: ['name', 'path'] };
 const BaseException = mk('BaseException', ObjectClass);
 // BaseException.__init__：引数を args に入れる（ユーザー定義の例外が super().__init__(msg) を呼ぶため）
-const baseInit = (args) => { const [self, ...rest] = args; self.args = makeTuple(rest); return null; };
+// 名前付き引数は受け取らない（黙って捨てない。ADR-049）。AttributeError などの name=・obj=・path= はまだ扱わない
+const baseInit = (args, kwargs, ctx) => {
+  const [self, ...rest] = args;
+  const [k] = Object.keys(kwargs);
+  if (k !== undefined) {
+    const own = [AttributeErrorKeys, NameErrorKeys, ImportErrorKeys].find(o => self.cls.mro.some(c => c.name === o.cls));
+    if (own?.keys.includes(k)) throw new PyError('NotImplemented', `${self.cls.name}() の引数 ${k} はまだ対応していません`, ctx.loc);
+    throw new PyError('TypeError', `${self.cls.name}() はキーワード引数を受け取りません`, ctx.loc);
+  }
+  self.args = makeTuple(rest);
+  return null;
+};
 baseInit.pyName = '__init__';
 BaseException.attrs.__init__ = baseInit;
 const Exception = mk('Exception', BaseException);

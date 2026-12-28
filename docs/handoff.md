@@ -2,13 +2,20 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-27。JS のエンジンのタグ。その前は 12-15 のスレッド（threading）の段階 1・段階 2。ADR-048）
+## 0. 最新（2026-12-28。組み込み関数の引数・rsplit・`__call__`。ADR-049・050、台帳 XR-068・XR-075）
 
 ### 今の状態
 
-- **深い再帰の画面のテストを単独で流す形にした（HAR-020。Cpp-HAR-043 の写し、台帳 XR-066。コミット済み、push していない）**（12-28、田中さん「xrをお願い」）：`scripts/lib/alone-tests.mjs`・`scripts/test.mjs`、`--defer-alone`、`npm run test:alone`、途中の印 `coverage-part`、ハーネスのテスト、わざと壊す確認（mutation）の表に 3 通り、CLAUDE.md・ハーネスの README
+- **台帳 XR-068 の全部と XR-075 の PyVisualizer の分を直してコミットした（版 0.1.24）**（12-28、田中さんの依頼）。push・Release・公開は田中さんの許可済み（12-28）で、この後に進める
+  - 直したもの：引数の決まりの表 `src/engine/signatures.js` と、呼ぶ 1 か所での照合（ADR-049）、`src/engine/text.js`（split・rsplit・find など）、大きな整数の `pow`・`round`・`range`・`enumerate`・`math.log`・小数との比較・辞書のキー、`90.` の小数、関数ごとに違う字下げ、`__call__`（ADR-050）
+  - 依頼にない直し：大きな整数の `round`・`range`・比較などは、`pow` と同じ「エラーなしで違う答え」を探して見つけたもの。小数にできない大きな整数の計算は `inf` から `OverflowError` に
+  - 確かめたこと：引数の探査 1,380 通りで、黙って捨てる所はない（残りは同じ種類のエラーの文面の違い）。大きな整数の式 110 個が CPython と同じ。テストは種類ごとに分けて流してすべて通過。ADR の例は `e161c82` のコードで失敗することを確かめた（ADR-050 例3・4 は守り）
+  - 重い確認（すべて通過）：coverage:check 理由のない行 0（14762/14772。1 回目の 14 行は題材の追加で埋めた）、test:dom 31 本・2201 件同じ、わざと壊す確認（mutation）変わった 119 通り検出（見逃した「インスタンスの属性の `__call__` も呼ぶ」は題材を強めて検出）、test:alone 通過
+  - 残り：台帳 XR-068 を done・XR-075 のチェック → push → CI → compare-lib-release・Release・公開
+  - 見つけたが直していないもの：呼び出しの木で、`sorted` の key など組み込み関数から続けて呼ばれた呼び出しが 1 つの箱にまとまり、戻り値に `sorted` の結果が出る（普通の関数でも前から同じ。画面は JSVisualizer と共有）。`re` の引数の誤りの文面が CPython と違う。`math.prod`・`lcm`・`dist` がない
+- **深い再帰の画面のテストを単独で流す形にした（HAR-020。Cpp-HAR-043 の写し、台帳 XR-066。e161c82。push 済み、CI 52248744166 成功。公開はしていない）**（12-28、田中さん「xrをお願い」）：`scripts/lib/alone-tests.mjs`・`scripts/test.mjs`、`--defer-alone`、`npm run test:alone`、途中の印 `coverage-part`、ハーネスのテスト、わざと壊す確認（mutation）の表に 3 通り、CLAUDE.md・ハーネスの README
   - 確かめたこと（新しい形で同時に流した）：coverage:check 理由のない行 0、test:dom 31 本・2201 件同じ、わざと壊す確認（mutation）変わった 43 通り検出、続けて test:alone 通過。npm test 1185 本＋単独 1 本
-  - 残り：このコミットと、台帳 XR-066 のコミット（agentic-coding-notes）の push（どちらも田中さんの確認を取ってから）。台帳は JavaVisualizer がまだなので open のまま
+  - 台帳 XR-066 の PyVisualizer の行は「済み」（agentic-coding-notes 66349a2 と、CI の結果を書いたコミット）。JavaVisualizer がまだなので open のまま。このリポジトリの分は終わり。この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
 - **JS のエンジンのタグを `multilang-lezer-2026.12.27`（8e60ac0）に上げた（dc2db72。push 済み、CI 52124250993 成功。公開はしていない）**（12-27、JSInterpreter の feature/js-lezer のセッションの依頼。CLAUDE.md の「タグを上げる依頼」の範囲。台帳 XR-037・XR-063）：共通コア `.12.15`・画面 `multilang-2026.12.12` は変えていない（依頼の画面 `.12.15` は依頼文の誤り。そのままでよい）。台帳 XR-037 に 1 行（agentic-coding-notes 89923e1、push 済み）。この件は終わり
   - 確かめたこと：4 つのタグだけの環境で CI と同じ手順でビルドし、エンジンの新旧で Python のサイト（75 ファイル）が 1 バイトも違わない（なので test:dom は流し直していない）。JS の then・catch の this は、旧は反応の記録、新は Node と同じ（globalThis、strict は undefined）。タグだけの環境の coverage:check は理由のない行 0（14146/14156）
 - **共通コア・JS のエンジンのタグを 2026.12.15 に上げた（b31f67d。push 済み、CI 49484490826 成功。公開はしていない）**（12-15、JSInterpreter の feature/js-lezer のセッション「XR-060 他言語とのレベル統一」の依頼。CLAUDE.md の「タグを上げる依頼」の決まりの範囲）：`multilang-core-2026.12.08` → `.12.15`、`multilang-lezer-2026.12.08.3` → `.12.15`。画面のタグは変えていない

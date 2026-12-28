@@ -10,6 +10,7 @@
  */
 import { PyError, makeTuple, makeDict, isStr, isTuple, iterate, repr, str } from '../values.js';
 import { PyClass, ObjectClass } from '../objects.js';
+import { signAll } from '../signatures.js';
 import { bindArgs } from '../interpreter.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
@@ -99,6 +100,7 @@ export function makeNamedTupleClass(name, fields, defaults = new Map(), attrs = 
     if (items.length !== fields.length) throw new PyError('TypeError', `引数は ${fields.length} 個ですが、${items.length} 個渡されました`, ctx.loc);
     return makeNT(c, items);
   }) });
+  signAll(cls.attrs, 'namedtuple', true);   // 引数の決まり（ADR-049）
   return cls;
 }
 

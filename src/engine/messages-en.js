@@ -41,6 +41,9 @@ function deadlockToEnglish(rest) {
 const plural = (n, word) => `${n} ${word}${Number(n) === 1 ? '' : 's'}`;
 const wasWere = (n) => (Number(n) === 1 ? 'was' : 'were');
 
+/** datetime の型を作るときは、CPython の文面では関数の名前が出ない（timedelta は __new__。ADR-049） */
+const clinicName = (f) => (['date', 'datetime', 'time'].includes(f) ? 'function' : f === 'timedelta' ? '__new__()' : `${f}()`);
+
 /** 未対応の構文の名前（PyUnsupportedError の what） */
 const UNSUPPORTED = [
   [/^式「(.*)」$/s,                     (x) => `the expression '${x}'`],
@@ -156,9 +159,6 @@ const PATTERNS = [
   [null, /^(\S+) の要素は変更できません$/,                 (t) => `'${t}' object does not support item assignment`],
   [null, /^(\S+) の要素は消せません$/,                     (t) => `'${t}' object doesn't support item deletion`],
   [null, /^スライスの step に 0 は使えません$/,             () => 'slice step cannot be zero'],
-  [null, /^slice\(\) の引数は 1 個以上です（(\d+) 個渡されました）$/, (n) => `slice expected at least 1 argument, got ${n}`],
-  [null, /^slice\(\) の引数は 3 個までです（(\d+) 個渡されました）$/,  (n) => `slice expected at most 3 arguments, got ${n}`],
-  [null, /^slice\(\) はキーワード引数を受け取りません$/,            () => 'slice() takes no keyword arguments'],
   [null, /^スライスの位置には整数か None を書きます$/,               () => 'slice indices must be integers or None or have an __index__ method'],
   [null, /^slice\.indices\(\) の長さに負の数は使えません$/,         () => 'length should not be negative'],
   [null, /^(\S+) はスライスできません$/,                    (t) => `'${t}' object is not subscriptable`],
@@ -202,6 +202,57 @@ const PATTERNS = [
     (f, n, m) => `${f}() takes exactly ${plural(n, 'argument')} (${m} given)`],
   [null, /^(.*)\(\) の引数は (\d+)〜(\d+) 個ですが、(\d+) 個渡されました$/s,
     (f, lo, hi, m) => `${f}() takes from ${lo} to ${hi} arguments (${m} given)`],
+
+  // 組み込みの関数・メソッドの引数の決まり（signatures.js。ADR-049）
+  [null, /^([\w.]+)\(\) の引数は 1 個です（(\d+) 個渡されました）$/, (f, n) => `${f}() takes exactly one argument (${n} given)`],
+  [null, /^([\w.]+) の引数は (\d+) 個です（(\d+) 個渡されました）$/, (f, n, g) => `${f} expected ${plural(n, 'argument')}, got ${g}`],
+  [null, /^([\w.]+) の引数は (\d+) 個以上です（(\d+) 個渡されました）$/, (f, n, g) => `${f} expected at least ${plural(n, 'argument')}, got ${g}`],
+  [null, /^([\w.]+) の引数は (\d+) 個までです（(\d+) 個渡されました）$/, (f, n, g) => `${f} expected at most ${plural(n, 'argument')}, got ${g}`],
+  [null, /^([\w.]+)\(\) の引数はちょうど (\d+) 個です（(\d+) 個渡されました）$/, (f, n, g) => `${f}() takes exactly ${plural(n, 'argument')} (${g} given)`],
+  [null, /^([\w.]+)\(\) の引数は (\d+) 個以上です（(\d+) 個渡されました）$/, (f, n, g) => `${f}() takes at least ${plural(n, 'argument')} (${g} given)`],
+  [null, /^([\w.]+)\(\) の引数は (\d+) 個までです（(\d+) 個渡されました）$/, (f, n, g) => `${clinicName(f)} takes at most ${plural(n, 'argument')} (${g} given)`],
+  [null, /^([\w.]+)\(\) の位置引数は (\d+) 個以上です（(\d+) 個渡されました）$/, (f, n, g) => `${f}() takes at least ${plural(n, 'positional argument')} (${g} given)`],
+  [null, /^(date|datetime|time|replace)\(\) の位置引数は (\d+) 個までです（(\d+) 個渡されました）$/, (f, n, g) => `${clinicName(f)} takes at most ${plural(n, 'positional argument')} (${g} given)`],
+  [null, /^([\w.]+)\(\) は位置引数を受け取りません$/,          (f) => `${f}() takes no positional arguments`],
+  [null, /^([\w.]+)\(\) の引数 '(\w+)' が、位置（(\d+) 番目）と名前の両方で渡されています$/, (f, k, i) => `argument for ${clinicName(f)} given by name ('${k}') and position (${i})`],
+  [null, /^([\w.]+)\(\) に '(\w+)' という名前付きの引数は使えません$/, (f, k) => `'${k}' is an invalid keyword argument for ${clinicName(f) === 'function' ? 'this function' : clinicName(f)}`],
+  [null, /^enumerate\(\) に引数 'iterable'（1 番目）がありません$/, () => "enumerate() missing required argument 'iterable'"],
+  [null, /^([\w.]+)\(\) に引数 '(\w+)'（(\d+) 番目）がありません$/, (f, a, n) => `${clinicName(f)} missing required argument '${a}' (pos ${n})`],
+  [null, /^([\w.]+)\(\) の引数 ('\w+'(?:・'\w+')+) の (\d+) 個が渡されていません$/, (f, names, n) => {
+    const list = names.split('・');
+    return `${f}() missing ${n} required positional arguments: ${list.length === 2 ? list.join(' and ') : `${list.slice(0, -1).join(', ')}, and ${list[list.length - 1]}`}`;
+  }],
+  [null, /^([\w.]+)\(\) の引数 (\d+) 番目 はまだ対応していません$/, (f, n) => `argument ${n} of ${f}() is not supported yet`],
+  [null, /^([\w.]+)\(\) の引数 (\w+) はまだ対応していません$/, (f, k) => `the '${k}' argument of ${f}() is not supported yet`],
+  [null, /^type\(\) の引数は 1 個か 3 個です$/,                 () => 'type() takes 1 or 3 arguments'],
+  [null, /^type\(\) でクラスを作る形（引数 3 個）はまだ対応していません$/, () => 'creating a class with type() (3 arguments) is not supported yet'],
+  [null, /^引数が 1 個の super\(\) はまだ対応していません$/,      () => 'super() with one argument is not supported yet'],
+  [null, /^map\(\) には引数が 2 個以上必要です$/,               () => 'map() must have at least two arguments.'],
+  [null, /^引数が 2 個の iter\(\) の最初の引数には、呼び出せるものを渡します$/, () => 'iter(object, sentinel): object must be callable'],
+  [null, /^(\S+)\(\) に値を 2 個以上渡すときは、default を指定できません$/, (f) => `Cannot specify a default for ${f}() with multiple positional arguments`],
+  [null, /^print\(\) の (\S+) には文字列か None を渡します（(\S+) が渡されました）$/, (k, t) => `${k} must be None or a string, not ${t}`],
+  [null, /^zip\(\) の 2 番目の引数が、1 番目の引数より(\S+)です$/, (how) => `zip() argument 2 is ${how === '短い' ? 'shorter' : 'longer'} than argument 1`],
+  [null, /^zip\(\) の (\d+) 番目の引数が、1〜(\d+) 番目の引数より(\S+)です$/, (n, m, how) => `zip() argument ${n} is ${how === '短い' ? 'shorter' : 'longer'} than arguments 1-${m}`],
+  [null, /^int\(\) の基数は 2〜36 か 0 にします$/,              () => 'int() base must be >= 2 and <= 36, or 0'],
+  [null, /^int\(\) に基数だけが渡されています（文字列が要ります）$/, () => 'int() missing string argument'],
+  [null, /^int\(\) に基数を渡すときは、最初の引数を文字列にします$/, () => "int() can't convert non-string with explicit base"],
+  [null, /^引数が 3 個の pow\(\) には、整数だけを渡します$/,     () => 'pow() 3rd argument not allowed unless all arguments are integers'],
+  [null, /^文字列を渡します（(\S+) が渡されました）$/,           (t) => `must be str, not ${t}`],
+  [null, /^区切り文字に空の文字列は使えません$/,                 () => 'empty separator'],
+  [null, /^区切り文字には文字列か None を渡します（(\S+) が渡されました）$/, (t) => `must be str or None, not ${t}`],
+  [null, /^replace\(\) の (\d) 番目の引数には文字列を渡します（(\S+) が渡されました）$/, (n, t) => `replace() argument ${n} must be str, not ${t}`],
+  [null, /^(\S+)\(\) の最初の引数には、文字列か文字列のタプルを渡します（(\S+) が渡されました）$/, (f, t) => `${f} first arg must be str or a tuple of str, not ${t}`],
+  [null, /^(\S+)\(\) のタプルには文字列だけを入れます（(\S+) が入っています）$/, (f, t) => `tuple for ${f} must only contain str, not ${t}`],
+  [null, /^(\S+)\(\) の引数には文字列か None を渡します$/, (f) => `${f} arg must be None or str`],
+  [null, /^埋める文字には文字列を渡します（(\S+) が渡されました）$/, (t) => `The fill character must be a unicode character, not ${t}`],
+  [null, /^埋める文字は 1 文字にします$/,                       () => 'The fill character must be exactly one character long'],
+  [null, /^index\(\) の範囲には整数を書きます$/,                () => 'slice indices must be integers or have an __index__ method'],
+  [null, /^タプルの中にその値がありません$/,                     () => 'tuple.index(x): x not in tuple'],
+  [null, /^(.*) は deque にありません$/s,                        (v) => `${v} is not in deque`],
+  [null, /^isoformat\(\) の timespec には文字列を渡します（(\S+) が渡されました）$/, (t) => `isoformat() argument 'timespec' must be str, not ${t}`],
+  [null, /^isoformat\(\) の timespec に使えない値です$/,        () => 'Unknown timespec value'],
+  [null, /^isoformat\(\) の sep には 1 文字の文字列を渡します（(\S+) が渡されました）$/, (t) => `isoformat() argument 1 must be a unicode character, not ${t}`],
+  [null, /^weights と cum_weights は、どちらか 1 つだけを渡します$/, () => 'Cannot specify both weights and cumulative weights'],
 
   // ── クラス・例外 ──
   [null, /^__init__\(\) は None を返さなければなりません$/,  () => '__init__() should return None'],
@@ -259,6 +310,7 @@ const PATTERNS = [
   [null, /^isinstance\(\) の 2 番目の引数は、クラスか型（またはそのタプル）です$/,
     () => 'isinstance() arg 2 must be a type, a tuple of types, or a union'],
   [null, /^issubclass\(\) の最初の引数はクラスです$/,         () => 'issubclass() arg 1 must be a class'],
+  [null, /^(min|max)\(\) に空の並びが渡されました$/,        (f) => `${f}() iterable argument is empty`],
   [null, /^(.*)\(\) に空の並びが渡されました$/s,               (f) => `${f}() arg is an empty sequence`],
   [null, /^書式指定「(.*)」は (\S+) の値に使えない形です$/s,     (s, t) => `Invalid format specifier '${s}' for object of type '${t}'`],
   [null, /^書式「(.*)」は (\S+) の値には使えません$/s,         (c, t) => `Unknown format code '${c}' for object of type '${t}'`],
@@ -501,8 +553,6 @@ const PATTERNS = [
   [null, /^(TypeVar|NewType)\(\) の最初の引数には名前（文字列）を書きます$/, (f) => `${f} name must be a string`],
 
   // ── heapq（lib/heapq.js。ADR-013 の追記） ──
-  [null, /^_heapq\.(\w+)\(\) の引数は 1 つです（(\d+) 個渡されました）$/, (f, n) => `_heapq.${f}() takes exactly one argument (${n} given)`],
-  [null, /^(\w+)\(\) の引数は (\d+) つです（(\d+) 個渡されました）$/, (f, n, m) => `${f} expected ${n} arguments, got ${m}`],
   [null, /^(\w+)\(\) の引数にはリストを渡します（(\S+) が渡されました）$/, (f, t) => `${f}() argument must be list, not ${t}`],
   [null, /^(\w+)\(\) の最初の引数にはリストを渡します（(\S+) が渡されました）$/, (f, t) => `${f}() argument 1 must be list, not ${t}`],
   [null, /^空のヒープから取り出そうとしました$/,                  () => 'index out of range'],
@@ -532,7 +582,6 @@ const PATTERNS = [
   [null, /^re\.sub\(\) の置き換えの関数は文字列を返します（(\S+) が返されました）$/, (t) => `expected str instance, ${t} found`],
   [null, /^bisect の lo は 0 以上にします$/,                   () => 'lo must be non-negative'],
   [null, /^(\w+)\(\) に引数 '(\w+)'（(\d+) 番目）がありません$/,   (f, a, n) => `${f}() missing required argument '${a}' (pos ${n})`],
-  [null, /^(\w+) の引数は (\d+) 個です（(\d+) 個渡されました）$/,  (f, n, g) => `${f} expected ${n} argument${n === '1' ? '' : 's'}, got ${g}`],
   [null, /^attrgetter の属性の名前は文字列にします$/,          () => 'attribute name must be a string'],
   [null, /^methodcaller には、少なくともメソッドの名前を渡します$/, () => 'methodcaller needs at least one argument, the method name'],
   [null, /^methodcaller のメソッドの名前は文字列にします$/,     () => 'method name must be a string'],
@@ -545,6 +594,8 @@ const PATTERNS = [
   [null, /^呼び出しの深さの上限を (\d+) にはできません（今の深さが (\d+) です）$/, (n, d) => `cannot set the recursion limit to ${n} at the recursion depth ${d}: the limit is too low`],
   [null, /^(readline|read)\(\) の文字数の指定はまだ対応していません$/, (f) => `the size argument of ${f}() is not supported yet`],
   [null, /^(\w+) には整数を渡します（(\S+) が渡されました）$/,  (_, t) => `'${t}' object cannot be interpreted as an integer`],
+  [null, /^整数が大きすぎて小数にできません$/, () => 'int too large to convert to float'],
+  [null, /^長さが大きすぎます（len\(\) は 2\*\*63 未満の長さだけを返せます）$/, () => 'Python int too large to convert to C ssize_t'],
   [null, /^正規表現の繰り返しの回数が大きすぎます$/,              () => 'the repetition number is too large'],
   [null, /^正規表現の照合が深くなりすぎました（文字列が長すぎます）$/, () => 'maximum recursion depth exceeded while matching a regular expression (the string is too long)'],
   [null, /^正規表現の (.+) はまだ対応していません$/,              (w) => `${w} in regular expressions is not supported yet`],

@@ -11,11 +11,8 @@ import { BUILTINS, getAttr } from '../builtins.js';
 const def = (name, fn) => { fn.pyName = name; return fn; };
 
 /** 引数の数（CPython の operator の文面） */
-function arity(name, args, n, loc) {
-  if (args.length !== n) throw new PyError('TypeError', `${name} の引数は ${n} 個です（${args.length} 個渡されました）`, loc);
-}
-const op2 = (name, f) => def(name, (args, _k, ctx) => { arity(name, args, 2, ctx.loc); return f(args[0], args[1], ctx.loc); });
-const op1 = (name, f) => def(name, (args, _k, ctx) => { arity(name, args, 1, ctx.loc); return f(args[0], ctx.loc); });
+const op2 = (name, f) => def(name, (args, _k, ctx) => f(args[0], args[1], ctx.loc));
+const op1 = (name, f) => def(name, (args, _k, ctx) => f(args[0], ctx.loc));
 
 class Getter {
   constructor(kind, items, kwargs = {}) { this.kind = kind; this.items = items; this.kwargs = kwargs; }
@@ -42,12 +39,8 @@ class Getter {
 
 export function makeOperatorModule() {
   return {
-    itemgetter: def('itemgetter', (args, _k, ctx) => {
-      if (!args.length) throw new PyError('TypeError', 'itemgetter の引数は 1 個です（0 個渡されました）', ctx.loc);
-      return new Getter('itemgetter', args);
-    }),
+    itemgetter: def('itemgetter', (args) => new Getter('itemgetter', args)),
     attrgetter: def('attrgetter', (args, _k, ctx) => {
-      if (!args.length) throw new PyError('TypeError', 'attrgetter の引数は 1 個です（0 個渡されました）', ctx.loc);
       if (!args.every(isStr)) throw new PyError('TypeError', 'attrgetter の属性の名前は文字列にします', ctx.loc);
       return new Getter('attrgetter', args);
     }),

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- 反映済み: ADR-048 -->
+<!-- 反映済み: ADR-050 -->
 
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
@@ -60,6 +60,8 @@ PyVisualizer/
 │   ├── threads.js・race.js   # スレッドのスケジューラー（止まる所でだけ切り替える・仮の時計・デッドロックの検出）とデータ競合の候補（ベクトル時計）。JavaVisualizer の写し（ADR-048）。モジュールは lib/threading.js（段階 2 の Event・Condition・Semaphore も）・lib/queue.js・lib/futures.js（concurrent.futures）
 │   ├── lib/                  # math 以外のモジュール：random.js（CPython と同じ MT19937）・datetime.js（datetime・time）・collections.js（collections・copy・statistics・string）。ADR-013。classlib.js（enum・dataclasses・abc。ADR-021。IntEnum・StrEnum は ADR-024、class C(str, Enum) は ADR-029）。heapq.js（ADR-013 の追記）・itertools.js・functools.js（lru_cache・partial は呼び出しを任される「呼べる物」。cached_property は ADR-026、singledispatch は ADR-030、singledispatchmethod は ADR-033）・typing.js（型の値 PyTypeExpr と __future__。ADR-022）。namedtuple.js（名前付きタプル：tuple にクラスの印 pyCls を付けた値。ADR-023）。json.js（dumps・loads・JSONDecodeError。ADR-040）・re.js と re-core.js（正規表現。re-core.js は CPython の re/_parser.py の写しとバックトラックの照合。ADR-041）。sys.js（標準入出力・exit・setrecursionlimit。ADR-044）・bisect.js と operator.js（ADR-045）
 │   ├── dir-names.js          # dir() の名前の表（CPython 3.12 の dir(object())・組み込みの型・例外。ADR-036）
+│   ├── signatures.js         # 組み込み関数・メソッドの引数の決まりの表と照合（多い・足りない・知らない名前・まだ使わない引数。ADR-049）。関数を足したら 1 行書く
+│   ├── text.js               # 文字列の切り分け・検索（split・rsplit・splitlines・find など）の計算
 │   ├── messages-en.js        # エラーメッセージの英語化（日本語の文型 → CPython と同じ英語。ADR-010）
 │   └── py-debugger.js        # PyDebugger（TraceDebugger の派生、PY_NODE_CATEGORIES。流れのあるトレースの「人」の停止点を足す（ADR-018）。debugger-adapter.js が使う名前でも export）
 ├── src/lib/                  # インタープリター単体（py-interpreter）の入口（ADR-019）：py-interpreter.js（約束する export だけ。投げない run・createDebugger・traceToJSON）・to-json.js（値の JSON の形・切り離した repr）・version.js（版）

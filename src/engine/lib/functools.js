@@ -11,7 +11,7 @@ import {
   PyError, iterate, makeTuple, isTuple, makeDict, dictHas, dictGet, dictSet, dictDelete, truthy, pyEq, richCompare, repr, num, isInt, isBool,
   typeName, NOT_IMPLEMENTED, snapshotOf,
 } from '../values.js';
-import { PyClass, ObjectClass, makeInstance, classLookup, isClass, isInstance } from '../objects.js';
+import { PyClass, ObjectClass, makeInstance, classLookup, isClass, isInstance, isCallable } from '../objects.js';
 import { BUILTINS } from '../builtins.js';
 import { resolveFirstAnnotation } from '../interpreter.js';
 
@@ -85,7 +85,6 @@ function maxsizeArg(v, loc) {
   return Math.max(0, num(v));
 }
 
-const isCallableValue = (v) => typeof v === 'function' || v?.__type__ === 'JSFunction' || isClass(v) || typeof v?.pyCallG === 'function';
 
 // ── partial ──────────────────────────────────────────────────────────────────
 
@@ -123,9 +122,6 @@ export class PyCachedProperty {
   pyGetAttr(name) {
     return name === 'func' ? this.fn : undefined;
   }
-}
-function argCountOne(name, args, loc) {
-  if (args.length !== 1) throw new PyError('TypeError', `${name}() の引数は 1 個ですが、${args.length} 個渡されました`, loc);
 }
 export const isCachedProperty = (v) => v instanceof PyCachedProperty;
 
@@ -296,7 +292,6 @@ function cmpToKey(args, _k, ctx) {
 
 export const makeFunctoolsModule = () => ({
   reduce: def('reduce', (args, _k, ctx) => {
-    if (args.length < 2 || args.length > 3) throw new PyError('TypeError', `reduce() の引数は 2〜3 個ですが、${args.length} 個渡されました`, ctx.loc);
     const it = iterate(args[1], ctx.loc);
     let acc;
     if (args.length === 3) acc = args[2];
@@ -311,13 +306,13 @@ export const makeFunctoolsModule = () => ({
   // partialmethod は今は扱わない（2026-12-14、田中さん。ImportError より分かりやすくする。ADR-044）
   partialmethod: def('partialmethod', (_a, _k, ctx) => { throw new PyError('NotImplemented', 'functools.partialmethod はまだ対応していません', ctx.loc); }),
   partial: def('partial', (args, kwargs, ctx) => {
-    if (!args.length || !isCallableValue(args[0])) throw new PyError('TypeError', 'partial() の最初の引数には関数を渡します', ctx.loc);
+    if (!args.length || !isCallable(args[0])) throw new PyError('TypeError', 'partial() の最初の引数には関数を渡します', ctx.loc);
     return new PyPartial(args[0], args.slice(1), { ...kwargs });
   }),
   // @lru_cache・@lru_cache()・@lru_cache(maxsize=…)
-  lru_cache: def('lru_cache', (args, kwargs, ctx) => {
-    if (args.length === 1 && isCallableValue(args[0]) && !Object.keys(kwargs).length) return new PyLruWrapper(args[0], 128);
-    const maxsize = maxsizeArg(kwargs.maxsize !== undefined ? kwargs.maxsize : args.length ? args[0] : 128, ctx.loc);
+  lru_cache: def('lru_cache', (args, _k, ctx) => {
+    if (isCallable(args[0])) return new PyLruWrapper(args[0], 128);
+    const maxsize = maxsizeArg(args[0] === undefined ? 128 : args[0], ctx.loc);
     return def('decorating_function', ([fn]) => new PyLruWrapper(fn, maxsize));
   }),
   cache: def('cache', ([fn]) => new PyLruWrapper(fn, null)),
@@ -328,16 +323,13 @@ export const makeFunctoolsModule = () => ({
     }
     return wrapper;
   })),
-  cached_property: def('cached_property', (args, _k, ctx) => {
-    argCountOne('cached_property', args, ctx.loc);   // 呼べるかは、引いたときに確かめる（CPython と同じ）
+  cached_property: def('cached_property', (args, _k, ctx) => {   // 呼べるかは、引いたときに確かめる（CPython と同じ）
     return new PyCachedProperty(args[0]);
   }),
   singledispatch: def('singledispatch', (args, _k, ctx) => {
-    argCountOne('singledispatch', args, ctx.loc);
     return new PySingleDispatch(args[0]);
   }),
   singledispatchmethod: def('singledispatchmethod', (args, _k, ctx) => {
-    argCountOne('singledispatchmethod', args, ctx.loc);
     if (args[0]?.__type__ === 'PyClassMethod' || args[0]?.__type__ === 'PyStaticMethod') {
       throw new PyError('NotImplemented', 'singledispatchmethod を classmethod・staticmethod に重ねる形はまだ対応していません', ctx.loc);
     }

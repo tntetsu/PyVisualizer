@@ -8,6 +8,8 @@
  */
 import { PyError, PyIterator, iterate, makeTuple, truthy, pyEq, repr, num, isInt, isBool, isNum, typeName, snapshotOf } from '../values.js';
 
+import { sign } from '../signatures.js';   // 引数の決まり（ADR-049）
+
 const def = (name, fn) => { fn.pyName = name; return fn; };
 const iterOf = (kind, src) => new PyIterator(`itertools.${kind}`, [], src);
 /**
@@ -26,12 +28,6 @@ function withSnapshot(it, text) {
 const eqBool = (a, b) => a === b || pyEq(a, b);
 
 /** 引数の数（CPython の文面に近い日本語。英語は messages-en.js） */
-function count(name, args, min, max, loc) {
-  if (args.length < min || args.length > max) {
-    const want = min === max ? `${min} 個` : `${min}〜${max} 個`;
-    throw new PyError('TypeError', `${name}() の引数は ${want}ですが、${args.length} 個渡されました`, loc);
-  }
-}
 
 /** 0 以上の整数（None なら null）。islice の位置・個数 */
 function index(v, what, loc) {
@@ -85,8 +81,7 @@ function* permIndices(n, r) {
 
 /** groupby（CPython の itertools のドキュメントの同等のコードと同じ手順。外側を進めると、前のグループは空になる） */
 function groupby(args, kwargs, ctx) {
-  count('groupby', args, 1, 2, ctx.loc);
-  const keyFn = kwargs.key ?? args[1] ?? null;
+  const keyFn = args[1] ?? null;
   const it = iterate(args[0], ctx.loc);
   const NONE = {};   // まだ値のない印（CPython の object()）
   const st = { tgt: NONE, curr: NONE, value: undefined, id: null };
@@ -121,7 +116,6 @@ function groupby(args, kwargs, ctx) {
  * 共有の控え（buffer）に入れ、それぞれのイテレーターは自分の位置から読む。いちばん遅いイテレーターが読んだ所より前は捨てる
  */
 function tee(args, _k, ctx) {
-  count('tee', args, 1, 2, ctx.loc);
   const n = args.length > 1 ? args[1] : 2;
   if (!(isInt(n) || isBool(n))) throw new PyError('TypeError', `tee() の n には整数が必要です（${typeName(n)} が渡されました）`, ctx.loc);
   if (num(n) < 0) throw new PyError('ValueError', 'tee() の n は 0 以上の整数です', ctx.loc);
@@ -150,17 +144,15 @@ const chainOf = (sources, ctx) => iterOf('chain', (function* () { for (const s o
 
 const chain = def('chain', (args, _k, ctx) => chainOf(args, ctx));
 chain.pyAttrs = {
-  from_iterable: def('from_iterable', (args, _k, ctx) => {
-    count('chain.from_iterable', args, 1, 1, ctx.loc);
+  from_iterable: sign(def('from_iterable', (args, _k, ctx) => {
     const outer = iterate(args[0], ctx.loc);
     return iterOf('chain', (function* () { for (const s of outer) yield* iterate(s, ctx.loc); })());
-  }),
+  }), 'itertools.chain', 'from_iterable'),
 };
 
 export const makeItertoolsModule = () => ({
   count: def('count', (args, kwargs, ctx) => {
-    count('count', args, 0, 2, ctx.loc);
-    const start = kwargs.start ?? args[0] ?? 0, step = kwargs.step ?? args[1] ?? 1;
+    const start = args[0] ?? 0, step = args[1] ?? 1;
     for (const v of [start, step]) if (!isNum(v)) throw new PyError('TypeError', `count() には数を渡します（${typeName(v)} が渡されました）`, ctx.loc);
     let cur = start;
     const it = iterOf('count', (function* () { for (;;) { const v = cur; cur = ctx.binop('+', cur, step); yield v; } })());
@@ -168,7 +160,6 @@ export const makeItertoolsModule = () => ({
     return withSnapshot(it, () => (stepIsOne ? `count(${repr(cur)})` : `count(${repr(cur)}, ${repr(step)})`));
   }),
   cycle: def('cycle', (args, _k, ctx) => {
-    count('cycle', args, 1, 1, ctx.loc);
     const src = iterate(args[0], ctx.loc);
     return iterOf('cycle', (function* () {
       const saved = [];
@@ -178,16 +169,14 @@ export const makeItertoolsModule = () => ({
     })());
   }),
   repeat: def('repeat', (args, kwargs, ctx) => {
-    count('repeat', args, 1, 2, ctx.loc);
     const obj = args[0];
-    const times = kwargs.times ?? args[1] ?? null;
+    const times = args[1] ?? null;
     let left = times === null ? null : Math.max(0, num(times));
     const it = iterOf('repeat', (function* () { while (left === null || left > 0) { if (left !== null) left--; yield obj; } })());
     return withSnapshot(it, () => (left === null ? `repeat(${repr(obj)})` : `repeat(${repr(obj)}, ${left})`));
   }),
   accumulate: def('accumulate', (args, kwargs, ctx) => {
-    count('accumulate', args, 1, 2, ctx.loc);
-    const fn = kwargs.func ?? args[1] ?? null;
+    const fn = args[1] ?? null;
     const hasInitial = Object.prototype.hasOwnProperty.call(kwargs, 'initial') && kwargs.initial !== null;
     const src = iterate(args[0], ctx.loc);
     return iterOf('accumulate', (function* () {
@@ -201,7 +190,6 @@ export const makeItertoolsModule = () => ({
     })());
   }),
   batched: def('batched', (args, _k, ctx) => {
-    count('batched', args, 2, 2, ctx.loc);
     const n = num(args[1]);
     if (n < 1) throw new PyError('ValueError', 'batched() の n には 1 以上の数を書きます', ctx.loc);
     const src = iterate(args[0], ctx.loc);
@@ -217,7 +205,6 @@ export const makeItertoolsModule = () => ({
   }),
   chain,
   compress: def('compress', (args, _k, ctx) => {
-    count('compress', args, 2, 2, ctx.loc);
     const data = iterate(args[0], ctx.loc), sel = iterate(args[1], ctx.loc);
     return iterOf('compress', (function* () {
       for (;;) {
@@ -228,7 +215,6 @@ export const makeItertoolsModule = () => ({
     })());
   }),
   dropwhile: def('dropwhile', (args, _k, ctx) => {
-    count('dropwhile', args, 2, 2, ctx.loc);
     const src = iterate(args[1], ctx.loc);
     return iterOf('dropwhile', (function* () {
       let dropping = true;
@@ -240,19 +226,16 @@ export const makeItertoolsModule = () => ({
     })());
   }),
   takewhile: def('takewhile', (args, _k, ctx) => {
-    count('takewhile', args, 2, 2, ctx.loc);
     const src = iterate(args[1], ctx.loc);
     return iterOf('takewhile', (function* () { for (const v of src) { if (!truthy(ctx.call(args[0], [v]))) return; yield v; } })());
   }),
   filterfalse: def('filterfalse', (args, _k, ctx) => {
-    count('filterfalse', args, 2, 2, ctx.loc);
     const src = iterate(args[1], ctx.loc);
     return iterOf('filterfalse', (function* () { for (const v of src) if (!truthy(args[0] === null ? v : ctx.call(args[0], [v]))) yield v; })());
   }),
   groupby: def('groupby', groupby),
   tee: def('tee', tee),
   islice: def('islice', (args, _k, ctx) => {
-    count('islice', args, 2, 4, ctx.loc);
     let start = 0, stop, step = 1;
     if (args.length === 2) stop = index(args[1], 'stop', ctx.loc);
     else {
@@ -280,7 +263,6 @@ export const makeItertoolsModule = () => ({
     })());
   }),
   pairwise: def('pairwise', (args, _k, ctx) => {
-    count('pairwise', args, 1, 1, ctx.loc);
     const src = iterate(args[0], ctx.loc);
     return iterOf('pairwise', (function* () {
       let r = src.next();
@@ -290,7 +272,6 @@ export const makeItertoolsModule = () => ({
     })());
   }),
   starmap: def('starmap', (args, _k, ctx) => {
-    count('starmap', args, 2, 2, ctx.loc);
     const src = iterate(args[1], ctx.loc);
     return iterOf('starmap', (function* () { for (const row of src) yield ctx.call(args[0], [...iterate(row, ctx.loc)]); })());
   }),
@@ -332,24 +313,19 @@ export const makeItertoolsModule = () => ({
     })());
   }),
   permutations: def('permutations', (args, kwargs, ctx) => {
-    count('permutations', args, 1, 2, ctx.loc);
     const pool = [...iterate(args[0], ctx.loc)];
-    const rv = kwargs.r ?? args[1] ?? null;
+    const rv = args[1] ?? null;
     const r = rv === null ? pool.length : rArg(rv, ctx.loc);
     return iterOf('permutations', (function* () { for (const idx of permIndices(pool.length, r)) yield makeTuple(idx.map(i => pool[i])); })());
   }),
   combinations: def('combinations', (args, kwargs, ctx) => {
-    const rv = kwargs.r ?? args[1];
-    if (rv === undefined) throw new PyError('TypeError', 'combinations() には r（組の長さ）を渡します', ctx.loc);
     const pool = [...iterate(args[0], ctx.loc)];
-    const r = rArg(rv, ctx.loc);
+    const r = rArg(args[1], ctx.loc);
     return iterOf('combinations', (function* () { for (const idx of combIndices(pool.length, r, false)) yield makeTuple(idx.map(i => pool[i])); })());
   }),
   combinations_with_replacement: def('combinations_with_replacement', (args, kwargs, ctx) => {
-    const rv = kwargs.r ?? args[1];
-    if (rv === undefined) throw new PyError('TypeError', 'combinations_with_replacement() には r（組の長さ）を渡します', ctx.loc);
     const pool = [...iterate(args[0], ctx.loc)];
-    const r = rArg(rv, ctx.loc);
+    const r = rArg(args[1], ctx.loc);
     return iterOf('combinations_with_replacement', (function* () { for (const idx of combIndices(pool.length, r, true)) yield makeTuple(idx.map(i => pool[i])); })());
   }),
 });

@@ -50,8 +50,8 @@ export const COUNTER_METHODS = {
     return (n === null ? all : all.slice(0, Math.max(0, num(n)))).map(kv => makeTuple(kv));
   },
   elements: (c) => dictEntries(c).flatMap(([k, n]) => Array(Math.max(0, num(n))).fill(k)),
-  update: (c, [src], kwargs, ctx) => { counterAdd(c, src, 1, ctx.loc); for (const [k, n] of Object.entries(kwargs)) counterAdd(c, makeCounter(null, { [k]: n }), 1, ctx.loc); return null; },
-  subtract: (c, [src], _k, ctx) => { counterAdd(c, src, -1, ctx.loc); return null; },
+  update: (c, [src], kwargs, ctx) => { counterAdd(c, src, 1, ctx.loc); counterAdd(c, makeCounter(null, kwargs), 1, ctx.loc); return null; },
+  subtract: (c, [src], kwargs, ctx) => { counterAdd(c, src, -1, ctx.loc); counterAdd(c, makeCounter(null, kwargs), -1, ctx.loc); return null; },
   total: (c) => dictEntries(c).reduce((s, [, n]) => intOp('+', s, n), 0),
 };
 
@@ -128,8 +128,8 @@ export const DefaultDictType = defType('defaultdict', (args, kwargs, ctx) => {
   for (const [k, v] of Object.entries(kwargs)) dictSet(d, k, v, ctx.loc);
   return d;
 });
-export const DequeType = defType('deque', (args, kwargs, ctx) => {
-  const maxlen = args[1] ?? kwargs.maxlen ?? null;
+export const DequeType = defType('deque', (args, _k, ctx) => {
+  const maxlen = args[1] ?? null;
   return makeDeque(args[0] === undefined ? [] : [...iterate(args[0], ctx.loc)], maxlen === null ? null : num(maxlen));
 });
 
@@ -209,7 +209,7 @@ function floatToFrac(x) {
   if (!Number.isFinite(x)) throw new PyError('ValueError', '有限でない数は statistics で使えません', null);
   return frac(...floatToRatio(x));
 }
-const toFrac = (v) => (isFloat(v) ? floatToFrac(v.v) : [BigInt(num(v)), 1n]);
+const toFrac = (v) => (isFloat(v) ? floatToFrac(v.v) : [BigInt(v), 1n]);   // 整数は小数に直さない（大きな整数の桁を落とさない）
 /** 有理数を最も近い小数にする */
 const fracToFloat = ([n, d]) => ratioToFloat(n, d);
 

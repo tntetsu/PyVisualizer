@@ -40,11 +40,21 @@ export class PyFloat {
 
 export class PyRange {
   constructor(start, stop, step) { this.start = start; this.stop = stop; this.step = step; Object.freeze(this); }
+  /** 安全な整数の範囲を超える値（BigInt）を含むか */
+  get isBig() { return [this.start, this.stop, this.step].some(v => typeof v === 'bigint'); }
+  /** 個数（正確な整数。2**53 を超えれば BigInt）。len() はこれで上限を調べる */
+  get exactLength() {
+    if (!this.isBig) return this.length;
+    const [a, b, s] = [this.start, this.stop, this.step].map(BigInt);
+    const n = s > 0n ? (b - a + s - 1n) / s : (a - b - s - 1n) / -s;
+    return n > 0n ? normInt(n) : 0;
+  }
   get length() {
+    if (this.isBig) return Number(this.exactLength);
     const n = Math.ceil((this.stop - this.start) / this.step);
     return Math.max(0, n);
   }
-  at(i) { return this.start + i * this.step; }
+  at(i) { return this.isBig ? intOp('+', this.start, intOp('*', i, this.step)) : this.start + i * this.step; }
   toString() { return this.step === 1 ? `range(${this.start}, ${this.stop})` : `range(${this.start}, ${this.stop}, ${this.step})`; }
 }
 
@@ -378,6 +388,12 @@ function intCmp(a, b) {
   return A < B ? -1 : A > B ? 1 : 0;
 }
 
+/** 整数と小数・小数どうしの比較。整数を小数に直さず、数としてそのまま比べる（2**53 + 1 と 2.0**53 は等しくない。NaN は比べられない） */
+function realCmp(a, b) {
+  const [x, y] = [a, b].map(v => (typeof v === 'bigint' ? v : num(v)));   // JS の < > は BigInt と number を正確に比べる
+  return x < y ? -1 : x > y ? 1 : Number.isNaN(x) || Number.isNaN(y) ? NaN : 0;
+}
+
 // ── dict ──────────────────────────────────────────────────────────────────────
 
 let funcIds = new WeakMap();
@@ -423,7 +439,8 @@ function keyInfo(k, loc) {
     if (x === null || x === undefined) return 'N';
     if (isNum(x)) {
       const v = isFloat(x) ? x.v : isBool(x) ? (x ? 1 : 0) : x;
-      return `n:${String(v)}`;
+      // 整数に等しい大きな小数は、その整数と同じキー（2**70 と 2.0**70 は同じ。CPython と同じ）
+      return `n:${isFloat(x) && Number.isInteger(v) && !Number.isSafeInteger(v) ? BigInt(v) : String(v)}`;
     }
     if (isStr(x)) return `s:${x}`;
     if (isTuple(x)) return `t:(${x.map(h).join(',')})`;
@@ -758,7 +775,7 @@ export function pyEq(a, b) {
   }
   if (isNum(a) && isNum(b)) {
     if (!isFloat(a) && !isFloat(b)) return intCmp(a, b) === 0;
-    return num(a) === num(b);
+    return realCmp(a, b) === 0;
   }
   if (a === null || b === null || a === undefined || b === undefined) return (a ?? null) === (b ?? null);
   if (isStr(a) || isStr(b)) return a === b;
@@ -819,7 +836,7 @@ export function pyCmp(a, b, op, loc) {
   }
   if (isNum(a) && isNum(b)) {
     if (!isFloat(a) && !isFloat(b)) return intCmp(a, b);
-    return num(a) - num(b);
+    return realCmp(a, b);
   }
   if (isStr(a) && isStr(b)) return a < b ? -1 : a > b ? 1 : 0;
   if (a instanceof PySlice && b instanceof PySlice) return pyCmp(makeTuple([a.start, a.stop, a.step]), makeTuple([b.start, b.stop, b.step]), op, loc);   // (start, stop, step) の組で比べる（CPython と同じ。ADR-038）
@@ -906,7 +923,12 @@ export function contains(container, item, loc) {
   if (isClass(container) && container.enumMembers) return container.enumMembers.some(m => m === item || pyEq(m.attrs.value, item));
   if (isSet(container)) return setHas(container, item, loc);
   if (container instanceof PyRange) {
-    if (!isNum(item) || typeof item === 'bigint') return false;
+    if (!isNum(item)) return false;
+    if (typeof item === 'bigint' || container.isBig) {
+      if (isFloat(item) && !Number.isInteger(item.v)) return false;
+      const d = BigInt(isFloat(item) ? item.v : big(item)) - BigInt(container.start), s = BigInt(container.step);
+      return d % s === 0n && d / s >= 0n && d / s < BigInt(container.exactLength);
+    }
     const x = num(item);
     if (!Number.isInteger(x)) return false;
     const i = (x - container.start) / container.step;

@@ -228,7 +228,7 @@ export class PyFuture {
       case 'cancelled': return def(`${this.pyTypeName}.cancelled`, () => self.cancelled());
       case 'result': return def(`${this.pyTypeName}.result`, (_a, _k, ctx) => self.resultOrThrow(ctx.loc));
       case 'exception': return def(`${this.pyTypeName}.exception`, (_a, _k, ctx) => self.exception(ctx.loc));
-      case 'cancel': return def(`${this.pyTypeName}.cancel`, (args, kw) => self.cancel(kw.msg ?? args[0] ?? null));
+      case 'cancel': return def(`${this.pyTypeName}.cancel`, (args) => self.cancel(args[0] ?? null));
       case 'set_result': return def(`${this.pyTypeName}.set_result`, (args, _k, ctx) => { self.setResult(args[0] ?? null, ctx.loc); return null; });
       case 'add_done_callback': return def(`${this.pyTypeName}.add_done_callback`, (args) => {
         const fn = args[0];
@@ -531,8 +531,8 @@ function asCompleted(rt, aws, loc) {
 /** asyncio.sleep(delay, result=None) */
 function sleep(args, kwargs, ctx) {
   const rt = ctx.rt, loc = ctx.loc;
-  const delay = numArg(args[0] ?? kwargs.delay ?? 0, 'sleep', loc);
-  const result = args[1] ?? kwargs.result ?? null;
+  const delay = numArg(args[0] ?? 0, 'sleep', loc);
+  const result = args[1] ?? null;
   return hooks.makeNative(rt, 'sleep', `sleep(${repr(args[0] ?? 0)})`, (function* () {
     if (delay <= 0) {
       yield hooks.pause(null);   // 1 回だけ待ち行列の後ろに回る
@@ -877,8 +877,8 @@ export const makeAsyncioModule = () => ({
   create_task: def('create_task', (args, kwargs, ctx) => createTask(ctx.rt, runningLoop(ctx.rt, ctx.loc), args[0], kwargs.name ?? null, ctx.loc)),
   ensure_future: def('ensure_future', (args, _k, ctx) => ensureFuture(ctx.rt, runningLoop(ctx.rt, ctx.loc), args[0], ctx.loc)),
   gather: def('gather', (args, kwargs, ctx) => gather(ctx.rt, runningLoop(ctx.rt, ctx.loc), args, !!kwargs.return_exceptions, ctx.loc)),
-  wait_for: def('wait_for', (args, kwargs, ctx) => {
-    const aw = args[0], timeout = timeoutArg(args.length > 1 ? args[1] : kwargs.timeout, 'wait_for', ctx.loc);
+  wait_for: def('wait_for', (args, _k, ctx) => {
+    const aw = args[0], timeout = timeoutArg(args[1], 'wait_for', ctx.loc);
     return hooks.makeNative(ctx.rt, 'wait_for', 'wait_for()', waitForBody(ctx.rt, aw, timeout, ctx.loc));
   }),
   as_completed: def('as_completed', (args, kwargs, ctx) => {
@@ -888,8 +888,8 @@ export const makeAsyncioModule = () => ({
     return asCompleted(ctx.rt, [...iterate(args[0], ctx.loc)], ctx.loc);
   }),
   current_task: def('current_task', (_a, _k, ctx) => runningLoop(ctx.rt, ctx.loc).current),
-  Queue: asyncType('Queue', (args, kwargs, ctx) => {
-    const m = args[0] ?? kwargs.maxsize ?? 0;
+  Queue: asyncType('Queue', (args, _k, ctx) => {
+    const m = args[0] ?? 0;
     if (!isInt(m)) throw new PyError('TypeError', `Queue の maxsize には整数を渡します（${repr(m)} が渡されました）`, ctx.loc);
     return new PyQueue(ctx.rt, Number(m));
   }),

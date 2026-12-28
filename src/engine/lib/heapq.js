@@ -11,11 +11,6 @@ const def = (name, fn) => { fn.pyName = name; return fn; };
 const lt = (a, b, loc) => richCompare(a, b, '<', loc);
 
 /** 引数の数（CPython の _heapq の文面） */
-function arity(name, args, n, loc) {
-  if (args.length === n) return;
-  if (n === 1) throw new PyError('TypeError', `_heapq.${name}() の引数は 1 つです（${args.length} 個渡されました）`, loc);
-  throw new PyError('TypeError', `${name}() の引数は ${n} つです（${args.length} 個渡されました）`, loc);
-}
 function needList(name, heap, loc, one) {
   if (isList(heap)) return heap;
   throw new PyError('TypeError', `${name}() の${one ? '' : '最初の'}引数にはリストを渡します（${typeName(heap)} が渡されました）`, loc);
@@ -50,9 +45,9 @@ export function siftup(heap, pos, loc) {
 }
 
 /** 並べ替えて n 個（同じ値は元の順。reverse は CPython の sorted と同じく、逆にして並べてまた逆にする） */
-function topN(args, kwargs, ctx, reverse) {
+function topN(args, ctx, reverse) {
   const n = num(args[0]);
-  const keyFn = kwargs.key ?? null;
+  const keyFn = args[2] ?? null;
   const keyed = [...iterate(args[1], ctx.loc)].map(v => ({ v, k: keyFn === null ? v : ctx.call(keyFn, [v]) }));
   if (reverse) keyed.reverse();
   keyed.sort((a, b) => (lt(a.k, b.k, ctx.loc) ? -1 : lt(b.k, a.k, ctx.loc) ? 1 : 0));
@@ -89,14 +84,12 @@ function merge(args, kwargs, ctx) {
 
 export const makeHeapqModule = () => ({
   heappush: def('heappush', (args, _k, ctx) => {
-    arity('heappush', args, 2, ctx.loc);
     const heap = needList('heappush', args[0], ctx.loc, false);
     heap.push(args[1]);
     siftdown(heap, 0, heap.length - 1, ctx.loc);
     return null;
   }),
   heappop: def('heappop', (args, _k, ctx) => {
-    arity('heappop', args, 1, ctx.loc);
     const heap = needList('heappop', args[0], ctx.loc, true);
     if (!heap.length) throw emptyHeap(ctx.loc);
     const last = heap.pop();
@@ -107,13 +100,11 @@ export const makeHeapqModule = () => ({
     return top;
   }),
   heapify: def('heapify', (args, _k, ctx) => {
-    arity('heapify', args, 1, ctx.loc);
     const heap = needList('heapify', args[0], ctx.loc, true);
     for (let i = (heap.length >> 1) - 1; i >= 0; i--) siftup(heap, i, ctx.loc);
     return null;
   }),
   heapreplace: def('heapreplace', (args, _k, ctx) => {
-    arity('heapreplace', args, 2, ctx.loc);
     const heap = needList('heapreplace', args[0], ctx.loc, false);
     if (!heap.length) throw emptyHeap(ctx.loc);
     const top = heap[0];
@@ -122,7 +113,6 @@ export const makeHeapqModule = () => ({
     return top;
   }),
   heappushpop: def('heappushpop', (args, _k, ctx) => {
-    arity('heappushpop', args, 2, ctx.loc);
     const heap = needList('heappushpop', args[0], ctx.loc, false);
     let item = args[1];
     if (heap.length && lt(heap[0], item, ctx.loc)) {
@@ -131,7 +121,7 @@ export const makeHeapqModule = () => ({
     }
     return item;
   }),
-  nlargest: def('nlargest', (args, kwargs, ctx) => topN(args, kwargs, ctx, true)),
-  nsmallest: def('nsmallest', (args, kwargs, ctx) => topN(args, kwargs, ctx, false)),
+  nlargest: def('nlargest', (args, _k, ctx) => topN(args, ctx, true)),
+  nsmallest: def('nsmallest', (args, _k, ctx) => topN(args, ctx, false)),
   merge: def('merge', merge),
 });

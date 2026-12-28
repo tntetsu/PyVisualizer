@@ -16,7 +16,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.23.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.24.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 [GitHub の Release](https://github.com/tntetsu/PyVisualizer/releases) から `py-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './py-interpreter-0.1.23.js';
+import { run } from './py-interpreter-0.1.24.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 Release の `py-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node py-interpreter-cli-0.1.23.mjs program.py                  # 出力を表示する
-node py-interpreter-cli-0.1.23.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
-node py-interpreter-cli-0.1.23.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
+node py-interpreter-cli-0.1.24.mjs program.py                  # 出力を表示する
+node py-interpreter-cli-0.1.24.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
+node py-interpreter-cli-0.1.24.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -72,7 +72,7 @@ node py-interpreter-cli-0.1.23.mjs program.py --trace out.json # トレースを
 | `repr(value)` | Python の `repr()` と同じ文字列 |
 | `typeName(value)` | Python の `type(x).__name__` と同じ文字列 |
 | `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
-| `VERSION` | 版（`'0.1.23'`） |
+| `VERSION` | 版（`'0.1.24'`） |
 | `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、PyVisualizer のコミット） |
 
 ### run(source, options?)
@@ -300,6 +300,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | 版 | 日付 | 内容 |
 |---|---|---|
+| 0.1.24 | 2026-12-28 | 組み込みの関数・メソッドが、受け取った引数を黙って捨てないようにした（[ADR-049](adr/ADR-049-builtin-arguments.md)）：`split` の回数・`splitlines(keepends)`・`find` や `startswith` の範囲・`min`／`max` の `default`・`zip(strict=True)`・`print(file=…)` などに対応し、CPython にない引数は同じ `TypeError`、まだ使わない引数は `NotImplemented` にする。`str.rsplit`。`__call__` を持つクラスのインスタンスを関数のように呼べる（[ADR-050](adr/ADR-050-call-dunder.md)）。大きな整数の `pow`（3 引数）・`round`・`range`・`enumerate`・`math.log`・小数との比較を正確にした。小数にできないほど大きな整数の計算は `inf` ではなく `OverflowError`。`90.` のような小数点で終わる小数。関数ごとに字下げがタブと空白で違うプログラム。値の JSON の `range` の端は、安全な整数の範囲を超えたら `{"type": "int", "value": "…"}` |
 | 0.1.23 | 2026-12-15 | `threading` に `Event`・`Condition`・`Semaphore`・`BoundedSemaphore`、`queue`（`Queue`・`LifoQueue`・`PriorityQueue`・`Empty`・`Full`）、`concurrent.futures`（`ThreadPoolExecutor`・`Future`・`as_completed`・`wait`。スレッドの作り方と名前は CPython と同じ手順、既定の `max_workers` は 8）を足した。`import a.b` の形の import。`str(KeyError("k"))` が CPython と同じ `'k'` に（前は `k`）。鍵のかかっていない `RLock` の repr が CPython と同じ `owner=0` に（前は `owner=None`）。`threading` モジュールの中身が増えたので、それを import したプログラムのトレースのモジュールの値が変わる。import できないモジュールの案内の一覧に `queue`・`concurrent.futures`。[ADR-048](adr/ADR-048-threads.md) の段階 2 |
 | 0.1.22 | 2026-12-15 | `threading`（`Thread`・`Lock`・`RLock`・`current_thread`・`main_thread`・`active_count`・`enumerate`）。スレッドは止まる所でだけ切り替わり（順は決まっている）、`time.sleep` は仮の時計で 0 秒なら譲る。スレッドは実行の流れ（`flow`、`flows` の種類 `thread`）になる。どのスレッドも進めないときは `error.type` が `'Deadlock'`。スレッドの中の捕まえなかった例外を出力に `level: 'warn'` で書く。取り出したメソッド（`obj.m(…)`）の再帰が CPython と同じく 1000 段まで動くようにした（前は約 550 段で `RecursionError`）。[ADR-048](adr/ADR-048-threads.md)・[ADR-015](adr/ADR-015-evaluator-trampoline.md) の追記 |
 | 0.1.21 | 2026-12-14 | `exit("文")`・`sys.exit("文")` の文を出力に `level: 'warn'` で書くようにした（CPython は標準エラーに出す。前は何も出さなかった）。エラーの文面の型の名前を、CPython と同じく C で書かれた型にモジュールの名前を付けた形にした（`datetime.date`・`datetime.time`・`datetime.timedelta`・`re.Pattern`・`re.Match`・`_io.TextIOWrapper`。前は `date` など）。`type(x).__name__`・`typeName()`・値の JSON は変わらない（`date`）。捕まえた例外の文面がトレースに写るので、その文面も変わる。[ADR-047](adr/ADR-047-exit-message-and-c-type-names.md) |

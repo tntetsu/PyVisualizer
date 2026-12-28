@@ -10,6 +10,7 @@ import {
   PyError, PyIterator, makeTuple, makeDict, dictSet, dictEntries, isInt, isBool, isStr, typeName, strRepr, mixinValue,
 } from '../values.js';
 import { PyClass, ObjectClass, EXCEPTIONS, MODULE_EXCEPTIONS, isInstance, makeInstance } from '../objects.js';
+import { signAll } from '../signatures.js';
 import {
   FLAG, parsePattern, parseTemplate, compilePattern, execute, ReError, ReOverflow, ReUnsupported,
 } from './re-core.js';
@@ -87,6 +88,7 @@ function bind(fname, names, required, args, kwargs, loc) {
   names.forEach((n, i) => { if (i < args.length) out[n] = args[i]; });
   for (const [k, v] of Object.entries(kwargs)) {
     if (!names.includes(k)) throw new PyError('TypeError', `${fname}() に ${k} という名前の引数はありません`, loc);
+    if (k in out) throw new PyError('TypeError', `${fname}() の引数 ${k} が 2 回指定されています`, loc);
     out[k] = v;
   }
   for (const n of names.slice(0, required)) {
@@ -321,6 +323,8 @@ Object.assign(MatchClass.attrs, {
     return `<re.Match object; span=(${marks[0]}, ${marks[1]}), match=${strRepr(groupValue(self, 0))}>`;
   }),
 });
+
+signAll(MatchClass.attrs, 'Match', true);   // 引数の決まり（ADR-049）
 
 // ── モジュール ────────────────────────────────────────────────────────────────
 

@@ -11,6 +11,7 @@
  * 評価器（interpreter.js）の部品は setThreadingHooks で受け取る（このファイルから interpreter.js を import しないため）。
  */
 import { noteHeapWrite } from 'js-interpreter/core';
+import { signAll } from '../signatures.js';
 import { PyError, isNum, num, isBool, isStr, typeName, snapshotOf, truthy, iterate, isDict } from '../values.js';
 import { PyClass, ObjectClass, makeInstance, makeProperty } from '../objects.js';
 
@@ -119,9 +120,9 @@ function makeThreadClass() {
       noteHeapWrite();
       return null;
     }),
-    join: genMethod('join', function* ([self, timeout = null], kwargs, h) {
+    join: genMethod('join', function* ([self, timeout = null], _kw, h) {
       const th = infoOf(self, h.loc);
-      const t = seconds(kwargs.timeout ?? timeout, 'join', h.loc);
+      const t = seconds(timeout, 'join', h.loc);
       yield* threads(h.rt, h.loc).join(th, t, h.loc);
       return null;
     }),
@@ -156,6 +157,7 @@ function makeThreadClass() {
       return self.__pyrepr ?? `<${self.cls.name}(?, initial)>`;
     }),
   });
+  signAll(cls.attrs, 'Thread', true);   // 引数の決まり（ADR-049）
   return cls;
 }
 
@@ -185,8 +187,8 @@ export class PyThreadLock {
 
   /** acquire(blocking=True, timeout=-1) */
   * acquireG(args, kwargs, loc) {
-    const blocking = truthy(kwargs.blocking ?? args[0] ?? true);
-    let timeout = seconds(kwargs.timeout ?? args[1] ?? -1, 'acquire', loc);
+    const blocking = truthy(args[0] ?? true);
+    let timeout = seconds(args[1] ?? -1, 'acquire', loc);
     if (timeout !== null && timeout < 0) {
       if (timeout !== -1) throw new PyError('ValueError', 'acquire() の timeout に使える負の数は -1（待ち続ける）だけです', loc);
       timeout = null;

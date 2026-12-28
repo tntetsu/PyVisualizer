@@ -27,7 +27,7 @@ const ERRORS = [
   ['関数の外の async for', 'async for x in y:\n    pass\n', 1, 'async for は async def の関数の中でだけ使えます'],
   ['関数の外の async with', 'async with a:\n    pass\n', 1, 'async with は async def の関数の中でだけ使えます'],
   ['関数の外の await のある内包表記', 'x = [await g for g in y]\n', 1, 'async の内包表記（中に await のある内包表記）は async def の中でだけ使えます'],
-  ['1 行の中のタブと空白', 'if x:\n \ty = 1\n', 2, 'タブと空白が混ざっています'],
+  ['1 つのブロックの中のタブと空白（同じ深さに見える）', 'def f():\n        x = 1\n\treturn x\n', 3, 'タブと空白が混ざっています'],
   ['def のコロン忘れ', 'def f()\n    return 1\n', 1, '行末に「:」がありません'],
   ['for のコロン忘れ', 'for i in range(3)\n    print(i)\n', 1, '行末に「:」がありません'],
   ['本体を同じ行に書いたコロン忘れ', 'while True pass\n', 1, '行末に「:」がありません'],

@@ -14,8 +14,10 @@ import {
 
 import {
   ObjectClass, EXCEPTIONS, isClass, isInstance, classLookup, callSpecial, makeException, PyRaise,
-  invoke, isStaticMethod, isClassMethod, isProperty, makeProperty,
+  invoke, isStaticMethod, isClassMethod, isProperty, makeProperty, isCallable,
 } from './objects.js';
+import { sign, signAll } from './signatures.js';   // 引数の決まり（ADR-049）
+import { splitText, rsplitText, splitLines, replaceText, findText, rfindText, countText, matchAt, sliceBounds } from './text.js';
 import { isModule } from './modules.js';
 import { OBJECT_DIR, TYPE_DIR, EXCEPTION_DIR } from './dir-names.js';   // dir() の名前の表（CPython 3.12。ADR-036）
 import { noteHeapWrite } from 'js-interpreter/core';   // 書き込みの追跡（ADR-016。共通コア）
@@ -48,11 +50,10 @@ function isInstanceOf(v, t, loc) {
   throw new PyError('TypeError', 'isinstance() の 2 番目の引数は、クラスか型（またはそのタプル）です', loc);
 }
 
-function argCount(name, args, min, max, loc) {
-  if (args.length < min || args.length > max) {
-    const want = min === max ? `${min} 個` : `${min}〜${max} 個`;
-    throw new PyError('TypeError', `${name}() の引数は ${want}ですが、${args.length} 個渡されました`, loc);
-  }
+/** 値としての int を正確に取り出す（調べ方と文面は toInt と同じ） */
+function exactInt(v, loc, what) {
+  const n = toInt(v, loc, what);
+  return isInt(v) ? v : n;
 }
 
 /** 位置や個数に使う int を JS の number で取り出す（大きすぎる値は近似になるが、範囲外として扱われる） */
@@ -65,6 +66,19 @@ function toInt(v, loc, what = 'int') {
 function roundHalfEven(x) {
   const r = Math.round(x);
   return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
+}
+
+/** round(整数, n)：n が負なら 10 の -n 乗の倍数に、ちょうど半分なら偶数へ（CPython と同じ） */
+function roundInt(v, n) {
+  const x = intOp('+', 0, v);
+  if (n >= 0) return x;
+  const X = BigInt(x);
+  if (-n > String(X).length) return 0;   // 桁の数より大きい丸めは 0（大きな累乗を作らない）
+  const p = 10n ** BigInt(-n), neg = X < 0n, a = neg ? -X : X;
+  let q = a / p;
+  const twice = (a % p) * 2n;
+  if (twice > p || (twice === p && q % 2n === 1n)) q += 1n;
+  return normInt(neg ? -q * p : q * p);
 }
 
 /**
@@ -101,6 +115,8 @@ function sortItems(items, kwargs, ctx) {
 function minMax(name, sign) {
   return def(name, (args, kwargs, ctx) => {
     const items = args.length === 1 ? [...iterate(args[0], ctx.loc)] : args;
+    if (args.length > 1 && kwargs.default !== undefined) throw new PyError('TypeError', `${name}() に値を 2 個以上渡すときは、default を指定できません`, ctx.loc);
+    if (items.length === 0 && kwargs.default !== undefined) return kwargs.default;
     if (items.length === 0) throw new PyError('ValueError', `${name}() に空の並びが渡されました`, ctx.loc);
     const keyFn = kwargs.key ?? null;
     let best = items[0], bestK = keyFn ? ctx.call(keyFn, [best]) : best;
@@ -343,6 +359,7 @@ export function percentFormat(fmt, args, loc, getItem = null) {
 
 /** int("ff", 16)。基数 0 は接頭辞（0x・0o・0b）から決める */
 function parseIntBase(s, base, loc) {
+  if (base !== 0 && (base < 2 || base > 36)) throw new PyError('ValueError', 'int() の基数は 2〜36 か 0 にします', loc);
   let t = s.trim().replace(/_/g, '').toLowerCase();
   const neg = t.startsWith('-');
   if (t[0] === '-' || t[0] === '+') t = t.slice(1);
@@ -353,7 +370,7 @@ function parseIntBase(s, base, loc) {
   }
   if (prefixes[base] && t.startsWith(prefixes[base])) t = t.slice(2);
   const digits = '0123456789abcdefghijklmnopqrstuvwxyz'.slice(0, base);
-  if (base < 2 || base > 36 || t === '' || [...t].some(ch => !digits.includes(ch))) {
+  if (t === '' || [...t].some(ch => !digits.includes(ch))) {
     throw new PyError('ValueError', `${repr(s)} は ${base} 進数の整数に変換できません`, loc);
   }
   let r = 0n;
@@ -463,18 +480,84 @@ const padTo = (s, w, fill, where) => {
   const left = Math.floor(n / 2) + (n & w & 1);
   return fill.repeat(left) + s + fill.repeat(n - left);
 };
-const prefixMatch = (s, x, fn) => (isTuple(x) ? x.some(p => fn(s, p)) : fn(s, x));
+
+// ── 文字列のメソッドの引数（ADR-049） ──
+/** 探す文字列（文字列でなければ TypeError。JS の indexOf は数も文字列にして探すので、黙って違う答えになる） */
+function strArg(v0, loc) {
+  const v = mixinValue(v0);   // StrEnum のメンバーも（ADR-024）
+  if (!isStr(v)) throw new PyError('TypeError', `文字列を渡します（${typeName(v)} が渡されました）`, loc);
+  return v;
+}
+/** 空でない区切り文字 */
+function sepArg(v, loc) {
+  const sep = strArg(v, loc);
+  if (sep === '') throw new PyError('ValueError', '区切り文字に空の文字列は使えません', loc);
+  return sep;
+}
+/** split・rsplit の [区切り（None は空白）, 回数（負なら制限なし）] */
+function splitArgs([sep0 = null, max = -1], loc) {
+  const sep = mixinValue(sep0);
+  if (sep !== null && !isStr(sep)) throw new PyError('TypeError', `区切り文字には文字列か None を渡します（${typeName(sep)} が渡されました）`, loc);
+  const n = toInt(max, loc);
+  return [sep === null ? null : sepArg(sep, loc), n < 0 ? Infinity : n];
+}
+/** find・count などの [探す文字列, 始まり, 終わり] */
+const findArgs = (s, [x, start = null, stop = null], loc) => [strArg(x, loc), ...boundsOf(s.length, start, stop, loc)];
+function boundsOf(n, start, stop, loc) {
+  const at = (v) => {
+    if (v === null || isInt(v) || isBool(v)) return v === null ? null : num(v);
+    throw new PyError('TypeError', 'スライスの位置には整数か None を書きます', loc);
+  };
+  return sliceBounds(n, at(start), at(stop));
+}
+function foundAt(i, x, loc) {
+  if (i < 0) throw new PyError('ValueError', `文字列の中に ${repr(x)} が見つかりません`, loc);
+  return i;
+}
+/** startswith・endswith：文字列か、文字列のタプル（どれかに合えばよい） */
+function affixMatch(name, s, [x0, start = null, stop = null], loc) {
+  const x = mixinValue(x0);
+  if (!isStr(x) && !isTuple(x)) throw new PyError('TypeError', `${name}() の最初の引数には、文字列か文字列のタプルを渡します（${typeName(x)} が渡されました）`, loc);
+  const [from, to] = boundsOf(s.length, start, stop, loc);
+  return (isStr(x) ? [x] : [...x]).some(p0 => {
+    const p = mixinValue(p0);
+    if (!isStr(p)) throw new PyError('TypeError', `${name}() のタプルには文字列だけを入れます（${typeName(p)} が入っています）`, loc);
+    return matchAt(s, p, from, to, name === 'endswith');
+  });
+}
+/** strip などの取り除く文字（None は空白） */
+function stripArg(name, v0 = null, loc) {
+  const v = mixinValue(v0);
+  if (v !== null && !isStr(v)) throw new PyError('TypeError', `${name}() の引数には文字列か None を渡します`, loc);
+  return v;
+}
+/** center・ljust・rjust の [幅, 埋める文字] */
+function padArgs([w, fill0 = ' '], loc) {
+  const fill = mixinValue(fill0);
+  if (!isStr(fill)) throw new PyError('TypeError', `埋める文字には文字列を渡します（${typeName(fill)} が渡されました）`, loc);
+  if ([...fill].length !== 1) throw new PyError('TypeError', '埋める文字は 1 文字にします', loc);
+  return [toInt(w, loc), fill];
+}
 
 export const BUILTINS = {
   print: def('print', (args, kwargs, ctx) => {
-    const sep = kwargs.sep ?? ' ';
-    const end = kwargs.end ?? '\n';
-    const text = args.map(str).join(sep === null ? ' ' : sep) + (end === null ? '\n' : end);
-    ctx.rt.recorder?.write(text);   // 改行のない出力も断片として記録する（joinConsoleLines で行にまとめられる）
+    for (const k of ['sep', 'end']) {
+      const v = mixinValue(kwargs[k] ?? null);
+      if (v !== null && !isStr(v)) throw new PyError('TypeError', `print() の ${k} には文字列か None を渡します（${typeName(v)} が渡されました）`, ctx.loc);
+    }
+    const sep = str(kwargs.sep ?? ' ');
+    const end = str(kwargs.end ?? '\n');
+    const file = kwargs.file ?? null;
+    if (file !== null) {   // file=sys.stderr など：CPython と同じく、値・区切り・終わりを 1 つずつ file.write() に渡す（ADR-049）
+      const write = getAttr(file, 'write', ctx.loc);
+      args.forEach((a, i) => { if (i) ctx.call(write, [sep]); ctx.call(write, [str(a)]); });
+      ctx.call(write, [end]);
+      return null;
+    }
+    ctx.rt.recorder?.write(args.map(str).join(sep) + end);   // 改行のない出力も断片として記録する（joinConsoleLines で行にまとめられる）
     return null;
   }),
   len: def('len', (args, _k, ctx) => {
-    argCount('len', args, 1, 1, ctx.loc);
     const v = args[0];
     if (isInstance(v)) {
       const n = callSpecial(v, '__len__');
@@ -482,26 +565,25 @@ export const BUILTINS = {
     }
     if (isStr(v) || Array.isArray(v)) return v.length;
     if (isDict(v)) return v.keys.length;
-    if (v instanceof PyRange) return v.length;
+    if (v instanceof PyRange) {
+      const n = v.exactLength;
+      if (n >= 2n ** 63n) throw new PyError('OverflowError', '長さが大きすぎます（len() は 2**63 未満の長さだけを返せます）', ctx.loc);
+      return n;
+    }
     if (isClass(v) && v.enumMembers) return v.enumMembers.length;   // 列挙型のメンバーの数（ADR-021）
     throw new PyError('TypeError', `${typeName(v)} には len() を使えません`, ctx.loc);
   }),
   range: def('range', (args, _k, ctx) => {
-    argCount('range', args, 1, 3, ctx.loc);
-    const n = args.map(a => toInt(a, ctx.loc, 'range()'));
+    const n = args.map(a => exactInt(a, ctx.loc, 'range()'));
     if (n.length === 1) return new PyRange(0, n[0], 1);
     if (n[2] === 0) throw new PyError('ValueError', 'range() の step に 0 は使えません', ctx.loc);
     return new PyRange(n[0], n[1], n[2] ?? 1);
   }),
   // slice(stop)・slice(start, stop[, step])（ADR-038）。位置の型は使うときに調べる（CPython と同じ。slice(1, 2.5) も作れる）
-  slice: defType('slice', (args, kwargs, ctx) => {
-    if (Object.keys(kwargs ?? {}).length) throw new PyError('TypeError', 'slice() はキーワード引数を受け取りません', ctx.loc);
-    if (!args.length) throw new PyError('TypeError', `slice() の引数は 1 個以上です（${args.length} 個渡されました）`, ctx.loc);
-    if (args.length > 3) throw new PyError('TypeError', `slice() の引数は 3 個までです（${args.length} 個渡されました）`, ctx.loc);
+  slice: defType('slice', (args) => {
     return args.length === 1 ? new PySlice(null, args[0], null) : new PySlice(args[0], args[1], args[2] ?? null);
   }),
   abs: def('abs', (args, _k, ctx) => {
-    argCount('abs', args, 1, 1, ctx.loc);
     if (isInstance(args[0])) { const r = callSpecial(args[0], '__abs__'); if (r !== undefined) return r; }
     if (!isNum(args[0])) throw new PyError('TypeError', `${typeName(args[0])} には abs() を使えません`, ctx.loc);
     return isFloat(args[0]) ? makeFloat(Math.abs(args[0].v)) : (num(args[0]) < 0 ? intOp('-', 0, args[0]) : intOp('+', 0, args[0]));
@@ -509,7 +591,6 @@ export const BUILTINS = {
   min: minMax('min', -1),
   max: minMax('max', 1),
   sum: def('sum', (args, _k, ctx) => {
-    argCount('sum', args, 1, 2, ctx.loc);
     let acc = args[1] ?? 0;
     // 小数になってからは、CPython 3.12 と同じく誤差を補正して足す（Neumaier の方法。sum([0.1] * 10) は 1.0）。
     // 補正するのは小数を足すときだけで、整数を足すときはそのまま（CPython と同じ）
@@ -531,24 +612,35 @@ export const BUILTINS = {
     return acc;
   }),
   sorted: def('sorted', (args, kwargs, ctx) => {
-    argCount('sorted', args, 1, 1, ctx.loc);
     return sortItems([...iterate(args[0], ctx.loc)], kwargs, ctx);
   }),
   reversed: def('reversed', (args, _k, ctx) => [...iterate(args[0], ctx.loc)].reverse()),
   // enumerate・zip・map・filter は、CPython と同じく 1 つずつ作るイテレーター（ジェネレーターや止まらないイテレーターを渡しても、
   // 要るだけ進める。ADR-018）。引数の反復の始まり（iter()）は、作った時に行う
-  enumerate: def('enumerate', (args, kwargs, ctx) => {
-    const start = num(args[1] ?? kwargs.start ?? 0);
+  enumerate: def('enumerate', (args, _k, ctx) => {
+    const start = exactInt(args[1] ?? 0, ctx.loc);
     const it = iterate(args[0], ctx.loc);
-    return new PyIterator('enumerate', [], (function* () { let i = start; for (const v of it) yield makeTuple([i++, v]); })());
+    return new PyIterator('enumerate', [], (function* () { let i = start; for (const v of it) { yield makeTuple([i, v]); i = intOp('+', i, 1); } })());
   }),
-  zip: def('zip', (args, _k, ctx) => {
+  zip: def('zip', (args, kwargs, ctx) => {
     const its = args.map(a => iterate(a, ctx.loc));
+    const strict = truthy(kwargs.strict ?? false);
+    // zip(…, strict=True)：長さが違えば ValueError（ADR-049）。i 番目が短いか長いか
+    const uneven = (i, how) => new PyError('ValueError', i === 1 ? `zip() の 2 番目の引数が、1 番目の引数より${how}です`
+      : `zip() の ${i + 1} 番目の引数が、1〜${i} 番目の引数より${how}です`, ctx.loc);
     return new PyIterator('zip', [], (function* () {
       if (!its.length) return;
       for (;;) {
         const row = [];
-        for (const it of its) { const r = it.next(); if (r.done) return; row.push(r.value); }
+        for (const [i, it] of its.entries()) {
+          const r = it.next();
+          if (r.done) {
+            if (strict && i > 0) throw uneven(i, '短い');
+            if (strict) for (let j = 1; j < its.length; j++) if (!its[j].next().done) throw uneven(j, '長い');
+            return;
+          }
+          row.push(r.value);
+        }
         yield makeTuple(row);
       }
     })());
@@ -559,6 +651,9 @@ export const BUILTINS = {
   int: defType('int', (args, _k, ctx) => {
     if (!args.length) return 0;
     const v = args[0];
+    if (args[1] !== undefined && !isStr(v)) {
+      throw new PyError('TypeError', v === undefined ? 'int() に基数だけが渡されています（文字列が要ります）' : 'int() に基数を渡すときは、最初の引数を文字列にします', ctx.loc);
+    }
     if (isBool(v)) return num(v);
     if (isInt(v)) return v;
     if (isFloat(v)) {
@@ -572,6 +667,7 @@ export const BUILTINS = {
   float: defType('float', (args, _k, ctx) => {
     if (!args.length) return makeFloat(0);
     const v = args[0];
+    if (typeof v === 'bigint' && !Number.isFinite(num(v))) throw new PyError('OverflowError', '整数が大きすぎて小数にできません', ctx.loc);
     if (isNum(v)) return makeFloat(num(v));
     if (isStr(v)) {
       // CPython が受け付ける形だけ（inf・nan・数字の間の _）。JS の Number() は '0x10' を受け付け、'inf' を受け付けない
@@ -587,7 +683,6 @@ export const BUILTINS = {
   set:   defType('set', (args, _k, ctx) => makeSet(args.length ? [...iterate(args[0], ctx.loc)] : [], ctx.loc)),
   // frozenset（ADR-039）。frozenset(frozenset) はそのものを返す（CPython と同じ）
   frozenset: defType('frozenset', (args, _k, ctx) => {
-    if (args.length > 1) throw new PyError('TypeError', `frozenset() は位置引数を 1 個までしか受け取りません（${args.length} 個渡されました）`, ctx.loc);
     if (isFrozenSet(args[0])) return args[0];
     return makeFrozenSet(args.length ? [...iterate(args[0], ctx.loc)] : [], ctx.loc);
   }),
@@ -597,12 +692,13 @@ export const BUILTINS = {
     return d;
   }),
   round: def('round', (args, _k, ctx) => {
-    argCount('round', args, 1, 2, ctx.loc);
     if ((isInt(args[0]) || isBool(args[0])) && (args.length === 1 || args[1] === null)) return intOp('+', 0, args[0]);
+    // 整数は、小数に直さずに整数のまま丸める（round(12345678901234567890, -2) の桁を落とさない）
+    if (isInt(args[0]) || isBool(args[0])) return roundInt(args[0], toInt(args[1], ctx.loc));
     const x = num(args[0]);
     if (args.length === 1 || args[1] === null) return normInt(roundHalfEven(x));
     const r = roundDigits(x, toInt(args[1], ctx.loc));
-    return isInt(args[0]) ? r : makeFloat(r);
+    return makeFloat(r);
   }),
   chr: def('chr', (args, _k, ctx) => String.fromCodePoint(toInt(args[0], ctx.loc, 'chr()'))),
   ord: def('ord', (args, _k, ctx) => {
@@ -613,15 +709,15 @@ export const BUILTINS = {
   ...EXCEPTIONS,
   NotImplemented: NOT_IMPLEMENTED,
   Ellipsis: ELLIPSIS,
-  isinstance: def('isinstance', (args, _k, ctx) => { argCount('isinstance', args, 2, 2, ctx.loc); return isInstanceOf(args[0], args[1], ctx.loc); }),
+  isinstance: def('isinstance', (args, _k, ctx) => { return isInstanceOf(args[0], args[1], ctx.loc); }),
   issubclass: def('issubclass', (args, _k, ctx) => {
-    argCount('issubclass', args, 2, 2, ctx.loc);
     const [c, t] = args;
     if (!isClass(c)) throw new PyError('TypeError', 'issubclass() の最初の引数はクラスです', ctx.loc);
     return (isTuple(t) ? [...t] : [t]).some(x => isClass(x) && c.mro.includes(x));
   }),
-  type: def('type', (args, _k, ctx) => {
-    argCount('type', args, 1, 1, ctx.loc);
+  type: def('type', (args, kwargs, ctx) => {
+    if (args.length === 3) throw new PyError('NotImplemented', 'type() でクラスを作る形（引数 3 個）はまだ対応していません', ctx.loc);
+    if (args.length !== 1 || Object.keys(kwargs).length) throw new PyError('TypeError', 'type() の引数は 1 個か 3 個です', ctx.loc);
     const v = args[0];
     if (isInstance(v)) return v.cls;
     if (isTuple(v) && v.pyCls) return v.pyCls;   // 名前付きタプル（ADR-023）
@@ -630,6 +726,7 @@ export const BUILTINS = {
   }),
   super: def('super', (args, _k, ctx) => {
     if (args.length === 2) return { __type__: 'PySuper', cls: args[0], self: args[1] };
+    if (args.length === 1) throw new PyError('NotImplemented', '引数が 1 個の super() はまだ対応していません', ctx.loc);
     let e = ctx.env;
     while (e && !e.fn) e = e.parent;
     const fn = e?.fn;
@@ -650,17 +747,15 @@ export const BUILTINS = {
     }
   }),
   // 名前の一覧：locals()・globals()・dir()（ADR-032）
-  locals: def('locals', (args, _k, ctx) => { argCount('locals', args, 0, 0, ctx.loc); return namespaceDict(ctx.env, 'locals', ctx.loc); }),
-  globals: def('globals', (args, _k, ctx) => { argCount('globals', args, 0, 0, ctx.loc); return globalsDict(rootEnv(ctx.env), ctx.loc); }),
+  locals: def('locals', (args, _k, ctx) => { return namespaceDict(ctx.env, 'locals', ctx.loc); }),
+  globals: def('globals', (args, _k, ctx) => { return globalsDict(rootEnv(ctx.env), ctx.loc); }),
   dir: def('dir', (args, kwargs, ctx) => {
     if (!args.length) return [...namespaceDict(ctx.env, 'dir', ctx.loc).keys].sort();
-    if (args.length > 1) throw new PyError('TypeError', `dir() は位置引数を 1 個までしか受け取りません（${args.length} 個渡されました）`, ctx.loc);
     return dirOf(args[0], ctx);   // 属性の名前の一覧（ADR-035・ADR-036）
   }),
   // vars(obj)：インスタンスの __dict__（ADR-027）。引数なしは locals() と同じ（ADR-032）。クラス・モジュールはまだ扱わない
   vars: def('vars', (args, kwargs, ctx) => {
     if (!args.length) return namespaceDict(ctx.env, 'vars', ctx.loc);
-    argCount('vars', args, 1, 1, ctx.loc);
     const [obj] = args;
     if (isInstance(obj) && !obj.cls.enumMembers) return getAttr(obj, '__dict__', ctx.loc);
     if (isClass(obj)) throw new PyError('NotImplemented', 'vars() にクラスを渡す形はまだ対応していません', ctx.loc);
@@ -673,7 +768,7 @@ export const BUILTINS = {
   // input()：画面の入力欄に書いた行を 1 行ずつ読む（ADR-007）。端末と同じく、プロンプトの後に読んだ行を表示する
   // ── 入門でよく使う組み込み関数（ADR-011） ──
   map: def('map', (args, _k, ctx) => {
-    argCount('map', args, 2, 99, ctx.loc);
+    if (args.length < 2) throw new PyError('TypeError', 'map() には引数が 2 個以上必要です', ctx.loc);
     const its = args.slice(1).map(a => iterate(a, ctx.loc));
     return new PyIterator('map', [], (function* () {
       for (;;) {
@@ -684,12 +779,16 @@ export const BUILTINS = {
     })());
   }),
   filter: def('filter', (args, _k, ctx) => {
-    argCount('filter', args, 2, 2, ctx.loc);
     const it = iterate(args[1], ctx.loc);
     return new PyIterator('filter', [], (function* () { for (const v of it) if (truthy(args[0] === null ? v : ctx.call(args[0], [v]))) yield v; })());
   }),
   iter: def('iter', (args, _k, ctx) => {
-    argCount('iter', args, 1, 1, ctx.loc);
+    if (args.length === 2) {   // iter(関数, 終わりの値)：関数を呼び続け、終わりの値が返ったら止まる（ADR-049）
+      if (!isCallable(args[0])) throw new PyError('TypeError', '引数が 2 個の iter() の最初の引数には、呼び出せるものを渡します', ctx.loc);
+      return new PyIterator('callable_iterator', [], (function* () {
+        for (;;) { const v = ctx.call(args[0], []); if (v === args[1] || pyEq(v, args[1])) return; yield v; }
+      })());
+    }
     if (args[0] instanceof PyIterator || args[0] instanceof PyGenerator) return args[0];
     // 自作のクラス：__iter__ の結果をそのまま返す。__getitem__ だけなら添字で取り出すイテレーター（台帳 XR-048）
     if (isInstance(args[0]) && classLookup(args[0].cls, '__iter__') !== undefined) return checkIterResult(callSpecial(args[0], '__iter__'), ctx.loc);
@@ -699,7 +798,6 @@ export const BUILTINS = {
     return new PyIterator(kind, [...iterate(args[0], ctx.loc)]);
   }),
   next: def('next', (args, _k, ctx) => {
-    argCount('next', args, 1, 2, ctx.loc);
     const it = args[0];
     if (isInstance(it) && classLookup(it.cls, '__next__') !== undefined) {   // 自作のイテレーター（台帳 XR-048）
       if (args.length === 1) return callSpecial(it, '__next__');   // StopIteration は、利用者が投げた物のまま
@@ -712,10 +810,9 @@ export const BUILTINS = {
     if (args.length > 1) return args[1];
     throw stopIteration(it instanceof PyGenerator ? r.value : null, ctx.loc);   // ジェネレーターの return の値は StopIteration の値（ADR-018）
   }),
-  any: def('any', (args, _k, ctx) => { argCount('any', args, 1, 1, ctx.loc); for (const v of iterate(args[0], ctx.loc)) if (truthy(v)) return true; return false; }),
-  all: def('all', (args, _k, ctx) => { argCount('all', args, 1, 1, ctx.loc); for (const v of iterate(args[0], ctx.loc)) if (!truthy(v)) return false; return true; }),
+  any: def('any', (args, _k, ctx) => { for (const v of iterate(args[0], ctx.loc)) if (truthy(v)) return true; return false; }),
+  all: def('all', (args, _k, ctx) => { for (const v of iterate(args[0], ctx.loc)) if (!truthy(v)) return false; return true; }),
   divmod: def('divmod', (args, _k, ctx) => {
-    argCount('divmod', args, 2, 2, ctx.loc);
     // 小数を 0 で割るときだけ、CPython の文面が // と違う（float divmod()）
     const [x, y] = args;
     if (isNum(x) && isNum(y) && num(y) === 0 && (isFloat(x) || isFloat(y))) {
@@ -724,9 +821,9 @@ export const BUILTINS = {
     return makeTuple([ctx.binop('//', args[0], args[1]), ctx.binop('%', args[0], args[1])]);
   }),
   pow: def('pow', (args, _k, ctx) => {
-    argCount('pow', args, 2, 3, ctx.loc);
-    if (args.length === 2 || args[2] === null) return ctx.binop('**', args[0], args[1]);
-    const [b, e, m] = args.map(a => BigInt(toInt(a, ctx.loc, 'pow()')));
+    if ((args[2] ?? null) === null) return ctx.binop('**', args[0], args[1]);
+    if (!args.every(a => isInt(a) || isBool(a))) throw new PyError('TypeError', '引数が 3 個の pow() には、整数だけを渡します', ctx.loc);
+    const [b, e, m] = args.map(a => BigInt(asInt(a)));   // toInt は JS の number にするので、大きな整数の桁が落ちる（台帳 XR-068）
     if (m === 0n) throw new PyError('ValueError', 'pow() の 3 番目の引数に 0 は使えません', ctx.loc);
     const mm = m < 0n ? -m : m;
     let base = ((b % mm) + mm) % mm, k = e;
@@ -735,25 +832,21 @@ export const BUILTINS = {
       if (inv === null) throw new PyError('ValueError', 'pow() の底が、法に対して逆元を持ちません', ctx.loc);
       base = inv; k = -e;
     }
-    let r = 1n;
+    let r = 1n % mm;   // pow(x, 0, 1) は 0
     while (k > 0n) { if (k & 1n) r = (r * base) % mm; base = (base * base) % mm; k >>= 1n; }
     return normInt(m < 0n && r > 0n ? r + m : r);
   }),
   hex: def('hex', (args, _k, ctx) => radix(args[0], 16, '0x', ctx.loc)),
   bin: def('bin', (args, _k, ctx) => radix(args[0], 2, '0b', ctx.loc)),
   oct: def('oct', (args, _k, ctx) => radix(args[0], 8, '0o', ctx.loc)),
-  callable: def('callable', (args) => {
-    const v = args[0];
-    return typeof v === 'function' || isClass(v) || (v != null && v.__type__ === 'JSFunction') || typeof v?.pyCallG === 'function'
-      || (isInstance(v) && classLookup(v.cls, '__call__') !== undefined);
-  }),
-  format: def('format', (args, _k, ctx) => { argCount('format', args, 1, 2, ctx.loc); return formatValue(args[0], args[1] ?? '', ctx.loc); }),
+  callable: def('callable', (args) => isCallable(args[0])),
+  format: def('format', (args, _k, ctx) => { return formatValue(args[0], args[1] ?? '', ctx.loc); }),
   id: def('id', (args, _k, ctx) => objectId(args[0], ctx.rt)),
   hash: def('hash', (args, _k, ctx) => pyHash(args[0], ctx.loc)),
   // ── デコレーターで使う組み込み（ADR-012） ──
-  staticmethod: def('staticmethod', (args, _k, ctx) => { argCount('staticmethod', args, 1, 1, ctx.loc); return { __type__: 'PyStaticMethod', fn: args[0], name: args[0]?.name ?? args[0]?.pyName }; }),
-  classmethod: def('classmethod', (args, _k, ctx) => { argCount('classmethod', args, 1, 1, ctx.loc); return { __type__: 'PyClassMethod', fn: args[0], name: args[0]?.name ?? args[0]?.pyName }; }),
-  property: def('property', (args, kwargs, ctx) => { argCount('property', args, 0, 2, ctx.loc); return makeProperty(args[0] ?? kwargs.fget ?? null, args[1] ?? kwargs.fset ?? null); }),
+  staticmethod: def('staticmethod', (args, _k, ctx) => { return { __type__: 'PyStaticMethod', fn: args[0], name: args[0]?.name ?? args[0]?.pyName }; }),
+  classmethod: def('classmethod', (args, _k, ctx) => { return { __type__: 'PyClassMethod', fn: args[0], name: args[0]?.name ?? args[0]?.pyName }; }),
+  property: def('property', (args) => makeProperty(args[0] ?? null, args[1] ?? null)),
   open: def('open', (_a, _k, ctx) => {   // ファイルは使えない（ADR-012 で with を入れたので、名前がないエラーより分かりやすくする）
     throw new PyError('NotImplemented', 'open() によるファイルの読み書きはまだ対応していません（データはプログラムの中に書いてください）', ctx.loc);
   }),
@@ -784,6 +877,8 @@ for (const n of ['len', 'range', 'abs', 'int', 'float', 'round', 'chr', 'ord', '
   BUILTINS[n] = w;
 }
 
+signAll(BUILTINS, 'builtins');   // 引数の決まり（ADR-049。signatures.js）
+
 // ── メソッド ────────────────────────────────────────────────────────────────
 
 const LIST_METHODS = {
@@ -804,10 +899,13 @@ const LIST_METHODS = {
     if (i < 0) throw new PyError('ValueError', `リストに ${repr(x)} がありません`, ctx.loc);
     l.splice(i, 1); return null;
   },
-  index: (l, [x], _k, ctx) => {
-    const i = l.findIndex(v => pyEq(v, x));
-    if (i < 0) throw new PyError('ValueError', `${repr(x)} はリストにありません`, ctx.loc);
-    return i;
+  index: (l, [x, start = 0, stop = Infinity], _k, ctx) => {
+    for (const v of [start, stop]) if (v !== Infinity && !isInt(v) && !isBool(v)) throw new PyError('TypeError', 'index() の範囲には整数を書きます', ctx.loc);
+    const [from, to] = sliceBounds(l.length, num(start), stop === Infinity ? null : num(stop));
+    for (let i = from; i < to; i++) if (l[i] === x || pyEq(l[i], x)) return i;
+    if (isTuple(l)) throw new PyError('ValueError', 'タプルの中にその値がありません', ctx.loc);
+    if (isDeque(l)) throw new PyError('ValueError', `${repr(x)} は deque にありません`, ctx.loc);
+    throw new PyError('ValueError', `${repr(x)} はリストにありません`, ctx.loc);
   },
   count: (l, [x]) => l.filter(v => pyEq(v, x)).length,
   sort: (l, _a, kwargs, ctx) => { const s = sortItems([...l], kwargs, ctx); l.splice(0, l.length, ...s); return null; },
@@ -819,33 +917,34 @@ const LIST_METHODS = {
 const STR_METHODS = {
   upper: (s) => s.toUpperCase(),
   lower: (s) => s.toLowerCase(),
-  strip: (s, [c]) => (c == null ? s.trim() : s.replace(new RegExp(`^[${escRe(c)}]+|[${escRe(c)}]+$`, 'g'), '')),
-  lstrip: (s, [c]) => (c == null ? s.trimStart() : s.replace(new RegExp(`^${stripChars(c)}+`), '')),
-  rstrip: (s, [c]) => (c == null ? s.trimEnd() : s.replace(new RegExp(`${stripChars(c)}+$`), '')),
-  split: (s, [sep], kwargs) => {
-    sep = sep ?? kwargs.sep ?? null;
-    if (sep === null) return s.trim() === '' ? [] : s.trim().split(/\s+/);
-    return s.split(sep);
-  },
+  strip: (s, [c0], _k, ctx) => { const c = stripArg('strip', c0, ctx.loc); return c === null ? s.trim() : c === '' ? s : s.replace(new RegExp(`^${stripChars(c)}+|${stripChars(c)}+$`, 'g'), ''); },
+  lstrip: (s, [c0], _k, ctx) => { const c = stripArg('lstrip', c0, ctx.loc); return c === null ? s.trimStart() : c === '' ? s : s.replace(new RegExp(`^${stripChars(c)}+`), ''); },
+  rstrip: (s, [c0], _k, ctx) => { const c = stripArg('rstrip', c0, ctx.loc); return c === null ? s.trimEnd() : c === '' ? s : s.replace(new RegExp(`${stripChars(c)}+$`), ''); },
+  // 名前で渡した sep・maxsplit は、評価器が位置に直して渡す（signatures.js。ADR-049）
+  split: (s, args, _k, ctx) => splitText(s, ...splitArgs(args, ctx.loc)),
+  rsplit: (s, args, _k, ctx) => rsplitText(s, ...splitArgs(args, ctx.loc)),
   join: (s, [it], _k, ctx) => {
     const items = [...iterate(it, ctx.loc)].map(mixinValue);   // StrEnum のメンバーも（ADR-024）
     const bad = items.find(x => !isStr(x));
     if (bad !== undefined) throw new PyError('TypeError', `join() に文字列でない値（${typeName(bad)}）が含まれています`, ctx.loc);
     return items.join(s);
   },
-  replace: (s, [a, b]) => s.split(a).join(b),
-  find: (s, [x]) => s.indexOf(x),
-  count: (s, [x]) => (x === '' ? s.length + 1 : s.split(x).length - 1),
-  startswith: (s, [x]) => prefixMatch(s, x, (a, p) => a.startsWith(p)),
-  endswith: (s, [x]) => prefixMatch(s, x, (a, p) => a.endsWith(p)),
+  replace: (s, [a, b, count = -1], _k, ctx) => {
+    [a, b].forEach((v, i) => { if (!isStr(mixinValue(v))) throw new PyError('TypeError', `replace() の ${i + 1} 番目の引数には文字列を渡します（${typeName(v)} が渡されました）`, ctx.loc); });
+    return replaceText(s, mixinValue(a), mixinValue(b), toInt(count, ctx.loc));
+  },
+  find: (s, args, _k, ctx) => findText(s, ...findArgs(s, args, ctx.loc)),
+  count: (s, args, _k, ctx) => countText(s, ...findArgs(s, args, ctx.loc)),
+  startswith: (s, args, _k, ctx) => affixMatch('startswith', s, args, ctx.loc),
+  endswith: (s, args, _k, ctx) => affixMatch('endswith', s, args, ctx.loc),
   isdigit: (s) => s.length > 0 && /^\d+$/.test(s),
   isalpha: (s) => s.length > 0 && /^\p{L}+$/u.test(s),
   // ── ADR-011 で足したもの ──
   format: (s, args, kwargs, ctx) => strFormat(s, args, kwargs, ctx.loc),
-  zfill: (s, [w]) => (/^[+-]/.test(s) ? s[0] + s.slice(1).padStart(num(w) - 1, '0') : s.padStart(num(w), '0')),
-  center: (s, [w, fill = ' ']) => padTo(s, num(w), fill, 'center'),
-  ljust: (s, [w, fill = ' ']) => padTo(s, num(w), fill, 'right'),
-  rjust: (s, [w, fill = ' ']) => padTo(s, num(w), fill, 'left'),
+  zfill: (s, [w0], _k, ctx) => { const w = toInt(w0, ctx.loc); return /^[+-]/.test(s) ? s[0] + s.slice(1).padStart(w - 1, '0') : s.padStart(w, '0'); },
+  center: (s, args, _k, ctx) => padTo(s, ...padArgs(args, ctx.loc), 'center'),
+  ljust: (s, args, _k, ctx) => padTo(s, ...padArgs(args, ctx.loc), 'right'),
+  rjust: (s, args, _k, ctx) => padTo(s, ...padArgs(args, ctx.loc), 'left'),
   title: (s) => wordTitle(s),
   capitalize: (s) => (s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s),
   swapcase: (s) => [...s].map(ch => (ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase())).join(''),
@@ -855,20 +954,12 @@ const STR_METHODS = {
   islower: (s) => /\p{Ll}/u.test(s) && !/\p{Lu}/u.test(s),
   isdecimal: (s) => s.length > 0 && /^\p{Nd}+$/u.test(s),
   isnumeric: (s) => s.length > 0 && /^\p{N}+$/u.test(s),
-  rfind: (s, [x]) => s.lastIndexOf(x),
-  index: (s, [x], _k, ctx) => {
-    const i = s.indexOf(x);
-    if (i < 0) throw new PyError('ValueError', `文字列の中に ${repr(x)} が見つかりません`, ctx.loc);
-    return i;
-  },
-  rindex: (s, [x], _k, ctx) => {
-    const i = s.lastIndexOf(x);
-    if (i < 0) throw new PyError('ValueError', `文字列の中に ${repr(x)} が見つかりません`, ctx.loc);
-    return i;
-  },
-  partition: (s, [sep]) => { const i = s.indexOf(sep); return makeTuple(i < 0 ? [s, '', ''] : [s.slice(0, i), sep, s.slice(i + sep.length)]); },
-  rpartition: (s, [sep]) => { const i = s.lastIndexOf(sep); return makeTuple(i < 0 ? ['', '', s] : [s.slice(0, i), sep, s.slice(i + sep.length)]); },
-  splitlines: (s) => (s === '' ? [] : s.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n')),
+  rfind: (s, args, _k, ctx) => rfindText(s, ...findArgs(s, args, ctx.loc)),
+  index: (s, args, _k, ctx) => foundAt(findText(s, ...findArgs(s, args, ctx.loc)), args[0], ctx.loc),
+  rindex: (s, args, _k, ctx) => foundAt(rfindText(s, ...findArgs(s, args, ctx.loc)), args[0], ctx.loc),
+  partition: (s, [x], _k, ctx) => { const sep = sepArg(x, ctx.loc), i = s.indexOf(sep); return makeTuple(i < 0 ? [s, '', ''] : [s.slice(0, i), sep, s.slice(i + sep.length)]); },
+  rpartition: (s, [x], _k, ctx) => { const sep = sepArg(x, ctx.loc), i = s.lastIndexOf(sep); return makeTuple(i < 0 ? ['', '', s] : [s.slice(0, i), sep, s.slice(i + sep.length)]); },
+  splitlines: (s, [keepends = false]) => splitLines(s, truthy(keepends)),
   removeprefix: (s, [p]) => (s.startsWith(p) ? s.slice(p.length) : s),
   removesuffix: (s, [p]) => (p && s.endsWith(p) ? s.slice(0, -p.length) : s),
 };
@@ -1182,7 +1273,6 @@ const FLOAT_METHODS = {
   conjugate: (f) => f,
 };
 const FLOAT_PROPS = { real: (f) => f, imag: () => makeFloat(0) };
-const NO_ARG_METHODS = new Set(Object.keys({ ...INT_METHODS, ...FLOAT_METHODS }));
 
 const DEQUE_TABLE = { ...LIST_METHODS, ...DEQUE_METHODS };
 const COUNTER_TABLE = { ...DICT_METHODS, ...COUNTER_METHODS };
@@ -1199,7 +1289,7 @@ function bindMethod(v, self) {
 }
 
 /** クラスの属性 v を、インスタンス inst（なければクラス cls から）取り出したときの値（staticmethod・classmethod・メソッド。ADR-012） */
-function fromClass(v, cls, inst) {
+export function fromClass(v, cls, inst) {
   if (isStaticMethod(v)) return v.fn;
   if (isSingleDispatchMethod(v)) return v.bindTo(inst ?? null);   // self の次の引数の型で選ぶ関数（ADR-033）
   if (isClassMethod(v)) return bindMethod(v.fn, cls);
@@ -1326,34 +1416,32 @@ export function getAttr(obj, name, loc) {
   if (obj?.__type__ === 'JSFunction' && name === '__wrapped__' && obj.wrapped !== undefined) return obj.wrapped;
   // ジェネレーターの send・close（ADR-018）
   if (obj instanceof PyGenerator && (name === 'send' || name === 'close')) {
-    return def(`generator.${name}`, (args, _k, ctx) => {
-      argCount(name, args, name === 'send' ? 1 : 0, name === 'send' ? 1 : 0, ctx.loc);
+    return sign(def(`generator.${name}`, (args, _k, ctx) => {
       const r = generatorResume(obj, name, args[0] ?? null, ctx.loc);
       if (name === 'close') return null;
       if (!r.done) return r.value;
       throw stopIteration(r.value, ctx.loc);
-    });
+    }), 'generator', name);
   }
   if (obj instanceof PyGenerator && name === '__name__') return obj.name;
   // コルーチンの close・__name__（ADR-020）
   if (obj instanceof PyCoroutine && name === 'close') {
-    return def('coroutine.close', (args, _k, ctx) => { argCount('close', args, 0, 0, ctx.loc); generatorResume(obj, 'close', null, ctx.loc); return null; });
+    return sign(def('coroutine.close', (_a, _k, ctx) => { generatorResume(obj, 'close', null, ctx.loc); return null; }), 'coroutine', 'close');
   }
   if (obj instanceof PyCoroutine && name === '__name__') return obj.name;
   // asyncio の Task・Future・Queue・Lock・Event・TaskGroup（ADR-020）
   if (typeof obj?.pyGetAttr === 'function') {
     const v = obj.pyGetAttr(name, loc);
-    if (v !== undefined) return v;
+    if (v !== undefined) return typeof v?.pyName === 'string' && !v.pySig ? sign(v, typeof v === 'function' ? 'methods' : 'waiting', v.pyName) : v;   // 引数の決まり（ADR-049）
   }
   // slice の start・stop・step・indices()、range の start・stop・step（ADR-038）
   if ((obj instanceof PySlice || obj instanceof PyRange) && (name === 'start' || name === 'stop' || name === 'step')) return obj[name];
   if (obj instanceof PySlice && name === 'indices') {
-    return def('slice.indices', (args, _k, ctx) => {
-      argCount('slice.indices', args, 1, 1, ctx.loc);
+    return sign(def('slice.indices', (args, _k, ctx) => {
       const n = toInt(args[0], ctx.loc, 'slice.indices()');
       if (n < 0) throw new PyError('ValueError', 'slice.indices() の長さに負の数は使えません', ctx.loc);
       return makeTuple(sliceAdjust(n, obj, ctx.loc));
-    });
+    }), 'slice', 'indices');
   }
   // int・float の属性 real・imag など（ADR-025）
   const props = isInt(obj) || isBool(obj) ? INT_PROPS : isFloat(obj) ? FLOAT_PROPS : null;
@@ -1364,12 +1452,6 @@ export function getAttr(obj, name, loc) {
     : isInt(obj) || isBool(obj) ? INT_METHODS : isFloat(obj) ? FLOAT_METHODS : null;
   const m = table && Object.prototype.hasOwnProperty.call(table, name) ? table[name] : null;
   if (!m) throw new PyError('AttributeError', `${typeName(obj)} に ${name} という属性はありません`, loc);
-  // int・float のメソッドは引数を取らない（CPython：int.bit_length() takes no arguments (1 given)。ADR-025）
-  const noArgs = (table === INT_METHODS || table === FLOAT_METHODS) && NO_ARG_METHODS.has(name);
-  const owner = isBool(obj) ? 'int' : typeName(obj);
-  return def(`${typeName(obj)}.${name}`, (args, kwargs, ctx) => {
-    if (noArgs && Object.keys(kwargs ?? {}).length) throw new PyError('TypeError', `${owner}.${name}() はキーワード引数を受け取りません`, ctx.loc);
-    if (noArgs && args.length) throw new PyError('TypeError', `${owner}.${name}() は引数を受け取りません（${args.length} 個渡されました）`, ctx.loc);
-    return m(obj, args, kwargs, ctx);
-  });
+  const owner = isBool(obj) ? 'int' : isDeque(obj) ? 'deque' : typeName(obj);
+  return sign(def(`${typeName(obj)}.${name}`, (args, kwargs, ctx) => m(obj, args, kwargs, ctx)), owner, name);   // 引数の決まり（ADR-049）
 }

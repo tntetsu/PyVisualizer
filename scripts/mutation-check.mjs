@@ -213,8 +213,8 @@ const MUTATIONS = [
     from: "return b < 0n ? -b : b; };", to: "return b; };", test: 'tests/oracle.test.js' },
   { name: 'float：NaN の as_integer_ratio() を ValueError にしない（OverflowError になる）', file: 'src/engine/builtins.js',
     from: "  if (Number.isNaN(x)) throw new PyError('ValueError'", to: "  if (false) throw new PyError('ValueError'", test: 'tests/oracle.test.js' },
-  { name: 'int：メソッドに渡した引数を黙って捨てる（n.bit_length(2) が TypeError にならない）', file: 'src/engine/builtins.js',
-    from: '    if (noArgs && args.length) throw', to: '    if (false) throw', test: 'tests/oracle.test.js' },
+  { name: 'int：メソッドに渡した引数を黙って捨てる（n.bit_length(2) が TypeError にならない）', file: 'src/engine/signatures.js',
+    from: "if (sig.style === '0') { if (args.length) throw", to: "if (sig.style === '0') { if (false) throw", test: 'tests/oracle.test.js' },
 
   // functools.cached_property（ADR-026）
   { name: 'cached_property：結果をインスタンスに入れない（毎回メソッドを呼ぶ）', file: 'src/engine/builtins.js',
@@ -332,7 +332,7 @@ const MUTATIONS = [
 
   // 小数（ADR-014）
   { name: '小数：// を Math.floor(x / y) で計算する（5 // 0.04 が 125.0 になる）', file: 'src/engine/interpreter.js',
-    from: 'fl(a, b, (x, y) => floatDivmod(x, y)[0])', to: 'fl(a, b, (x, y) => Math.floor(x / y))', test: 'tests/oracle.test.js' },
+    from: 'fl(a, b, loc, (x, y) => floatDivmod(x, y)[0])', to: 'fl(a, b, loc, (x, y) => Math.floor(x / y))', test: 'tests/oracle.test.js' },
   { name: '小数：-0.0 を 0.0 と表示する', file: 'src/engine/values.js',
     from: "  if (Object.is(v, -0)) return '-0.0';", to: '', test: 'tests/oracle.test.js' },
   { name: '小数：累乗を JS の ** で計算する（144 ** -3 の最後の桁がずれる）', file: 'src/engine/values.js',
@@ -448,7 +448,7 @@ const MUTATIONS = [
   { name: 'ライブラリ：上限で止まったのを step-limit にしない（runtime-error などになる）', file: 'src/lib/py-interpreter.js',
     from: 'if (cause instanceof RangeError && MAX_STEPS_MESSAGE.test(cause.message)) {', to: 'if (false) {', test: 'tests/library.test.js' },
   { name: 'ライブラリ：大きな整数を JSON の数にする（桁が丸められる）', file: 'src/lib/to-json.js',
-    from: "if (typeof v === 'bigint') return { type: 'int', value: String(v) };", to: "if (typeof v === 'bigint') return Number(v);", test: 'tests/library.test.js' },
+    from: "const intJSON = (v) => (typeof v === 'bigint' ? { type: 'int', value: String(v) } : v);", to: 'const intJSON = (v) => Number(v);', test: 'tests/library.test.js' },
   { name: 'ライブラリ：2 か所から指される入れ物に id を付けない（ref の行き先が分からない）', file: 'src/lib/to-json.js',
     from: 'if (seen.get(v) > 1) { ids.set(v, ids.size + 1); out.id = ids.get(v); }', to: 'if (seen.get(v) > 1) { ids.set(v, ids.size + 1); }', test: 'tests/library.test.js' },
   { name: 'ライブラリ：repr で利用者の __repr__ を実行の記録器の上で呼ぶ（トレースにイベントが足される）', file: 'src/lib/to-json.js',
@@ -459,6 +459,30 @@ const MUTATIONS = [
     from: "return !!m && m[2].split('\\n').some(l => l.startsWith(`| ${version} |`));", to: 'return true;', test: 'tests/library.test.js' },
   { name: 'ライブラリ：共通コアのタグが変わっても、Release に出していない変更として知らせない', file: 'scripts/lib/unreleased.mjs',
     from: "const coreChanged = coreAt(last) !== coreAt('HEAD');", to: 'const coreChanged = false;', test: 'tests/library.test.js' },
+
+  // 組み込み関数の引数（ADR-049）
+  { name: '引数の決まりを確かめない（多すぎる引数・知らない名前の引数を黙って捨てる）', file: 'src/engine/interpreter.js',
+    from: '  if (callee?.pySig) [args, kwargs]', to: '  if (false) [args, kwargs]', test: 'tests/adr-examples.test.js' },
+  { name: '引数の決まり：まだ使わない引数を「まだ対応していません」にせず捨てる', file: 'src/engine/signatures.js',
+    from: '    if (!p.notYet) continue;', to: '    continue;', test: 'tests/adr-examples.test.js' },
+  { name: 'split：分ける回数を捨てる（台帳 XR-068）', file: 'src/engine/text.js',
+    from: 'for (let j; out.length < max && (j', to: 'for (let j; (j', test: 'tests/adr-examples.test.js' },
+  { name: 'rsplit：空白で分けるとき、残りの後ろの空白を落とさない', file: 'src/engine/text.js',
+    from: '    while (end > 0 && isSpace(s[end - 1])) end--;', to: '    while (end > 0 && out.length < max && isSpace(s[end - 1])) end--;', test: 'tests/oracle.test.js' },
+  { name: 'pow：3 引数の整数を小数に直してから計算する（台帳 XR-068）', file: 'src/engine/builtins.js',
+    from: 'args.map(a => BigInt(asInt(a)));', to: 'args.map(a => BigInt(num(a)));', test: 'tests/adr-examples.test.js' },
+  { name: '比較：大きな整数と小数を、小数に直して比べる（2**53 + 1 == 2.0**53 が True になる）', file: 'src/engine/values.js',
+    from: "(typeof v === 'bigint' ? v : num(v)));   // JS", to: '(num(v)));   // JS', test: 'tests/oracle.test.js' },
+
+  // 字下げと小数（台帳 XR-068）
+  { name: '字下げ：タブと空白の 2 通りの数え方の食い違いを見ない（TabError にならない）', file: 'src/engine/parse.js',
+    from: '      if (col === top.col ? alt !== top.alt : col > top.col && alt <= top.alt) throw', to: '      if (false) throw', test: 'tests/parse.test.js' },
+
+  // __call__（ADR-050）
+  { name: '__call__：インスタンスの属性の __call__ も呼ぶ（CPython はクラスだけを見る）', file: 'src/engine/interpreter.js',
+    from: "    const m = classLookup(callee.cls, '__call__');", to: "    const m = callee.attrs.__call__ ?? classLookup(callee.cls, '__call__');", test: 'tests/oracle.test.js' },
+  { name: '__call__：callable() が、クラスの __call__ を見ない', file: 'src/engine/objects.js',
+    from: "  || (isInstance(v) && classLookup(v.cls, '__call__') !== undefined);", to: '  || false;', test: 'tests/adr-examples.test.js' },
 ];
 
 // 表はテストからも読む（壊す場所がソースにあるかを、全体を流す前に確かめる。tests/harness.test.js。HAR-010、Cpp-HAR-031）

@@ -25,6 +25,7 @@ import { makeSysModule } from './lib/sys.js';
 import { makeBisectModule } from './lib/bisect.js';
 import { makeOperatorModule } from './lib/operator.js';
 import { BUILTINS } from './builtins.js';
+import { signAll } from './signatures.js';   // 引数の決まり（ADR-049）
 import {
   PyError, makeFloat, floatPow, floatToRatio, ratioToFloat, isInt, isBool, isNum, num, normInt, intOp, typeName, iterate,
 } from './values.js';
@@ -39,7 +40,20 @@ const def = (name, fn) => { fn.pyName = name; return fn; };
 /** 引数を JS の数値にする（数でなければ TypeError） */
 function x(v, fname, loc) {
   if (!isNum(v)) throw new PyError('TypeError', `math.${fname}() には数を渡します（${typeName(v)} が渡されました）`, loc);
-  return num(v);
+  const r = num(v);
+  if (typeof v === 'bigint' && !Number.isFinite(r)) throw new PyError('OverflowError', '整数が大きすぎて小数にできません', loc);
+  return r;
+}
+/** 対数：小数にできないほど大きな整数は、0.5 以上 1 未満の数 × 2 の累乗に分けて求める（CPython の loghelper と同じ） */
+function logOf(f, v, fname, loc) {
+  if (typeof v === 'bigint' && v <= 0n) throw domain(loc);
+  if (typeof v === 'bigint' && !Number.isFinite(num(v))) {
+    const bits = v.toString(2).length;
+    return f(Number(v >> BigInt(bits - 64)) / 2 ** 64) + f(2) * bits;
+  }
+  const d = x(v, fname, loc);
+  if (d <= 0) throw domain(loc);
+  return f(d);
 }
 const domain = (loc) => new PyError('ValueError', '数学の関数の定義域の外の値です（math domain error）', loc);
 /** 有限の引数から、結果があふれて inf になったとき（CPython の math range error） */
@@ -79,8 +93,8 @@ const MATH = {
   nan: makeFloat(NaN),
   sqrt: f1('sqrt', Math.sqrt, (v) => v >= 0),
   exp: f1('exp', Math.exp),
-  log2: f1('log2', Math.log2, (v) => v > 0),
-  log10: f1('log10', Math.log10, (v) => v > 0),
+  log2: def('log2', (args, _k, ctx) => makeFloat(logOf(Math.log2, args[0], 'log2', ctx.loc))),
+  log10: def('log10', (args, _k, ctx) => makeFloat(logOf(Math.log10, args[0], 'log10', ctx.loc))),
   sin: f1('sin', Math.sin), cos: f1('cos', Math.cos), tan: f1('tan', Math.tan),
   asin: f1('asin', Math.asin, (v) => v >= -1 && v <= 1), acos: f1('acos', Math.acos, (v) => v >= -1 && v <= 1),
   atan: f1('atan', Math.atan),
@@ -88,12 +102,11 @@ const MATH = {
   degrees: f1('degrees', (v) => v * 180 / Math.PI),
   radians: f1('radians', (v) => v * Math.PI / 180),
   log: def('log', (args, _k, ctx) => {
-    const v = x(args[0], 'log', ctx.loc);
-    if (v <= 0) throw domain(ctx.loc);
-    if (args.length < 2) return makeFloat(Math.log(v));
-    const b = x(args[1], 'log', ctx.loc);
-    if (b <= 0 || b === 1) throw domain(ctx.loc);
-    return makeFloat(Math.log(v) / Math.log(b));
+    const v = logOf(Math.log, args[0], 'log', ctx.loc);
+    if (args.length < 2) return makeFloat(v);
+    const b = logOf(Math.log, args[1], 'log', ctx.loc);
+    if (b === 0) throw new PyError('ZeroDivisionError', '0 で割ることはできません（小数の割り算）', ctx.loc);
+    return makeFloat(v / b);
   }),
   pow: def('pow', (args, _k, ctx) => {
     const [b, e] = [x(args[0], 'pow', ctx.loc), x(args[1], 'pow', ctx.loc)];
@@ -216,7 +229,7 @@ function importOne(name, loc, rt) {
       `モジュール '${name}' は使えません（PyVisualizer で import できるのは ${AVAILABLE_MODULES.join('・')} です）`, loc);
   }
   rt.modules ??= new Map();
-  if (!rt.modules.has(name)) rt.modules.set(name, new PyModule(name, FACTORIES[name]()));
+  if (!rt.modules.has(name)) rt.modules.set(name, new PyModule(name, signAll(FACTORIES[name](), name)));
   return rt.modules.get(name);
 }
 

@@ -1354,3 +1354,65 @@ test('ADR-048 例13：add_done_callback の関数の例外は、本物と同じ�
     ['exception calling callback for <Future state=finished returned int>', 'warn'], ['ValueError: cb', 'warn'], ['32', 'log'],
   ]);
 });
+
+// ── ADR-049：組み込み関数の引数を黙って捨てない ─────────────
+
+test('ADR-049 例1：split・rsplit は、分ける回数の引数を使う', () => {
+  assert.deepEqual(output('print("a-b-c".split("-", 1))\nprint("a-b-c".rsplit("-", 1))\nprint("a-b-c".split("-", maxsplit=0))\n'),
+    ["['a', 'b-c']", "['a-b', 'c']", "['a-b-c']"]);
+});
+
+test('ADR-049 例2：大きな整数の pow() と round() は、桁を落とさない', () => {
+  assert.deepEqual(output('print(pow(12345678901234567890, 2, 10**25+13))\nprint(round(12345678901234567890, -2))\n'),
+    ['8367501905001734495260006', '12345678901234567900']);
+});
+
+test('ADR-049 例3：知らない名前の引数は、捨てずに TypeError にする', () => {
+  assert.equal(errorBox('print("a", ends="")\n', 'ja'), "TypeError: print() に 'ends' という名前付きの引数は使えません（1行目）");
+});
+
+test('ADR-049 例4・5：本物にはあるが使わない引数は「まだ対応していません」。None・False は省いたときと同じなので通す', () => {
+  const seed = (v) => `import random\nrandom.seed(1, version=${v})\n`;
+  for (const v of ['1', '2']) assert.throws(() => new PyDebugger(seed(v)), /seed\(\) の引数 version はまだ対応していません/);
+  assert.deepEqual(output(`${seed('None')}print("ok")\n`), ['ok']);
+});
+
+test('ADR-049：例外の、まだ使わない名前付きの引数（AttributeError の name など）も「まだ対応していません」', () => {
+  assert.throws(() => new PyDebugger('raise AttributeError("x", name="y")\n'), /AttributeError\(\) の引数 name はまだ対応していません/);
+});
+
+// ── ADR-050：__call__ を持つクラスのインスタンスを、関数のように呼ぶ ─────────────
+
+const CALL_COUNTER = 'class Counter:\n    def __init__(self, step):\n        self.step = step\n        self.total = 0\n\n'
+  + '    def __call__(self, n):\n        self.total += self.step * n\n        return self.total\n\n\nc = Counter(2)\n';
+
+/** 「人」のステップで止まった「行番号:実行中の関数」の並び */
+const stopsWithFrame = (src) => {
+  const dbg = new PyDebugger(src), out = [];
+  while (!dbg.humanStep().done) {
+    const ev = dbg.getCurrentEvent();
+    out.push(`${ev.loc.line}:${ev.callStack?.at(-1)?.name ?? '-'}`);
+  }
+  return out;
+};
+
+test('ADR-050 例1：c(3) は __call__ の本体に 1 段入り、名前は __call__、c.__call__(3) と同じ止まり方をする', () => {
+  assert.deepEqual(output(`${CALL_COUNTER}print(c(3))\n`), ['6']);
+  const stops = stopsWithFrame(`${CALL_COUNTER}print(c(3))\n`);
+  assert.ok(stops.includes('7:__call__'), stops.join(' '));
+  assert.deepEqual(stops, stopsWithFrame(`${CALL_COUNTER}print(c.__call__(3))\n`));
+});
+
+test('ADR-050 例2：sorted の key に渡しても、要素ごとに __call__ の本体に入る', () => {
+  const stops = stopsWithFrame(`${CALL_COUNTER}print(sorted([3, 1, 2], key=c))\n`);
+  assert.equal(stops.filter(s => s === '8:__call__').length, 3, stops.join(' '));
+  // 普通の関数を key にしたときと同じ止まり方（行と関数の名前だけが違う）
+  const plain = stopsWithFrame('def f(n):\n    x = n\n    return x\n\n\nprint(sorted([3, 1, 2], key=f))\n');
+  const callable = stopsWithFrame('class K:\n    def __call__(self, n):\n        x = n\n        return x\n\n\nprint(sorted([3, 1, 2], key=K()))\n');
+  assert.deepEqual(callable, plain.map(s => s.replace(/^(\d+):(.*)$/, (_, n, f) => `${+n + 1}:${f === 'f' ? '__call__' : f}`)));
+});
+
+test('ADR-050 例3・4：callable() はクラスに __call__ があれば True。なければ、呼ぶと今までどおりのエラー', () => {
+  assert.deepEqual(output(`${CALL_COUNTER}class Plain:\n    pass\n\n\nprint(callable(c), callable(Plain()))\n`), ['True False']);
+  assert.throws(() => new PyDebugger('class Plain:\n    pass\n\n\nPlain()()\n'), /Plain は関数ではないので呼び出せません/);
+});

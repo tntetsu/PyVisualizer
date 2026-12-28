@@ -11,6 +11,7 @@ import {
   PyError, makeFloat, isInt, isBool, isFloat, isNum, isStr, num, normInt, typeName, repr, str, NOT_IMPLEMENTED,
 } from '../values.js';
 import { PyClass, ObjectClass, makeInstance, isInstance } from '../objects.js';
+import { signAll } from '../signatures.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
 const classmethod = (fn) => ({ __type__: 'PyClassMethod', fn, name: fn.pyName });
@@ -226,7 +227,10 @@ function strptime(s, fmt, loc) {
 
 // ── date ─────────────────────────────────────────────────────────────────────
 
-const dateArgs = (args, kwargs, loc) => ['year', 'month', 'day'].map((k, i) => intArg(args[i] ?? kwargs[k], k, loc));
+const DATE_KEYS = ['year', 'month', 'day'];
+const dateArgs = (args, loc) => DATE_KEYS.map((k, i) => intArg(args[i], k, loc));
+/** replace() の引数（渡されなかったものは今の値。名前で渡したものも位置に直っている。ADR-049） */
+const replaced = (self, keys, args, loc) => keys.map((k, i) => intArg(args[i] ?? A(self)[k], k, loc));
 const dateIso = (v) => `${String(A(v).year).padStart(4, '0')}-${pad(A(v).month)}-${pad(A(v).day)}`;
 const dateOrd = (v) => ymdToOrd(A(v).year, A(v).month, A(v).day);
 /** 比べる値（date は通し日数、datetime はマイクロ秒）。種類が違えば null */
@@ -247,8 +251,8 @@ const comparisons = {
 };
 
 Object.assign(DateClass.attrs, comparisons, {
-  __init__: def('__init__', ([self, ...args], kwargs, ctx) => {
-    const [y, m, d] = dateArgs(args, kwargs, ctx.loc);
+  __init__: def('__init__', ([self, ...args], _k, ctx) => {
+    const [y, m, d] = dateArgs(args, ctx.loc);
     checkDate(y, m, d, ctx.loc);
     self.attrs = { year: y, month: m, day: d };
     return null;
@@ -262,8 +266,7 @@ Object.assign(DateClass.attrs, comparisons, {
   strftime: def('strftime', ([self, fmt]) => strftime(self, fmt)),
   // f"{d:%Y/%m/%d}"・format(d, spec)：書式指定を strftime の書式として使う。空なら str（CPython と同じ。ADR-043）
   __format__: def('__format__', ([self, fmt]) => (fmt ? strftime(self, fmt) : str(self))),
-  replace: def('replace', ([self], kwargs, ctx) => makeDate(
-    intArg(kwargs.year ?? A(self).year, 'year', ctx.loc), intArg(kwargs.month ?? A(self).month, 'month', ctx.loc), intArg(kwargs.day ?? A(self).day, 'day', ctx.loc), ctx.loc)),
+  replace: def('replace', ([self, ...args], _k, ctx) => makeDate(...replaced(self, DATE_KEYS, args, ctx.loc), ctx.loc)),
   __add__: def('__add__', ([self, o], _k, ctx) => {
     if (!isTd(o)) return NOT_IMPL;
     return dateFromOrd(dateOrd(self) + A(o).days, ctx.loc);
@@ -300,15 +303,24 @@ function dateFromOrd(n, loc) {
 // ── datetime ─────────────────────────────────────────────────────────────────
 
 const TIME_KEYS = ['hour', 'minute', 'second', 'microsecond'];
-function dtIso(v, sep = 'T') {
-  const a = A(v);
-  return `${dateIso(v)}${sep}${pad(a.hour)}:${pad(a.minute)}:${pad(a.second)}${a.microsecond ? `.${pad(a.microsecond, 6)}` : ''}`;
+const dtIso = (v, sep = 'T', timespec = 'auto', loc = null) => `${dateIso(v)}${sep}${timeIso(v, timespec, loc)}`;
+/** 時刻の部分。timespec：どこまで書くか（auto はマイクロ秒が 0 なら秒まで。細かい所は切り捨て。ADR-049） */
+function timeIso(v, timespec = 'auto', loc = null) {
+  const { hour, minute, second, microsecond } = A(v);
+  const forms = {
+    hours: () => pad(hour), minutes: () => `${forms.hours()}:${pad(minute)}`, seconds: () => `${forms.minutes()}:${pad(second)}`,
+    milliseconds: () => `${forms.seconds()}.${pad(Math.floor(microsecond / 1000), 3)}`, microseconds: () => `${forms.seconds()}.${pad(microsecond, 6)}`,
+    auto: () => (microsecond ? forms.microseconds() : forms.seconds()),
+  };
+  if (!isStr(timespec)) throw new PyError('TypeError', `isoformat() の timespec には文字列を渡します（${typeName(timespec)} が渡されました）`, loc);
+  if (!Object.prototype.hasOwnProperty.call(forms, timespec)) throw new PyError('ValueError', 'isoformat() の timespec に使えない値です', loc);
+  return forms[timespec]();
 }
 
 Object.assign(DatetimeClass.attrs, comparisons, {
-  __init__: def('__init__', ([self, ...args], kwargs, ctx) => {
-    const [y, m, d] = dateArgs(args, kwargs, ctx.loc);
-    const t = TIME_KEYS.map((k, i) => intArg(args[3 + i] ?? kwargs[k] ?? 0, k, ctx.loc));
+  __init__: def('__init__', ([self, ...args], _k, ctx) => {
+    const [y, m, d] = dateArgs(args, ctx.loc);
+    const t = TIME_KEYS.map((k, i) => intArg(args[3 + i] ?? 0, k, ctx.loc));
     checkDate(y, m, d, ctx.loc);
     checkTime(...t, ctx.loc);
     self.attrs = { year: y, month: m, day: d, hour: t[0], minute: t[1], second: t[2], microsecond: t[3] };
@@ -321,13 +333,12 @@ Object.assign(DatetimeClass.attrs, comparisons, {
     return `datetime.datetime(${parts.join(', ')})`;
   }),
   __str__: def('__str__', ([self]) => dtIso(self, ' ')),
-  isoformat: def('isoformat', ([self, sep = 'T']) => dtIso(self, sep)),
-  date: def('date', ([self], _k, ctx) => makeDate(A(self).year, A(self).month, A(self).day, ctx.loc)),
-  replace: def('replace', ([self], kwargs, ctx) => {
-    const a = A(self);
-    const v = (k) => intArg(kwargs[k] ?? a[k], k, ctx.loc);
-    return makeDatetime(v('year'), v('month'), v('day'), v('hour'), v('minute'), v('second'), v('microsecond'), ctx.loc);
+  isoformat: def('isoformat', ([self, sep = 'T', timespec = 'auto'], _k, ctx) => {
+    if (!isStr(sep) || [...sep].length !== 1) throw new PyError('TypeError', `isoformat() の sep には 1 文字の文字列を渡します（${typeName(sep)} が渡されました）`, ctx.loc);
+    return dtIso(self, sep, timespec, ctx.loc);
   }),
+  date: def('date', ([self], _k, ctx) => makeDate(A(self).year, A(self).month, A(self).day, ctx.loc)),
+  replace: def('replace', ([self, ...args], _k, ctx) => makeDatetime(...replaced(self, [...DATE_KEYS, ...TIME_KEYS], args, ctx.loc), ctx.loc)),
   timestamp: def('timestamp', ([self]) => {
     const a = A(self);
     return makeFloat(new Date(a.year, a.month - 1, a.day, a.hour, a.minute, a.second).getTime() / 1000 + a.microsecond / 1e6);
@@ -349,7 +360,6 @@ Object.assign(DatetimeClass.attrs, comparisons, {
 // ── time（ADR-046） ──────────────────────────────────────────────────────────
 
 const timeMicro = (t) => ((A(t).hour * 60 + A(t).minute) * 60 + A(t).second) * 1000000 + A(t).microsecond;
-const timeIso = (t) => `${pad(A(t).hour)}:${pad(A(t).minute)}:${pad(A(t).second)}${A(t).microsecond ? `.${pad(A(t).microsecond, 6)}` : ''}`;
 function makeTime(h, mi, s, us, loc) {
   checkTime(h, mi, s, us, loc);
   const inst = makeInstance(TimeClass);
@@ -358,8 +368,8 @@ function makeTime(h, mi, s, us, loc) {
 }
 
 Object.assign(TimeClass.attrs, comparisons, {
-  __init__: def('__init__', ([self, ...args], kwargs, ctx) => {
-    const t = TIME_KEYS.map((k, i) => intArg(args[i] ?? kwargs[k] ?? 0, k, ctx.loc));
+  __init__: def('__init__', ([self, ...args], _k, ctx) => {
+    const t = TIME_KEYS.map((k, i) => intArg(args[i] ?? 0, k, ctx.loc));
     checkTime(...t, ctx.loc);
     self.attrs = { hour: t[0], minute: t[1], second: t[2], microsecond: t[3] };
     return null;
@@ -370,10 +380,10 @@ Object.assign(TimeClass.attrs, comparisons, {
     return `datetime.time(${parts.join(', ')})`;
   }),
   __str__: def('__str__', ([self]) => timeIso(self)),
-  isoformat: def('isoformat', ([self]) => timeIso(self)),
+  isoformat: def('isoformat', ([self, timespec = 'auto'], _k, ctx) => timeIso(self, timespec, ctx.loc)),
   strftime: def('strftime', ([self, fmt]) => strftime(self, fmt)),
   __format__: def('__format__', ([self, fmt]) => (fmt ? strftime(self, fmt) : str(self))),
-  replace: def('replace', ([self], kwargs, ctx) => makeTime(...TIME_KEYS.map(k => intArg(kwargs[k] ?? A(self)[k], k, ctx.loc)), ctx.loc)),
+  replace: def('replace', ([self, ...args], _k, ctx) => makeTime(...replaced(self, TIME_KEYS, args, ctx.loc), ctx.loc)),
 });
 
 // ── timedelta ────────────────────────────────────────────────────────────────
@@ -388,10 +398,10 @@ function tdStr(t) {
 }
 
 Object.assign(TimedeltaClass.attrs, comparisons, {
-  __init__: def('__init__', ([self, ...args], kwargs, ctx) => {
+  __init__: def('__init__', ([self, ...args], _k, ctx) => {
     let intPart = 0n, fracMicro = 0;
     TD_POS.forEach((k, i) => {
-      const v = args[i] ?? kwargs[k];
+      const v = args[i];
       if (v === undefined) return;
       if (!isNum(v)) throw new PyError('TypeError', `timedelta の ${k} には数が必要です（${typeName(v)} が渡されました）`, ctx.loc);
       if (isFloat(v)) fracMicro += v.v * TD_UNITS[k];
@@ -445,6 +455,12 @@ Object.assign(TimedeltaClass.attrs, comparisons, {
     return NOT_IMPL;
   }),
 });
+
+// 引数の決まり（ADR-049。signatures.js）
+signAll(DateClass.attrs, 'date', true);
+signAll(DatetimeClass.attrs, 'datetime', true);
+signAll(TimeClass.attrs, 'time_', true);
+signAll(TimedeltaClass.attrs, 'timedelta', true);
 
 /** datetime モジュールの属性 */
 export const makeDatetimeModule = () => ({

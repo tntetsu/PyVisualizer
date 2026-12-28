@@ -2,16 +2,28 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-29。まだ対応していない名前と書き間違いの見分け。ADR-051、台帳 XR-074 の Python の分）
+## 0. 最新（2026-12-29。特殊メソッドと str・dict・math の関数。ADR-052）
 
 ### 今の状態
+
+- **自作のクラスの特殊メソッド（`__del__`・`__getattribute__` 以外）と `str.translate` などに対応した（版 0.1.26）**（12-29、田中さん「特殊メソッドと str.translate などの対応を進めてください」）
+  - 作ったもの：`src/engine/special.js`、`super().__init__()`、`str.upper` のように型から取り出したメソッド、`tests/messages/`（例外の文面をまとめて CPython と比べる）、ADR-052 例1〜7、わざと壊す確認（mutation）の表
+  - 確かめたこと：軽いテストは全種類通過（題材 4 本の出力と `tests/messages/` の文面は CPython と同じ）。ADR-052 の例は直す前の 7aa0a7f で 7 つとも失敗。書き込みの追跡のあり・なしは関係する題材 5 本で同じ
+  - 重い確認（12-29、田中さん「重い確認を流してください」）：coverage:check 理由のない行 0（15421/15431）、test:dom 31 本・2201 件同じ。わざと壊す確認（mutation）は 115 通り中 2 通りを見逃した（`__new__` が別のクラスの物を返す・`__set__` のあるディスクリプター。題材が足りなかった）ので、`semantics_special_attributes.py` に例を足した
+  - 流し直し：わざと壊す確認（mutation）は残りの 2 通りも検出、coverage:check 理由のない行 0（15421/15431）、test:alone 通過（コミットの印は 3 つとも今のソースと合う）
+  - compare-lib-release（0.1.25 と 528 件）：違いは 12 件で、すべて意図どおり（新しい題材 4 本と、`dir(math)` に増えた名前、`|=` のエラーの文面。どれも日英で 2 件ずつ）
+  - compare-tracking：264 本・237154 イベントがすべて同じ（約 20 分かかった）
+  - **次にやること（田中さんの許可は 12-29 にすべてもらった）**：コミット → 台帳 XR-074 に Python の追加の対応を書いてコミット（open のまま）→ PyVisualizer を push（CI を見る）→ 台帳を push → 0.1.26 の Release → 公開（Pages の sha256 を比べる）
+  - 見つけたが直していないもの：`raise` した例外の自作の `__str__` が CPython より 1 回多く呼ばれる。`math.prod()` の引数なしの文面（at least／exactly）。関数の属性（`f.count = 0`）・`f.__doc__` はまだ対応していない
 
 - **台帳 XR-074 の Python の分を作ってコミットした（版 0.1.25）**（12-29、田中さんの依頼）
   - 作ったもの：`src/engine/unsupported.js`・`known-names.js`（`tests/tools/known_names.py` が作る）、まだ対応していない構文を `NotImplemented` に、まだ呼ばない特殊メソッドを知らせる。ADR-051 例1〜8、`tests/cases/semantics_inplace_ops.py`・`semantics_percent_int.py`、わざと壊す確認（mutation）の表に 8 通り、文書
   - 依頼にない直し（調べていて見つけた、エラーなしで違う答え）：複合代入がその場で書き換わらない、辞書の `|`・`Counter` の `&`・`|`、`%#x`・`%.3d`、文字列の中の `#` と行継続、`s = 'abc` を見逃す
   - 確かめたこと：ADR-051 の例は直す前の 329a280 で 8 つとも失敗。標準ライブラリ 498 ファイルで、正しいコードを書き間違いと言うものは 6 → 0 件
   - 重い確認（田中さん「重い確認を流してください」）：test:dom 31 本・2201 件同じ、わざと壊す確認（mutation）92 通りすべて検出。coverage:check 理由のない行 0（15085/15095。1 回目の 2 行はテストを足して埋めた）、test:alone 通過
-  - **許可は出ている**（田中さん、12-29）：確認が通ったら、コミット → 台帳 XR-074 に Python の済みを書く（open のまま）→ PyVisualizer と台帳の push → CI の成功 → compare-lib-release → 0.1.25 の Release と公開。コミットまで済み
+  - compare-lib-release（0.1.24 と 520 件）：違いは 8 件で、すべて意図どおり（import できないモジュールの文面、`functools.cached_property` の属性の誤りに付いた補足、新しい題材 2 本）
+  - 済み（12-29、田中さんの許可）：7aa0a7f を push（CI 52396040897 成功）、台帳 XR-074 に Python の済み（agentic-coding-notes 702560c、push 済み。Java・C++ がまだなので open のまま）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.25 、公開 run 52396347157 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.25.js は手元の配布物と同じ sha256）
+  - コミットしていない変更：この引継ぎだけ（HAR-008。次の作業のコミットと一緒に出す）。このリポジトリの分は終わり
   - 次に対応する候補（田中さんに聞く）：`__getattr__`・`__iadd__`・`__int__`・`__index__`・`__new__`・`__setattr__`・`__reversed__`、`str.translate`・`dict.fromkeys`・`math.prod` など、開発で使うもの
 
 - **台帳 XR-068 の全部と XR-075 の PyVisualizer の分を直してコミットした（版 0.1.24）**（12-28、田中さんの依頼）。push・Release・公開まで済み

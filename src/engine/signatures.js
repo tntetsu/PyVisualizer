@@ -27,7 +27,7 @@ const rows = (keys, spec) => Object.fromEntries(keys.split(' ').map(k => [k, spe
 
 const FIND = 'T 1 3';
 const DICT = {
-  ...rows('keys values items copy clear', '0'), get: 'P 1 2', pop: 'P 1 2', setdefault: 'P 1 2',
+  ...rows('keys values items copy clear popitem', '0'), fromkeys: 'P 1 2', get: 'P 1 2', pop: 'P 1 2', setdefault: 'P 1 2',
 };
 const SET_NEW = { copy: '0', ...rows('union intersection difference', 'P 0 -'), ...rows('symmetric_difference issubset issuperset isdisjoint', '1') };
 const COMPLEX_LIKE = { conjugate: '0', as_integer_ratio: '0', is_integer: '0' };
@@ -46,12 +46,14 @@ export const SIGNATURES = {
     exit: 'Quitter.__call__:M code=', quit: 'Quitter.__call__:M code=',
     slice: 'P 1 3', super: 'P 0 2', input: 'P 0 1',
   },
+  object: { __setattr__: 'P 3 3', __delattr__: 'P 2 2', __getattribute__: 'P 2 2', __eq__: 'P 2 2', __ne__: 'P 2 2', __str__: 'P 1 1' },
   list: {
     ...rows('append extend remove count', '1'), ...rows('reverse copy clear', '0'), insert: 'P 2 2', pop: 'P 0 1', index: 'P 1 3', sort: 'K * key= reverse=',
   },
   tuple: { index: 'P 1 3', count: '1' },
   str: {
-    ...rows('upper lower isdigit isalpha title capitalize swapcase isalnum isspace isupper islower isdecimal isnumeric', '0'),
+    ...rows('upper lower isdigit isalpha title capitalize swapcase isalnum isspace isupper islower isdecimal isnumeric casefold istitle isascii isidentifier isprintable', '0'),
+    ...rows('translate format_map', '1'), maketrans: 'P 1 3', expandtabs: 'K tabsize=',
     ...rows('join zfill partition rpartition removeprefix removesuffix', '1'),
     ...rows('strip lstrip rstrip', 'P 0 1'), split: 'K sep= maxsplit=', rsplit: 'K sep= maxsplit=', splitlines: 'K keepends=', replace: 'P 2 3',
     ...rows('find rfind index rindex count startswith endswith', FIND), ...rows('center ljust rjust', 'P 1 2'),
@@ -76,7 +78,8 @@ export const SIGNATURES = {
   int: { ...COMPLEX_LIKE, bit_length: '0', bit_count: '0' },
   float: COMPLEX_LIKE,
   math: {
-    ...rows('sqrt exp log2 log10 sin cos tan asin acos atan fabs degrees radians floor ceil trunc isqrt factorial isfinite isinf isnan fsum', '1'),
+    ...rows('sqrt exp log2 log10 sin cos tan asin acos atan fabs degrees radians floor ceil trunc isqrt factorial isfinite isinf isnan fsum sinh tanh asinh acosh atanh log1p expm1 modf', '1'),
+    ...rows('fmod copysign dist', 'P 2 2'), lcm: 'P 0 -', prod: 'K iterable / * start=',
     log: 'P 1 2', pow: 'P 2 2', atan2: 'P 2 2', comb: 'P 2 2', perm: 'P 1 2', hypot: 'P 0 -', gcd: 'P 0 -', isclose: 'K a b * rel_tol= abs_tol=',
   },
   random: {
@@ -86,7 +89,7 @@ export const SIGNATURES = {
   },
   time: { ...rows('time time_ns perf_counter monotonic process_time', '0'), sleep: '1', strftime: 'T 1 2 !2', ctime: 'T 0 1 !1' },
   collections: { Counter: 'Counter.__init__:M iterable= / **kwds', defaultdict: 'P 0 2 **', deque: 'K iterable= maxlen=' },
-  copy: { copy: 'F x', deepcopy: 'F x !memo= !_nil=' },
+  copy: { copy: 'F x', deepcopy: 'F x memo= !_nil=' },
   statistics: {
     ...rows('mean median median_low median_high mode multimode', 'F data'), fmean: 'F data !weights=',
     ...rows('pvariance pstdev', 'F data !mu='), ...rows('variance stdev', 'F data !xbar='),

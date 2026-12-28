@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-051 -->
+<!-- 反映済み: ADR-052 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -162,6 +162,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **組み込み関数の引数・大きな整数**（2026-12-28〜） | 引数の決まりを表に持ち、呼ぶ 1 か所で照らし合わせる（黙って捨てない）。`split` の回数・`rsplit` など。大きな整数の `pow`・`round`・`range` などを正確に。`90.` の小数、関数ごとに違う字下げ（台帳 XR-068） | [ADR-049](adr/ADR-049-builtin-arguments.md)、`signatures.js`・`text.js` | `tests/cases/` の semantics_split_maxsplit・semantics_builtin_arguments・semantics_big_int_exact などが CPython と同じ、ADR-049 例1〜5 |
 | **`__call__`**（2026-12-28〜） | 自作のクラスのインスタンスを関数のように呼ぶ。見せ方は普通のメソッドの呼び出しと同じ（台帳 XR-075） | [ADR-050](adr/ADR-050-call-dunder.md) | `semantics_call_dunder.py` が CPython と同じ、ADR-050 例1〜4 |
 | **まだ対応していない名前と書き間違いの見分け**（2026-12-29〜） | CPython から作った名前の表で、Python にある名前は「まだ対応していません」、ない名前はつづりの間違いと知らせる。まだ対応していない構文を「構文エラー」と言わない。まだ呼ばない特殊メソッドを黙って無視しない。複合代入をその場で書き換える（台帳 XR-074） | [ADR-051](adr/ADR-051-unsupported-names.md)、`unsupported.js`・`known-names.js` | ADR-051 例1〜8、`semantics_inplace_ops.py`・`semantics_percent_int.py` が CPython と同じ |
+| **特殊メソッドと str・dict・math の関数**（2026-12-29〜） | 自作のクラスの特殊メソッドを、`__del__`・`__getattribute__` 以外すべて呼ぶ。`super().__init__()`、`str.upper` のように型から取り出したメソッド、`str.translate`・`dict.fromkeys`・`math.prod` など | [ADR-052](adr/ADR-052-special-methods.md)、`special.js` | ADR-052 例1〜7、`tests/cases/` の semantics_special_operators・semantics_special_attributes・semantics_str_dict_math_more・output_special_methods と、`tests/messages/` の文面が CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

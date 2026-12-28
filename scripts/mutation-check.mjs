@@ -490,8 +490,8 @@ const MUTATIONS = [
     from: 'STDLIB_MODULES.has(name.split(\'.\')[0])', to: 'false', test: 'tests/adr-examples.test.js' },
   { name: 'まだ対応していない名前：どちらか分からないときの補足を付けない', file: 'src/engine/unsupported.js',
     from: '    if (!names) unsure = true;', to: '', test: 'tests/adr-examples.test.js' },
-  { name: 'まだ対応していない名前：自作のクラスの特殊メソッドを黙って無視する', file: 'src/engine/unsupported.js',
-    from: '!== undefined) throw noSpecial(v.cls, n, loc);', to: '!== undefined) continue;', test: 'tests/adr-examples.test.js' },
+  { name: 'まだ対応していない名前：まだ呼ばない特殊メソッド（__del__）を黙って無視する', file: 'src/engine/unsupported.js',
+    from: '  for (const n of names) if', to: '  for (const n of []) if', test: 'tests/adr-examples.test.js' },
   { name: 'まだ対応していない名前：hasattr() が、まだ対応していない名前で止まる', file: 'src/engine/builtins.js',
     from: '      if (e.existsInPython) return true;', to: '      if (false) return true;', test: 'tests/adr-examples.test.js' },
   { name: 'まだ対応していない構文を「構文エラー」と表示する', file: 'src/engine/parse.js',
@@ -499,7 +499,20 @@ const MUTATIONS = [
   { name: '行継続：文字列の中の # をコメントと見て、続きの行を「予期しないインデント」と言う', file: 'src/engine/parse.js',
     from: '/\\\\\\s*$/.test(code);', to: '/\\\\\\s*$/.test(line.replace(/#.*$/, \'\'));', test: 'tests/adr-examples.test.js' },
   { name: '複合代入（|=・*=）を、その場で書き換えずに代入し直す', file: 'src/engine/interpreter.js',
-    from: '  return updateInPlace(op, cur, rhs, loc) ? cur : binop(op, cur, rhs, loc);', to: '  return binop(op, cur, rhs, loc);', test: 'tests/oracle.test.js' },
+    from: '  return updateInPlace(op, cur, rhs, loc) ? cur : binop(op, cur, rhs, loc, `${op}=`);', to: '  return binop(op, cur, rhs, loc, `${op}=`);', test: 'tests/oracle.test.js' },
+  // 自作のクラスの特殊メソッド（ADR-052）
+  { name: '特殊メソッド（ADR-052）：+= で __iadd__ を呼ばない', file: 'src/engine/interpreter.js',
+    from: '  const r = callSpecial(cur, `__i${OP_METHODS[op]}__`, [rhs]);', to: '  const r = undefined;', test: 'tests/adr-examples.test.js' },
+  { name: '特殊メソッド：派生クラスの __r…__ を先に呼ばない', file: 'src/engine/interpreter.js',
+    from: 'tries[first ? \'unshift\' : \'push\']', to: 'tries[\'push\']', test: 'tests/oracle.test.js' },
+  { name: '特殊メソッド：__new__ が別の物を返しても __init__ を呼ぶ', file: 'src/engine/interpreter.js',
+    from: '  if (own !== undefined && !(isInstance(inst) && inst.cls.mro.includes(cls))) return inst;\n', to: '  if (own !== undefined && !isInstance(inst)) return inst;\n', test: 'tests/oracle.test.js' },
+  { name: '特殊メソッド：__getattr__ を、property の中の AttributeError では呼ばない（見つからない属性でも）', file: 'src/engine/builtins.js',
+    from: '    if (hasSpecial(obj, \'__getattr__\') && isAttributeError(e))', to: '    if (false)', test: 'tests/adr-examples.test.js' },
+  { name: '特殊メソッド：__set__ のあるディスクリプターより、インスタンスの属性を先に見る', file: 'src/engine/builtins.js',
+    from: '    if (hasSpecial(cv, \'__get__\') && (hasSpecial(cv, \'__set__\') || hasSpecial(cv, \'__delete__\')))', to: '    if (false)', test: 'tests/oracle.test.js' },
+  { name: '特殊メソッド：__deepcopy__ の結果を覚えない（同じ物を 2 回コピーする）', file: 'src/engine/lib/collections.js',
+    from: '[memo.dict]); memo.set(v, c); return c; }', to: '[memo.dict]); return c; }', test: 'tests/oracle.test.js' },
 ];
 
 // 表はテストからも読む（壊す場所がソースにあるかを、全体を流す前に確かめる。tests/harness.test.js。HAR-010、Cpp-HAR-031）

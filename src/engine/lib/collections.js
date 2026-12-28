@@ -5,13 +5,13 @@
  *   ビューでも辞書として中身が見える。ない要素を読むと、Counter は 0、defaultdict は factory() の値を入れて返す
  * - deque はリストに印 __pydeque__（と maxlen）を付けたもの。リストのメソッドに appendleft・popleft などを足す
  */
-import { checkSpecial } from '../unsupported.js';   // まだ呼ばない特殊メソッド（ADR-051）
+import { hasSpecial } from '../special.js';   // __copy__・__deepcopy__（ADR-052）
 import {
   PyError, PyRange, makeFloat, makeTuple, makeDict, makeSet, dictSet, dictGet, dictHas, dictEntries, dictDelete,
   isInt, isBool, isFloat, isNum, isStr, isTuple, isList, isSet, isDict, num, normInt, intOp, typeName, repr, iterate,
   pyEq, pyCmp, truthy, floatToRatio, ratioToFloat,
 } from '../values.js';
-import { PyClass, EXCEPTIONS, isInstance, makeInstance, invoke } from '../objects.js';
+import { PyClass, EXCEPTIONS, isInstance, makeInstance, invoke, callSpecial } from '../objects.js';
 import { namedtuple } from './namedtuple.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
@@ -158,8 +158,15 @@ export function shallowCopy(v) {
   return v;
 }
 
+const MEMO_MAPS = new WeakMap();
+/** deepcopy の memo（Python の辞書）→ コピー済みの物の表。辞書は __deepcopy__ に渡すためだけのもの */
+function memoMap(dict) {
+  if (!MEMO_MAPS.has(dict)) MEMO_MAPS.set(dict, Object.assign(new Map(), { dict }));
+  return MEMO_MAPS.get(dict);
+}
+
 /** 深いコピー（中身もたどってコピーする。同じものを 2 回指していれば、コピーでも同じものを指す） */
-export function deepCopy(v, memo = new Map(), loc = undefined) {
+export function deepCopy(v, memo = memoMap(makeDict()), loc = undefined) {
   if (v === null || typeof v !== 'object' || memo.has(v)) return memo.has(v) ? memo.get(v) : v;
   if (isTuple(v)) {
     const items = v.map(x => deepCopy(x, memo, loc));
@@ -179,7 +186,8 @@ export function deepCopy(v, memo = new Map(), loc = undefined) {
     return d;
   }
   if (isInstance(v) && !v.cls.builtin) {
-    checkSpecial(v, ['__deepcopy__'], loc);
+    // __deepcopy__(memo)：中で copy.deepcopy(x, memo) と渡された memo は、同じ表に戻す（同じ物を 2 回コピーしない）
+    if (hasSpecial(v, '__deepcopy__')) { const c = callSpecial(v, '__deepcopy__', [memo.dict]); memo.set(v, c); return c; }
     const c = makeInstance(v.cls);
     memo.set(v, c);
     c.attrs = Object.fromEntries(Object.entries(v.attrs).map(([k, x]) => [k, deepCopy(x, memo, loc)]));
@@ -189,8 +197,8 @@ export function deepCopy(v, memo = new Map(), loc = undefined) {
 }
 
 export const makeCopyModule = () => ({
-  copy: def('copy', ([v], _k, ctx) => { checkSpecial(v, ['__copy__'], ctx.loc); return shallowCopy(v); }),
-  deepcopy: def('deepcopy', ([v], _k, ctx) => deepCopy(v, new Map(), ctx.loc)),
+  copy: def('copy', ([v]) => (hasSpecial(v, '__copy__') ? callSpecial(v, '__copy__') : shallowCopy(v))),
+  deepcopy: def('deepcopy', ([v, memo], _k, ctx) => deepCopy(v, memoMap(memo ?? makeDict()), ctx.loc)),
 });
 
 // ── statistics ───────────────────────────────────────────────────────────────

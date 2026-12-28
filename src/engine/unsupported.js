@@ -7,7 +7,7 @@
  *   表がない型          → AttributeError に「まだ対応していないだけかもしれません」を添える（どちらか分からない）
  */
 import { PyError, typeName, isTuple } from './values.js';
-import { isClass, isInstance, classLookup } from './objects.js';
+import { isClass, isInstance } from './objects.js';
 import { OBJECT_DIR, TYPE_DIR, EXCEPTION_DIR } from './dir-names.js';
 import { STDLIB_MODULES, BUILTIN_NAMES, MODULE_NAMES, COMMON_MODULE_NAMES, CLASS_NAMES } from './known-names.js';
 
@@ -61,7 +61,6 @@ function search(obj, name) {
 
 /** obj.name が見つからないときのエラー。message は書き間違いのときの文 */
 export function missingAttr(obj, name, message, loc) {
-  if (isInstance(obj)) checkSpecial(obj, ['__getattr__'], loc);
   const { owner, unsure } = search(obj, name);
   if (owner !== null) return known(`${owner}.${name}`, loc);
   return new PyError('AttributeError', message + (unsure ? '（つづりを確かめてください。まだ対応していないだけかもしれません）' : ''), loc);
@@ -93,16 +92,11 @@ export const knownBuiltin = (name, loc) => (BUILTIN_NAMES.has(name) ? known(name
 
 const noSpecial = (cls, name, loc) => new PyError('NotImplemented', `クラス ${cls.name} の特殊メソッド ${name} はまだ対応していません`, loc);
 
-/** 値 v が自作のクラスのインスタンスで、names のどれかを持っていれば止める（黙って無視しない） */
-export function checkSpecial(v, names, loc) {
-  if (!isInstance(v)) return;
-  for (const n of names) if (classLookup(v.cls, n) !== undefined) throw noSpecial(v.cls, n, loc);
-}
-
-/** どこで呼ばれるかを使う所で見分けられないもの。クラスを定義したときに止める */
-const CLASS_LEVEL = ['__new__', '__del__', '__getattribute__', '__setattr__', '__delattr__', '__init_subclass__', '__set_name__', '__get__', '__set__', '__delete__'];
+/** 残っているもの（ほかは ADR-052 で対応した）。クラスを定義したときに止める */
+const CLASS_LEVEL = ['__del__', '__getattribute__'];
 
 /** クラスの定義で、まだ呼ばない特殊メソッドを知らせる。locOf は名前 → 書いた行 */
 export function checkClassSpecials(cls, locOf) {
-  for (const n of CLASS_LEVEL) if (Object.prototype.hasOwnProperty.call(cls.attrs, n)) throw noSpecial(cls, n, locOf(n));
+  const names = cls.enumMembers || cls.mro.some(c => c.name === 'Enum' && c.builtin) ? ['__new__', ...CLASS_LEVEL] : CLASS_LEVEL;   // 列挙型の __new__ はまだ扱わない
+  for (const n of names) if (Object.prototype.hasOwnProperty.call(cls.attrs, n)) throw noSpecial(cls, n, locOf(n));
 }

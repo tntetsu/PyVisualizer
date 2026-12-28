@@ -682,7 +682,7 @@ export function truthy(v) {
 // ── 文字列化（repr / str） ─────────────────────────────────────────────────
 
 /** repr で \x・\u の形にする文字（CPython の str.isprintable() が偽のもの：制御文字・書式文字・サロゲート・私用・未割り当て・空白以外の区切り） */
-const NON_PRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]/u;
+export const NON_PRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]/u;
 const REPR_ESC = { '\\': '\\\\', '\n': '\\n', '\t': '\\t', '\r': '\\r' };
 
 export function strRepr(s) {

@@ -19,7 +19,7 @@ import {
 } from '../objects.js';
 import { noteHeapWrite } from 'js-interpreter/core';
 import { bindArgs } from '../interpreter.js';
-import { formatValue } from '../builtins.js';
+import { formatValue, setAttr } from '../builtins.js';
 
 const def = (name, fn) => { fn.pyName = name; return fn; };
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -302,6 +302,7 @@ function processDataclass(cls, opts, loc) {
         if (!f.init && f.factory === null) continue;
         let v = f.init ? scratch.bindings.get(f.name) : FACTORY;
         if (v === FACTORY) v = ctx.call(f.factory, []);
+        if (classLookup(self.cls, '__setattr__') !== undefined) { setAttr(self, f.name, v, ctx.loc); continue; }   // 自作の __setattr__（ADR-052）
         self.attrs[f.name] = v;   // frozen でも __init__ では代入できる（CPython は object.__setattr__ を使う）
         refreshInstanceDict(self);   // __dict__ も合わせる（ADR-027）
         noteHeapWrite();

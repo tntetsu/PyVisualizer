@@ -1424,8 +1424,8 @@ const bothBoxes = (src) => [errorBox(src, 'ja'), errorBox(src, 'en')];
 test('ADR-051 例1：Python にあるメソッドは「まだ対応していません」、つづりの間違いは今までどおり', () => {
   assert.deepEqual(bothBoxes('"abc".encode()\n'),
     ['NotImplemented: str.encode は Python にはありますが、まだ対応していません（1行目）', "NotImplemented: 'str.encode' exists in Python, but it is not supported yet (line 1)"]);
-  assert.deepEqual(bothBoxes('str.maketrans("a", "b")\n'),
-    ['NotImplemented: str.maketrans は Python にはありますが、まだ対応していません（1行目）', "NotImplemented: 'str.maketrans' exists in Python, but it is not supported yet (line 1)"]);
+  assert.deepEqual(bothBoxes('int.from_bytes(1)\n'),
+    ['NotImplemented: int.from_bytes は Python にはありますが、まだ対応していません（1行目）', "NotImplemented: 'int.from_bytes' exists in Python, but it is not supported yet (line 1)"]);
   assert.deepEqual(bothBoxes('"abc".uper()\n'),
     ['AttributeError: str に uper という属性はありません（1行目）', "AttributeError: 'str' object has no attribute 'uper' (line 1)"]);
   assert.deepEqual(bothBoxes('str.uper("a")\n'),
@@ -1433,7 +1433,7 @@ test('ADR-051 例1：Python にあるメソッドは「まだ対応していま�
   // クラス・関数・super()・例外
   assert.match(errorBox('class A:\n    pass\nA.__subclasses__()\n', 'ja'), /^NotImplemented: type\.__subclasses__ は/);
   assert.match(errorBox('def f():\n    pass\nf.__doc__\n', 'ja'), /^NotImplemented: function\.__doc__ は/);
-  assert.match(errorBox('class A:\n    def f(self):\n        super().__setattr__("x", 1)\nA().f()\n', 'ja'), /^NotImplemented: object\.__setattr__ は/);
+  assert.match(errorBox('class A:\n    def f(self):\n        super().__reduce__()\nA().f()\n', 'ja'), /^NotImplemented: object\.__reduce__ は/);
   assert.match(errorBox('try:\n    1 / 0\nexcept ZeroDivisionError as e:\n    e.__traceback__\n', 'ja'), /^NotImplemented: ZeroDivisionError\.__traceback__ は/);
   assert.match(errorBox('from abc import ABC\nclass A(ABC):\n    pass\nA().nmae\n', 'ja'), /^AttributeError: A に nmae という属性はありません（4行目）$/);
 });
@@ -1453,12 +1453,12 @@ test('ADR-051 例3：モジュールとその中の名前。except ImportError �
   const [ja2, en2] = bothBoxes('import mathh\n');
   assert.match(ja2, /^ModuleNotFoundError: モジュール 'mathh' が見つかりません。つづりを確かめてください。別に入れて使うライブラリなら、まだ対応していません（/);
   assert.match(en2, /^ModuleNotFoundError: No module named 'mathh' \(check the spelling; third-party libraries are not supported yet; /);
-  assert.deepEqual(bothBoxes('import math\nmath.prod([1])\n'),
-    ['NotImplemented: math.prod は Python にはありますが、まだ対応していません（2行目）', "NotImplemented: 'math.prod' exists in Python, but it is not supported yet (line 2)"]);
-  assert.deepEqual(bothBoxes('from math import prod\n'),
-    ['ImportError: math.prod は Python にはありますが、まだ対応していません（1行目）', "ImportError: 'math.prod' exists in Python, but it is not supported yet (line 1)"]);
-  assert.equal(errorBox('import math\nmath.prodd([1])\n', 'ja'), "AttributeError: モジュール 'math' に prodd はありません（2行目）");
-  assert.deepEqual(output('try:\n    from math import prod\nexcept ImportError:\n    prod = len\nprint(prod([1, 2]))\n'), ['2']);
+  assert.deepEqual(bothBoxes('import math\nmath.gamma([1])\n'),
+    ['NotImplemented: math.gamma は Python にはありますが、まだ対応していません（2行目）', "NotImplemented: 'math.gamma' exists in Python, but it is not supported yet (line 2)"]);
+  assert.deepEqual(bothBoxes('from math import gamma\n'),
+    ['ImportError: math.gamma は Python にはありますが、まだ対応していません（1行目）', "ImportError: 'math.gamma' exists in Python, but it is not supported yet (line 1)"]);
+  assert.equal(errorBox('import math\nmath.gama([1])\n', 'ja'), "AttributeError: モジュール 'math' に gama はありません（2行目）");
+  assert.deepEqual(output('try:\n    from math import gamma\nexcept ImportError:\n    gamma = len\nprint(gamma([1, 2]))\n'), ['2']);
 });
 
 test('ADR-051 例4：まだ対応していない構文は「構文エラー」と言わない', () => {
@@ -1473,20 +1473,9 @@ test('ADR-051 例4：まだ対応していない構文は「構文エラー」�
 test('ADR-051 例5：自作のクラスの、まだ呼ばない特殊メソッドは、黙って無視せずに知らせる', () => {
   const box = (method, use) => errorBox(`class A:\n    def ${method}(self, *a):\n        return 1\n${use}\n`, 'ja');
   const at = (m, line) => `NotImplemented: クラス A の特殊メソッド ${m} はまだ対応していません（${line}行目）`;
-  // 定義したとき
-  for (const m of ['__new__', '__del__', '__setattr__', '__getattribute__', '__set_name__', '__get__']) assert.equal(box(m, ''), at(m, 2));
-  // 使ったとき
-  for (const [m, use] of [
-    ['__getattr__', 'A().x'], ['__iadd__', 'a = A()\na += 1'], ['__and__', 'A() & 1'], ['__ror__', '1 | A()'], ['__invert__', '~A()'],
-    ['__int__', 'int(A())'], ['__float__', 'float(A())'], ['__index__', '[1, 2][A()]'], ['__index__', 'range(A())'], ['__round__', 'round(A())'],
-    ['__reversed__', 'reversed(A())'], ['__divmod__', 'divmod(A(), 1)'], ['__rdivmod__', 'divmod(1, A())'],
-    ['__floor__', 'import math\nmath.floor(A())'], ['__ceil__', 'import math\nmath.ceil(A())'], ['__trunc__', 'import math\nmath.trunc(A())'],
-    ['__index__', 'import math\nmath.gcd(A(), 2)'], ['__copy__', 'import copy\ncopy.copy(A())'], ['__deepcopy__', 'import copy\ncopy.deepcopy([A()])'],
-    ['__class_getitem__', 'A[1]'],
-  ]) assert.equal(box(m, use), at(m, 3 + use.split('\n').length), m);
-  assert.equal(errorBox('class A:\n    def __iadd__(self, o):\n        return self\na = A()\na += 1\n', 'en'), 'NotImplemented: the special method A.__iadd__ is not supported yet (line 5)');
-  // 使わなければ、今までどおり動く
-  assert.deepEqual(output('class A:\n    def __iadd__(self, o):\n        return self\n    x = 1\nprint(A().x)\n'), ['1']);
+  for (const m of ['__del__', '__getattribute__']) assert.equal(box(m, ''), at(m, 2));
+  assert.equal(errorBox('class A:\n    def __del__(self):\n        pass\n', 'en'), 'NotImplemented: the special method A.__del__ is not supported yet (line 2)');
+  assert.equal(errorBox('from enum import Enum\nclass A(Enum):\n    def __new__(cls, v):\n        return object.__new__(cls)\n    X = 1\n', 'ja'), at('__new__', 3));
   // ほかの書き方
   assert.match(errorBox('class A(type):\n    pass\n', 'ja'), /^NotImplemented: 組み込みの型 type を基底にするクラスはまだ/);
   assert.match(errorBox('def f():\n    pass\nf.n = 1\n', 'ja'), /^NotImplemented: 関数に属性を付ける書き方はまだ/);
@@ -1511,4 +1500,43 @@ test('ADR-051 例7：正しい書き方を書き間違いと言わず、書き�
 
 test('ADR-051 例8：|= や *= は、同じ物を指す別の名前からも変化が見える', () => {
   assert.deepEqual(output('a = {1}\nb = a\na |= {2}\nprint(b)\nx = [[1]]\ny = x[0]\nx[0] += [2]\nprint(y)\nprint({"a": 1} | {"b": 2})\n'), ['{1, 2}', '[1, 2]', "{'a': 1, 'b': 2}"]);
+});
+
+// ── ADR-052：自作のクラスの特殊メソッドと、str・dict・math の関数 ─────────────
+
+test('ADR-052 例1：a += 1 は __iadd__ を呼び、同じ物を指す別の名前からも変化が見える。ステップ実行は本体に入る', () => {
+  const src = 'class A:\n    def __init__(self):\n        self.n = 0\n\n    def __iadd__(self, k):\n        self.n += k\n        return self\n\n\na = A()\nb = a\na += 5\nprint(b.n, a is b)\n';
+  assert.deepEqual(output(src), ['5 True']);
+  assert.ok(stopsWithFrame(src).includes('6:__iadd__'), stopsWithFrame(src).join(' '));
+});
+
+test('ADR-052 例2：__getattr__ は、属性がないときだけ呼ばれる', () => {
+  assert.deepEqual(output('class A:\n    x = 1\n\n    def __getattr__(self, name):\n        return name + "?"\n\n\nprint(A().x, A().y)\n'), ['1 y?']);
+});
+
+test('ADR-052 例3：__new__ が同じ物を返せば、インスタンスは 1 つだけになる', () => {
+  const src = 'class One:\n    only = None\n\n    def __new__(cls):\n        if cls.only is None:\n            cls.only = super().__new__(cls)\n        return cls.only\n\n\nprint(One() is One())\n';
+  assert.deepEqual(output(src), ['True']);
+  assert.ok(stopsWithFrame(src).includes('6:__new__'), stopsWithFrame(src).join(' '));
+});
+
+test('ADR-052 例4：int()・添字・range は __int__・__index__ を使う。整数でないものを返せば TypeError', () => {
+  assert.deepEqual(output('class N:\n    def __int__(self):\n        return 7\n\n    def __index__(self):\n        return 1\n\n\nprint(int(N()), [10, 20][N()], list(range(N())))\n'), ['7 20 [0]']);
+  assert.deepEqual(bothBoxes('class N:\n    def __int__(self):\n        return "7"\nint(N())\n'),
+    ['TypeError: __int__ は整数を返さなければなりません（str が返されました）（4行目）', 'TypeError: __int__ returned non-int (type str) (line 4)']);
+});
+
+test('ADR-052 例5：基底を書かないクラスでも super().__init__() を呼べる', () => {
+  assert.deepEqual(output('class A:\n    def __init__(self):\n        super().__init__()\n        self.x = 1\n\n\nprint(A().x)\n'), ['1']);
+});
+
+test('ADR-052 例6：map(str.upper, …)・key=str.lower・translate', () => {
+  assert.deepEqual(output('print(list(map(str.upper, ["a", "b"])), sorted(["b", "A"], key=str.lower))\nprint("abc".translate(str.maketrans("ab", "xy", "c")))\n'), ["['A', 'B'] ['A', 'b']", 'xy']);
+  assert.match(errorBox('from collections import defaultdict\n"a".translate(defaultdict(int))\n', 'ja'), /^NotImplemented: str\.translate\(\) に dict 以外の表を渡す形はまだ対応していません/);
+  assert.match(errorBox('from collections import Counter\n"a".format_map(Counter())\n', 'en'), /^NotImplemented: passing something other than a dict to str\.format_map\(\) is not supported yet/);
+});
+
+test('ADR-052 例7：int(None) は TypeError、a += の誤りは「+=」と書く', () => {
+  assert.deepEqual(bothBoxes('int(None)\n'), ['TypeError: int() には数か文字列を渡します（NoneType が渡されました）（1行目）', "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType' (line 1)"]);
+  assert.deepEqual(bothBoxes('n = 1\nn += "a"\n'), ['TypeError: 「+=」は int と str の組み合わせには使えません（2行目）', "TypeError: unsupported operand type(s) for +=: 'int' and 'str' (line 2)"]);
 });

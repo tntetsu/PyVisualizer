@@ -8,7 +8,7 @@ import {
   PyError, PyRange, PySlice, sliceAdjust, makeFloat, makeTuple, makeDict, dictSet, dictGet, dictHas, dictDelete, dictEntries,
   intOp, normInt, makeSet, makeFrozenSet, setLike, isFrozenSet, setAdd, setHas, setDiscard, isSet, NOT_IMPLEMENTED, ELLIPSIS,
   isFloat, isInt, isBool, isNum, isStr, isTuple, isList, isDict, num, typeName,
-  truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator, clearKeys, userHash, hashKey,
+  truthy, repr, str, pyEq, pyCmp, richCompare, iterate, PyIterator, clearKeys, userHash, hashKey, NON_PRINTABLE,
   PyGenerator, PyCoroutine, generatorResume, checkIterResult, instanceNext, mixinValue, mixinStrValue, instanceDict, refreshInstanceDict,
 } from './values.js';
 
@@ -19,7 +19,8 @@ import {
 import { sign, signAll } from './signatures.js';   // 引数の決まり（ADR-049）
 import { splitText, rsplitText, splitLines, replaceText, findText, rfindText, countText, matchAt, sliceBounds } from './text.js';
 import { isModule } from './modules.js';
-import { missingAttr, missingInModule, checkSpecial } from './unsupported.js';   // まだ対応していない名前と書き間違いを見分ける（ADR-051）
+import { missingAttr, missingInModule } from './unsupported.js';   // まだ対応していない名前と書き間違いを見分ける（ADR-051）
+import { hasSpecial, asIndex, intFrom, asFloat, isAttributeError, makeObjectMethods } from './special.js';   // 特殊メソッド（ADR-052）
 import { OBJECT_DIR, TYPE_DIR, EXCEPTION_DIR } from './dir-names.js';   // dir() の名前の表（CPython 3.12。ADR-036）
 import { noteHeapWrite } from 'js-interpreter/core';   // 書き込みの追跡（ADR-016。共通コア）
 import { COUNTER_METHODS, DEQUE_METHODS, isDeque, counterBinop } from './lib/collections.js';
@@ -52,15 +53,16 @@ function isInstanceOf(v, t, loc) {
 }
 
 /** 値としての int を正確に取り出す（調べ方と文面は toInt と同じ） */
-function exactInt(v, loc, what) {
+function exactInt(v0, loc, what) {
+  const v = asIndex(v0, loc);
   const n = toInt(v, loc, what);
   return isInt(v) ? v : n;
 }
 
 /** 位置や個数に使う int を JS の number で取り出す（大きすぎる値は近似になるが、範囲外として扱われる） */
-function toInt(v, loc, what = 'int') {
+function toInt(v0, loc, what = 'int') {
+  const v = asIndex(v0, loc);
   if (isInt(v) || isBool(v)) return num(v);
-  checkSpecial(v, ['__index__'], loc);
   throw new PyError('TypeError', `${what} には整数が必要です（${typeName(v)} が渡されました）`, loc);
 }
 
@@ -395,7 +397,8 @@ function modInverse(a, m) {
 }
 
 /** hex()・bin()・oct() */
-function radix(v, base, prefix, loc) {
+function radix(v0, base, prefix, loc) {
+  const v = asIndex(v0, loc);
   if (!(isInt(v) || isBool(v))) throw new PyError('TypeError', `${typeName(v)} には整数が必要です（${typeName(v)} が渡されました）`, loc);
   const b = BigInt(isBool(v) ? num(v) : v);
   return (b < 0n ? '-' : '') + prefix + (b < 0n ? -b : b).toString(base);
@@ -623,7 +626,13 @@ export const BUILTINS = {
   sorted: def('sorted', (args, kwargs, ctx) => {
     return sortItems([...iterate(args[0], ctx.loc)], kwargs, ctx);
   }),
-  reversed: def('reversed', (args, _k, ctx) => { checkSpecial(args[0], ['__reversed__'], ctx.loc); return [...iterate(args[0], ctx.loc)].reverse(); }),
+  reversed: def('reversed', (args, _k, ctx) => { 
+    const [v] = args, r = callSpecial(v, '__reversed__');
+    if (r !== undefined) return r;
+    const sequence = isInstance(v) ? ['__len__', '__getitem__'].every(n => hasSpecial(v, n)) : isList(v) || isTuple(v) || isStr(v) || isDict(v) || isDeque(v) || v instanceof PyRange || isClass(v);
+    if (!sequence) throw new PyError('TypeError', `${typeName(v)} は逆の順に取り出せません`, ctx.loc);
+    return [...iterate(v, ctx.loc)].reverse();
+  }),
   // enumerate・zip・map・filter は、CPython と同じく 1 つずつ作るイテレーター（ジェネレーターや止まらないイテレーターを渡しても、
   // 要るだけ進める。ADR-018）。引数の反復の始まり（iter()）は、作った時に行う
   enumerate: def('enumerate', (args, _k, ctx) => {
@@ -669,17 +678,18 @@ export const BUILTINS = {
       if (!Number.isFinite(v.v)) throw new PyError('ValueError', `${repr(v)} は整数に変換できません`, ctx.loc);
       return normInt(BigInt(Math.trunc(v.v)));
     }
-    checkSpecial(v, ['__int__', '__index__', '__trunc__'], ctx.loc);
+    const converted = args.length === 1 ? intFrom(v, ctx.loc) : undefined;
+    if (converted !== undefined) return converted;
     if (isStr(v) && args.length > 1) return parseIntBase(v, toInt(args[1], ctx.loc), ctx.loc);   // int("ff", 16)（ADR-011）
     if (isStr(v) && /^\s*[+-]?\d+\s*$/.test(v.replace(/_/g, ''))) return normInt(BigInt(v.replace(/_/g, '').trim()));
+    if (!isStr(v)) throw new PyError('TypeError', `int() には数か文字列を渡します（${typeName(v)} が渡されました）`, ctx.loc);
     throw new PyError('ValueError', `${repr(v)} は整数に変換できません`, ctx.loc);
   }),
   float: defType('float', (args, _k, ctx) => {
     if (!args.length) return makeFloat(0);
-    const v = args[0];
+    const v = asFloat(args[0], ctx.loc);
     if (typeof v === 'bigint' && !Number.isFinite(num(v))) throw new PyError('OverflowError', '整数が大きすぎて小数にできません', ctx.loc);
     if (isNum(v)) return makeFloat(num(v));
-    checkSpecial(v, ['__float__', '__index__'], ctx.loc);
     if (isStr(v)) {
       // CPython が受け付ける形だけ（inf・nan・数字の間の _）。JS の Number() は '0x10' を受け付け、'inf' を受け付けない
       const t = v.trim();
@@ -687,6 +697,7 @@ export const BUILTINS = {
       if (special) return makeFloat((special[1] === '-' ? -1 : 1) * (/^nan$/i.test(special[2]) ? NaN : Infinity));
       if (/^[+-]?(\d(_?\d)*(\.(\d(_?\d)*)?)?|\.\d(_?\d)*)([eE][+-]?\d(_?\d)*)?$/.test(t)) return makeFloat(Number(t.replace(/_/g, '')));
     }
+    if (!isStr(v)) throw new PyError('TypeError', `float() には数か文字列を渡します（${typeName(v)} が渡されました）`, ctx.loc);
     throw new PyError('ValueError', `${repr(v)} は小数に変換できません`, ctx.loc);
   }),
   list:  defType('list', (args, _k, ctx) => (args.length ? [...iterate(args[0], ctx.loc)] : [])),
@@ -703,10 +714,11 @@ export const BUILTINS = {
     return d;
   }),
   round: def('round', (args, _k, ctx) => {
-    checkSpecial(args[0], ['__round__'], ctx.loc);
+    if (hasSpecial(args[0], '__round__')) return callSpecial(args[0], '__round__', args.length === 1 || args[1] === null ? [] : [args[1]]);
     if ((isInt(args[0]) || isBool(args[0])) && (args.length === 1 || args[1] === null)) return intOp('+', 0, args[0]);
     // 整数は、小数に直さずに整数のまま丸める（round(12345678901234567890, -2) の桁を落とさない）
     if (isInt(args[0]) || isBool(args[0])) return roundInt(args[0], toInt(args[1], ctx.loc));
+    if (!isNum(args[0])) throw new PyError('TypeError', `${typeName(args[0])} には __round__ がないので使えません`, ctx.loc);
     const x = num(args[0]);
     if (args.length === 1 || args[1] === null) return normInt(roundHalfEven(x));
     const r = roundDigits(x, toInt(args[1], ctx.loc));
@@ -751,14 +763,14 @@ export const BUILTINS = {
     attrName(args[1], ctx.loc);
     try { getAttr(args[0], args[1], ctx.loc); return true; } catch (e) {
       if (e.existsInPython) return true;   // まだ対応していないが、Python にはある（ADR-051）
-      if (e instanceof PyError && e.pyType === 'AttributeError') return false;
+      if (isAttributeError(e)) return false;
       throw e;
     }
   }),
   getattr: def('getattr', (args, _k, ctx) => {
     attrName(args[1], ctx.loc);
     try { return getAttr(args[0], args[1], ctx.loc); } catch (e) {
-      if (args.length > 2 && e instanceof PyError && e.pyType === 'AttributeError') return args[2];
+      if (args.length > 2 && isAttributeError(e)) return args[2];
       throw e;
     }
   }),
@@ -831,8 +843,11 @@ export const BUILTINS = {
   divmod: def('divmod', (args, _k, ctx) => {
     // 小数を 0 で割るときだけ、CPython の文面が // と違う（float divmod()）
     const [x, y] = args;
-    checkSpecial(x, ['__divmod__'], ctx.loc);
-    checkSpecial(y, ['__rdivmod__'], ctx.loc);
+    for (const [v0, name, o] of [[x, '__divmod__', y], [y, '__rdivmod__', x]]) {
+      const v = callSpecial(v0, name, [o]);
+      if (v !== undefined && v !== NOT_IMPLEMENTED) return v;
+    }
+    if ([x, y].some(v => isInstance(v) && !v.cls.builtin)) throw new PyError('TypeError', `「divmod()」は ${typeName(x)} と ${typeName(y)} の組み合わせには使えません`, ctx.loc);
     if (isNum(x) && isNum(y) && num(y) === 0 && (isFloat(x) || isFloat(y))) {
       throw new PyError('ZeroDivisionError', '0 で割ることはできません（小数の divmod()）', ctx.loc);
     }
@@ -932,7 +947,85 @@ const LIST_METHODS = {
   clear: (l) => { l.length = 0; return null; },
 };
 
+/** str.maketrans：文字の番号 → 置き換え先（番号・文字列・None）の辞書 */
+function makeTrans([x, y, z], loc) {
+  const d = makeDict();
+  if (y === undefined) {
+    if (!isDict(x)) throw new PyError('TypeError', 'str.maketrans() に引数を 1 個だけ渡すときは、辞書を渡します', loc);
+    for (const [k, v] of dictEntries(x)) {
+      if (isStr(k) && [...k].length !== 1) throw new PyError('ValueError', '変換の表のキーの文字列は、1 文字でなければなりません', loc);
+      if (!isStr(k) && !isInt(k) && !isBool(k)) throw new PyError('TypeError', '変換の表のキーは、文字列か整数でなければなりません', loc);
+      dictSet(d, isStr(k) ? k.codePointAt(0) : k, v, loc);
+    }
+    return d;
+  }
+  [x, y, z ?? ''].forEach((v, i) => {
+    if (!isStr(v)) throw new PyError('TypeError', `maketrans() の ${i + 1} 番目の引数には文字列を渡します（${typeName(v)} が渡されました）`, loc);
+  });
+  const [a, b] = [[...x], [...y]];
+  if (a.length !== b.length) throw new PyError('ValueError', 'maketrans() の最初の 2 つの引数は、同じ長さでなければなりません', loc);
+  a.forEach((c, i) => dictSet(d, c.codePointAt(0), b[i].codePointAt(0), loc));
+  for (const c of z ?? '') dictSet(d, c.codePointAt(0), null, loc);
+  return d;
+}
+
+/** s.translate(表)：表にない文字はそのまま、None は消す */
+function translate(s, table, loc) {
+  if (!isDict(table) || table.subtype) throw new PyError('NotImplemented', 'str.translate() に dict 以外の表を渡す形はまだ対応していません', loc);
+  let out = '';
+  for (const c of s) {
+    const code = c.codePointAt(0);
+    const v = dictHas(table, code, loc) ? dictGet(table, code, loc) : c;
+    if (v === null) continue;
+    if (isStr(v)) out += v;
+    else if (!isInt(v) && !isBool(v)) throw new PyError('TypeError', '変換の表の値は、整数・None・文字列のどれかでなければなりません', loc);
+    else if (v < 0 || v > 0x10ffff) throw new PyError('ValueError', '変換の表の値が、文字の番号の範囲（0x110000 未満）にありません', loc);
+    else out += String.fromCodePoint(num(v));
+  }
+  return out;
+}
+
+/** 大文字・小文字を区別しない比較のための形。JS にないので、1 文字ずつ大文字にしてから小文字にする（ı とチェロキー文字だけ決まりが違う） */
+const caseFold = (s) => [...s].map((c) => {
+  if (c === 'ı' || /[\u13a0-\u13f5]/.test(c)) return c;
+  if (/[\u13f8-\u13fd\uab70-\uabbf]/.test(c)) return c.toUpperCase();
+  return [...c.toUpperCase()].map(x => x.toLowerCase()).join('');
+}).join('');
+
+/** タブを、size の倍数の桁まで空白にする（改行で桁を 0 に戻す） */
+function expandTabs(s, size) {
+  let col = 0, out = '';
+  for (const c of s) {
+    if (c === '\t') { const n = size > 0 ? size - (col % size) : 0; out += ' '.repeat(n); col += n; } else { out += c; col = c === '\n' || c === '\r' ? 0 : col + 1; }
+  }
+  return out;
+}
+
+/** 単語の先頭だけが大文字か */
+function isTitle(s) {
+  let prevCased = false, any = false;
+  for (const c of s) {
+    const upper = /[\p{Lu}\p{Lt}]/u.test(c), lower = /\p{Ll}/u.test(c);
+    if (upper ? prevCased : lower && !prevCased) return false;
+    prevCased = upper || lower;
+    any ||= prevCased;
+  }
+  return any;
+}
+
 const STR_METHODS = {
+  translate: (s, [table], _k, ctx) => translate(s, table, ctx.loc),
+  maketrans: (_s, args, _k, ctx) => makeTrans(args, ctx.loc),
+  casefold: (s) => caseFold(s),
+  expandtabs: (s, [size = 8], _k, ctx) => expandTabs(s, toInt(size, ctx.loc)),
+  istitle: (s) => isTitle(s),
+  isascii: (s) => /^[\0-\x7f]*$/.test(s),
+  isidentifier: (s) => /^[\p{XID_Start}_]\p{XID_Continue}*$/u.test(s),
+  isprintable: (s) => [...s].every(c => c === ' ' || !NON_PRINTABLE.test(c)),
+  format_map: (s, [m], _k, ctx) => {
+    if (!isDict(m) || m.subtype) throw new PyError('NotImplemented', 'str.format_map() に dict 以外を渡す形はまだ対応していません', ctx.loc);
+    return strFormat(s, [], Object.fromEntries(dictEntries(m)), ctx.loc);
+  },
   upper: (s) => s.toUpperCase(),
   lower: (s) => s.toLowerCase(),
   strip: (s, [c0], _k, ctx) => { const c = stripArg('strip', c0, ctx.loc); return c === null ? s.trim() : c === '' ? s : s.replace(new RegExp(`^${stripChars(c)}+|${stripChars(c)}+$`, 'g'), ''); },
@@ -1190,7 +1283,20 @@ function dictUpdateFrom(d, args, kwargs, fname, loc) {
   for (const [k, v] of Object.entries(kwargs ?? {})) dictSet(d, k, v, loc);
 }
 
+/** dict.fromkeys(並び, 値=None) */
+function dictFromKeys([keys, value = null], loc) {
+  const d = makeDict();
+  for (const k of iterate(keys, loc)) dictSet(d, k, value, loc);
+  return d;
+}
+
 const DICT_METHODS = {
+  fromkeys: (_d, args, _k, ctx) => dictFromKeys(args, ctx.loc),
+  popitem: (d, _a, _k, ctx) => {
+    if (!d.keys.length) throw new PyError('KeyError', '空の辞書から popitem() しようとしました', ctx.loc);
+    const k = d.keys[d.keys.length - 1];
+    return makeTuple([k, dictDelete(d, k, ctx.loc)]);
+  },
   get: (d, [k, dflt = null], _k, ctx) => dictGet(d, k, ctx.loc, dflt),
   keys: (d) => [...d.keys],
   values: (d) => [...d.values],
@@ -1293,7 +1399,16 @@ const FLOAT_METHODS = {
 const FLOAT_PROPS = { real: (f) => f, imag: () => makeFloat(0) };
 
 const DEQUE_TABLE = { ...LIST_METHODS, ...DEQUE_METHODS };
-const COUNTER_TABLE = { ...DICT_METHODS, ...COUNTER_METHODS };
+const COUNTER_TABLE = { ...DICT_METHODS, ...COUNTER_METHODS, fromkeys: undefined };   // Counter.fromkeys は CPython にもない
+/** 型の名前 → メソッドの表（str.upper のように型から取り出すとき） */
+const TYPE_METHODS = {
+  str: STR_METHODS, list: LIST_METHODS, dict: DICT_METHODS, set: SET_METHODS, frozenset: FROZENSET_METHODS, int: INT_METHODS, float: FLOAT_METHODS,
+  tuple: { index: LIST_METHODS.index, count: LIST_METHODS.count },
+};
+const OBJECT_METHODS = makeObjectMethods({ setRaw: setAttrRaw, delRaw: delAttrRaw, getRaw: getAttrRaw });
+// 型の属性として呼ぶもの（self がない）
+BUILTINS.dict.pyAttrs = { ...BUILTINS.dict.pyAttrs, fromkeys: sign(def('dict.fromkeys', (args, _k, ctx) => dictFromKeys(args, ctx.loc)), 'dict', 'fromkeys') };
+BUILTINS.str.pyAttrs = { ...BUILTINS.str.pyAttrs, maketrans: sign(def('str.maketrans', (args, _k, ctx) => makeTrans(args, ctx.loc)), 'str', 'maketrans') };
 
 /** 関数なら、self を最初の引数として渡すメソッドにする（bound method） */
 function bindMethod(v, self) {
@@ -1308,6 +1423,7 @@ function bindMethod(v, self) {
 
 /** クラスの属性 v を、インスタンス inst（なければクラス cls から）取り出したときの値（staticmethod・classmethod・メソッド。ADR-012） */
 export function fromClass(v, cls, inst) {
+  if (hasSpecial(v, '__get__')) return callSpecial(v, '__get__', [inst ?? null, cls]);   // ディスクリプター（ADR-052）
   if (isStaticMethod(v)) return v.fn;
   if (isSingleDispatchMethod(v)) return v.bindTo(inst ?? null);   // self の次の引数の型で選ぶ関数（ADR-033）
   if (isClassMethod(v)) return bindMethod(v.fn, cls);
@@ -1316,8 +1432,13 @@ export function fromClass(v, cls, inst) {
 
 const noAttr = (obj, name, loc) => missingAttr(obj, name, `${typeName(obj)} に ${name} という属性はありません`, loc);
 
-/** obj.name = value */
+/** obj.name = value。自作のクラスの __setattr__ があれば、それを呼ぶ（ADR-052） */
 export function setAttr(obj, name, value, loc) {
+  if (hasSpecial(obj, '__setattr__')) { callSpecial(obj, '__setattr__', [name, value]); return; }
+  setAttrRaw(obj, name, value, loc);
+}
+
+function setAttrRaw(obj, name, value, loc) {
   checkFrozen(obj, name, loc);   // frozen の dataclass（ADR-021）
   if (isClass(obj) && obj.enumNames?.has(name)) throw new PyError('AttributeError', `列挙型のメンバー '${name}' には代入できません`, loc);
   if (isInstance(obj) && obj.cls.enumMembers && (name === 'name' || name === 'value')) {
@@ -1330,6 +1451,8 @@ export function setAttr(obj, name, value, loc) {
       invoke(p.fset, [obj, value]);
       return;
     }
+    if (hasSpecial(p, '__set__')) { callSpecial(p, '__set__', [obj, value]); return; }
+    if (hasSpecial(p, '__delete__')) throw new PyError('AttributeError', '__set__', loc);   // CPython と同じ文面
   }
   if (isTuple(obj) && obj.pyCls) namedTupleSetAttr(obj, name, loc);   // 名前付きタプル（ADR-023）
   if (isInstance(obj) || isClass(obj)) { obj.attrs[name] = value; refreshInstanceDict(obj); noteHeapWrite(); return; }   // 書き換えの後に知らせる（ADR-016）。__dict__ も合わせる（ADR-027）
@@ -1369,8 +1492,16 @@ export function updateInPlace(op, cur, rhs, loc) {
   return true;
 }
 
-/** del obj.name */
+/** del obj.name。自作のクラスの __delattr__ があれば、それを呼ぶ（ADR-052） */
 export function delAttr(obj, name, loc) {
+  if (hasSpecial(obj, '__delattr__')) { callSpecial(obj, '__delattr__', [name]); return; }
+  delAttrRaw(obj, name, loc);
+}
+
+function delAttrRaw(obj, name, loc) {
+  const d = isInstance(obj) ? classLookup(obj.cls, name) : undefined;
+  if (hasSpecial(d, '__delete__')) { callSpecial(d, '__delete__', [obj]); return; }
+  if (hasSpecial(d, '__set__')) throw new PyError('AttributeError', '__delete__', loc);   // CPython と同じ文面
   checkFrozen(obj, name, loc, true);   // frozen の dataclass（ADR-021）
   if ((isInstance(obj) || isClass(obj)) && Object.prototype.hasOwnProperty.call(obj.attrs, name)) { delete obj.attrs[name]; refreshInstanceDict(obj); noteHeapWrite(); return; }
   throw noAttr(obj, name, loc);
@@ -1384,6 +1515,22 @@ function stopIteration(value, loc) {
 }
 
 export function getAttr(obj, name, loc) {
+  try { return getAttrRaw(obj, name, loc); } catch (e) {
+    // 属性が見つからないとき（property などの中の AttributeError も）は、自作のクラスの __getattr__ を呼ぶ（ADR-052）
+    if (hasSpecial(obj, '__getattr__') && isAttributeError(e)) return callSpecial(obj, '__getattr__', [name]);
+    throw e;
+  }
+}
+
+/** object の特殊メソッド（super().__init__() など）。self に結び付けて返す。なければ undefined */
+function objectAttr(name, self) {
+  const m = Object.prototype.hasOwnProperty.call(OBJECT_METHODS, name) ? OBJECT_METHODS[name] : undefined;
+  if (!m) return undefined;
+  const fn = sign(m, 'object', name);
+  return self === null || name === '__new__' ? fn : bindMethod(fn, self);
+}
+
+function getAttrRaw(obj, name, loc) {
   if (isModule(obj)) {
     if (Object.prototype.hasOwnProperty.call(obj.attrs, name)) return obj.attrs[name];
     throw missingInModule('AttributeError', obj.name, name, loc);
@@ -1394,6 +1541,8 @@ export function getAttr(obj, name, loc) {
       if (!cv.fget) throw new PyError('AttributeError', `${obj.cls.name} の property '${name}' は読み出せません（getter がありません）`, loc);
       return invoke(cv.fget, [obj]);
     }
+    // __set__ か __delete__ を持つディスクリプターは、インスタンスの属性より先に見る（ADR-052）
+    if (hasSpecial(cv, '__get__') && (hasSpecial(cv, '__set__') || hasSpecial(cv, '__delete__'))) return fromClass(cv, obj.cls, obj);
     if (Object.prototype.hasOwnProperty.call(obj.attrs, name)) return obj.attrs[name];
     if (name === 'args' && obj.args) return obj.args;
     // StopIteration.value：ジェネレーターの return の値（ADR-018）
@@ -1420,8 +1569,10 @@ export function getAttr(obj, name, loc) {
     }
     if (cv !== undefined) return fromClass(cv, obj.cls, obj);
     if (obj.cls.enumMixin) {   // IntEnum・StrEnum：int・str のメソッドと属性（ADR-024）
-      try { return getAttr(obj.attrs.value, name, loc); } catch (err) { if (!(err instanceof PyError && err.pyType === 'AttributeError')) throw err; }
+      try { return getAttr(obj.attrs.value, name, loc); } catch (err) { if (!isAttributeError(err)) throw err; }
     }
+    const om = objectAttr(name, obj);
+    if (om) return om;
     throw noAttr(obj, name, loc);
   }
   if (isClass(obj)) {
@@ -1432,6 +1583,8 @@ export function getAttr(obj, name, loc) {
     if (name === '__members__' && obj.enumNames) return makeDict([...obj.enumNames]);
     const v = classLookup(obj, name);
     if (v !== undefined) return fromClass(v, obj, null);
+    const om = objectAttr(name, name === '__init_subclass__' ? obj : null);
+    if (om) return om;
     throw missingAttr(obj, name, `クラス ${obj.name} に ${name} という属性はありません`, loc);   // CPython：type object 'A' has no attribute 'x'
   }
   if (isProperty(obj)) {   // @x.setter
@@ -1444,6 +1597,8 @@ export function getAttr(obj, name, loc) {
   if (obj && obj.__type__ === 'PySuper') {
     const mro = isInstance(obj.self) ? obj.self.cls.mro : obj.self.mro;
     const v = classLookup(isInstance(obj.self) ? obj.self.cls : obj.self, name, mro.indexOf(obj.cls) + 1);
+    const om = v === undefined ? objectAttr(name, obj.self) : undefined;
+    if (om) return om;
     if (v === undefined) throw missingAttr(obj, name, `super() の先に ${name} という属性はありません`, loc);
     if (isProperty(v)) return invoke(v.fget, [obj.self]);
     return isInstance(obj.self) ? fromClass(v, obj.self.cls, obj.self) : fromClass(v, obj.self, null);
@@ -1502,6 +1657,14 @@ export function getAttr(obj, name, loc) {
     : isTuple(obj) ? { index: LIST_METHODS.index, count: LIST_METHODS.count }
     : isInt(obj) || isBool(obj) ? INT_METHODS : isFloat(obj) ? FLOAT_METHODS : null;
   const m = table && Object.prototype.hasOwnProperty.call(table, name) ? table[name] : null;
+  // 型から取り出したメソッド（str.upper など。map(str.upper, xs)）：最初の引数が self（ADR-052）
+  if (typeof obj === 'function' && obj.isType && Object.prototype.hasOwnProperty.call(TYPE_METHODS, obj.pyName) && Object.prototype.hasOwnProperty.call(TYPE_METHODS[obj.pyName], name)) {
+    return def(`${obj.pyName}.${name}`, (args, kwargs, ctx) => {
+      if (!args.length) throw new PyError('TypeError', `${obj.pyName}.${name}() には、最初の引数に ${obj.pyName} の値を渡します`, ctx.loc);
+      if (!TYPE_TESTS[obj.pyName](args[0])) throw new PyError('TypeError', `${obj.pyName}.${name}() の最初の引数は ${obj.pyName} でなければなりません（${typeName(args[0])} が渡されました）`, ctx.loc);
+      return ctx.call(getAttr(args[0], name, ctx.loc), args.slice(1), kwargs);
+    });
+  }
   // 型（str・int など）の属性は、値の種類ではなく型の名前で言う（ADR-051）
   if (!m) throw missingAttr(obj, name, typeof obj === 'function' && obj.isType ? `クラス ${obj.pyName} に ${name} という属性はありません` : `${typeName(obj)} に ${name} という属性はありません`, loc);
   const owner = isBool(obj) ? 'int' : isDeque(obj) ? 'deque' : typeName(obj);

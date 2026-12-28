@@ -50,6 +50,7 @@ const UNSUPPORTED = [
   [/^型注釈$/,                          () => 'type annotations'],
   [/^基底クラスの指定「(.*)」$/s,        (x) => `the base class specification '${x}'`],
   [/^クラス (\S+) の特殊メソッド (\w+)$/,  (c, m) => `the special method ${c}.${m}`],   // ADR-051
+  [/^str\.(translate|format_map)\(\) に dict 以外(?:の表)?を渡す形$/, (m) => `passing something other than a dict to str.${m}()`],   // ADR-052
   [/^関数に属性を付ける書き方$/,          () => 'setting attributes on a function'],
   [/^モジュールの属性への代入$/,          () => 'assigning to a module attribute'],
   [/^type 文$/,                         () => "the 'type' statement"],
@@ -145,7 +146,7 @@ const PATTERNS = [
   [null, /^0 を負の数で累乗することはできません$/,          () => '0.0 cannot be raised to a negative power'],
   [null, /^シフトする量に負の数は使えません$/,              () => 'negative shift count'],
   [null, /^「(.*)」は (\S+) と (\S+) の組み合わせには使えません$/s,
-    (op, a, b) => (op === '+' && ['str', 'list', 'tuple'].includes(a)
+    (op, a, b) => ((op === '+' || op === '+=') && ['str', 'list', 'tuple'].includes(a)
       ? `can only concatenate ${a} (not "${b}") to ${a}`
       : `unsupported operand type(s) for ${op}: '${a}' and '${b}'`)],
   [null, /^未知の比較演算子 (.*)$/s,                       (op) => `unknown comparison operator ${op}`],
@@ -309,6 +310,29 @@ const PATTERNS = [
   [null, /^NaN は分数にできません$/,                         () => 'cannot convert NaN to integer ratio'],   // ADR-025
   [null, /^無限大は分数にできません$/,                       () => 'cannot convert Infinity to integer ratio'],
   [null, /^モジュール '(.*)' に (.*) はありません$/s,         (m, n) => `module '${m}' has no attribute '${n}'`],
+  // 特殊メソッドと str・dict・math（ADR-052）
+  [null, /^クラス (\S+) には \[ \] で添字を付けられません$/, (c) => `type '${c}' is not subscriptable`],
+  [null, /^int\(\) には数か文字列を渡します（(.*) が渡されました）$/, (t) => `int() argument must be a string, a bytes-like object or a real number, not '${t}'`],
+  [null, /^float\(\) には数か文字列を渡します（(.*) が渡されました）$/, (t) => `float() argument must be a string or a real number, not '${t}'`],
+  [null, /^(\S+) には (__round__|__trunc__) がないので使えません$/, (t, m) => `type ${t} doesn't define ${m} method`],
+  [null, /^(\S+) は逆の順に取り出せません$/, (t) => `'${t}' object is not reversible`],
+  [null, /^(\w+) は整数を返さなければなりません（(.*) が返されました）$/, (n, t) => `${n} returned non-int (type ${t})`],
+  [null, /^(\S+)\.__float__ は小数を返さなければなりません（(.*) が返されました）$/, (c, t) => `${c}.__float__ returned non-float (type ${t})`],
+  [null, /^object\.__init__\(\) にはインスタンスのほかに引数を渡せません$/, () => 'object.__init__() takes exactly one argument (the instance to initialize)'],
+  [null, /^object\.__new__\(\) にはクラスのほかに引数を渡せません$/, () => 'object.__new__() takes exactly one argument (the type to instantiate)'],
+  [null, /^object\.__new__\(\) の最初の引数にはクラスを渡します（(.*) が渡されました）$/, (t) => `object.__new__(X): X is not a type object (${t})`],
+  [null, /^(\S+)\.__init_subclass__\(\) はキーワード引数を受け取りません$/, (c) => `${c}.__init_subclass__() takes no keyword arguments`],
+  [null, /^(\w+)\.(\w+)\(\) には、最初の引数に \w+ の値を渡します$/, (t, m) => `unbound method ${t}.${m}() needs an argument`],
+  [null, /^(\w+)\.(\w+)\(\) の最初の引数は \w+ でなければなりません（(.*) が渡されました）$/, (t, m, v) => `descriptor '${m}' for '${t}' objects doesn't apply to a '${v}' object`],
+  [null, /^空の辞書から popitem\(\) しようとしました$/, () => "'popitem(): dictionary is empty'"],
+  [null, /^str\.maketrans\(\) に引数を 1 個だけ渡すときは、辞書を渡します$/, () => 'if you give only one argument to maketrans it must be a dict'],
+  [null, /^変換の表のキーの文字列は、1 文字でなければなりません$/, () => 'string keys in translate table must be of length 1'],
+  [null, /^変換の表のキーは、文字列か整数でなければなりません$/, () => 'keys in translate table must be strings or integers'],
+  [null, /^maketrans\(\) の (\d) 番目の引数には文字列を渡します（(.*) が渡されました）$/, (i, t) => (i === '1' ? 'first maketrans argument must be a string if there is a second argument' : `maketrans() argument ${i} must be str, not ${t}`)],
+  [null, /^maketrans\(\) の最初の 2 つの引数は、同じ長さでなければなりません$/, () => 'the first two maketrans arguments must have equal length'],
+  [null, /^変換の表の値は、整数・None・文字列のどれかでなければなりません$/, () => 'character mapping must return integer, None or str'],
+  [null, /^変換の表の値が、文字の番号の範囲（0x110000 未満）にありません$/, () => 'character mapping must be in range(0x110000)'],
+  [null, /^math\.dist\(\) の 2 つの点は、同じ次元でなければなりません$/, () => 'both points must have the same number of dimensions'],
   // まだ対応していない名前と、書き間違い（ADR-051）
   [null, /^モジュール '(.*)' は Python にはありますが、まだ対応していません（PyVisualizer で import できるのは (.*) です）$/s,
     (m, list) => `No module named '${m}' (it exists in Python, but it is not supported yet; PyVisualizer can import only ${list.split('・').join(', ')})`],

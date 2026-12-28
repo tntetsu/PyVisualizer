@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- 反映済み: ADR-051 -->
+<!-- 反映済み: ADR-052 -->
 
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
@@ -62,6 +62,7 @@ PyVisualizer/
 │   ├── dir-names.js          # dir() の名前の表（CPython 3.12 の dir(object())・組み込みの型・例外。ADR-036）
 │   ├── signatures.js         # 組み込み関数・メソッドの引数の決まりの表と照合（多い・足りない・知らない名前・まだ使わない引数。ADR-049）。関数を足したら 1 行書く
 │   ├── unsupported.js        # まだ対応していない名前と書き間違いを見分ける。まだ呼ばない特殊メソッドを知らせる（ADR-051）
+│   ├── special.js            # 自作のクラスの特殊メソッドのうち、値の変換（__int__・__index__ など）と object の既定の動き（ADR-052）
 │   ├── known-names.js        # CPython 3.12 にある名前の表。手で書かず tests/tools/known_names.py で作る。対応するモジュールを足したら作り直す（ADR-051）
 │   ├── text.js               # 文字列の切り分け・検索（split・rsplit・splitlines・find など）の計算
 │   ├── messages-en.js        # エラーメッセージの英語化（日本語の文型 → CPython と同じ英語。ADR-010）
@@ -93,6 +94,7 @@ PyVisualizer/
 │   ├── coverage-allowlist.json  # テストが通っていない行と、届かない理由（npm run coverage:check）
 │   ├── tools/known_names.py  # 名前の表 src/engine/known-names.js を CPython から作る（ADR-051）
 │   ├── tools/trace_states.py # CPython で sys.settrace を使い、変数の状態の変化の列を JSON で出す
+│   ├── messages/             # 例外の文面をまとめて CPython と比べるプログラム（messages-en.test.js が英語表示で動かす。ADR-052）
 │   └── cases/                # 意味論・例外の比較用の Python プログラム
 ├── scripts/
 │   ├── build.mjs             # web/ にビルド（JSVisualizer のフロントエンド＋Python のプロファイル。CodeMirror の重複を避ける）
@@ -152,7 +154,7 @@ node scripts/capture-manual-screenshots.mjs   # 画面を変えたらマニュ�
 node scripts/capture-spike.mjs <出力先> [サンプルid...]   # スクリーンショットの収集
 node scripts/compare-js-core.mjs       # JSInterpreter の master と作業ブランチで JS のトレースが一致するか
 node scripts/compare-traces.mjs --save｜--check <記録.json>   # 全サンプル・テストケースのトレース（同一性の形まで）・出力・エラーを控えて、前と後で比べる（土台を替えるとき。台帳 XR-030）
-node scripts/compare-tracking.mjs      # 書き込みの追跡（ADR-016）のあり・なしで、全サンプル・テストケースのトレースが同じか（約 12 分（2026-12-15 に計測。深い再帰の題材が遅い）。ファイルを渡せば一部だけ。評価器に書き換えの所を足したら）
+node scripts/compare-tracking.mjs      # 書き込みの追跡（ADR-016）のあり・なしで、全サンプル・テストケースのトレースが同じか（約 20 分（2026-12-29 に計測。深い再帰の題材が遅い）。ファイルを渡せば一部だけ。評価器に書き換えの所を足したら）
 ```
 
 > **依存先**：`js-interpreter` は JSInterpreter の作業ブランチ `feature/interp-core` を指す（`file:../JSInterpreter-core`。`git -C ../JSInterpreter worktree add ../JSInterpreter-core feature/interp-core` で作る）。共通コア（`js-interpreter/core`）は main（master）にはまだない（学期後にマージ）。`js-visualizer` は JSVisualizer の作業ブランチ `feature/multilang` を指す（`file:../JSVisualizer-multilang`。`git -C ../JSVisualizer worktree add ../JSVisualizer-multilang feature/multilang` で作る。言語プロファイルは main にはまだない）。CI（`.github/workflows/deploy.yml`）は、兄弟リポジトリをブランチの最新ではなくタグ（ワークフローの `env`）で固定して取得する。いまの最新は JSInterpreter の `multilang-core-2026.12.15`・`multilang-master-2026.11.25.2`・`multilang-lezer-2026.12.27`（共通コアは 2026-12-15 に上げた。JS のエンジンは 2026-12-27 に上げた。台帳 XR-037：画面の `build:interp` が JS のエンジンを feature/js-lezer（`../JSInterpreter-lezer`）から作る。CI はそこを取って `npm ci` してから画面を作る。master は画面の package.json の `file:../JSInterpreter` のために残す。手元の作業ツリーの点検は `npm run doctor`）、JSVisualizer の `multilang-2026.12.12`（2026-12-15 に上げた。言語プロファイルの `messages` を使うため。CI のタグと同じことを `tests/harness.test.js` が確かめる）。土台を変えたら兄弟リポジトリに新しいタグを付け、`env` を書き換える（[docs/multilang-plan.md](docs/multilang-plan.md) 3.1 節）。

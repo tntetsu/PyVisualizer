@@ -16,7 +16,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.25.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.26.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 Download `py-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/PyVisualizer/releases) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './py-interpreter-0.1.25.js';
+import { run } from './py-interpreter-0.1.26.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 `py-interpreter-cli-X.Y.Z.mjs` in the Releases (one file with the library bundled in).
 
 ```bash
-node py-interpreter-cli-0.1.25.mjs program.py                  # print the output
-node py-interpreter-cli-0.1.25.mjs program.py input.txt        # input() reads input.txt line by line
-node py-interpreter-cli-0.1.25.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
+node py-interpreter-cli-0.1.26.mjs program.py                  # print the output
+node py-interpreter-cli-0.1.26.mjs program.py input.txt        # input() reads input.txt line by line
+node py-interpreter-cli-0.1.26.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
 ```
 
 | Option | Meaning |
@@ -72,7 +72,7 @@ Only the following exports are promised. The engine's internals (the internal re
 | `repr(value)` | The same string as Python's `repr()` |
 | `typeName(value)` | The same string as Python's `type(x).__name__` |
 | `traceToJSON(trace, options?)` | Convert a whole trace into JSON-ready form (for storing learning logs) |
-| `VERSION` | The version (`'0.1.25'`) |
+| `VERSION` | The version (`'0.1.26'`) |
 | `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (tag and commit of the shared core, PyVisualizer commit) |
 
 ### run(source, options?)
@@ -261,7 +261,7 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 
 Using a name that Python has but this interpreter does not support yet (a built-in, a method or attribute, or a name in a supported module) stops with `… exists in Python, but it is not supported yet` (the type is `NotImplemented`, which the program's `except` does not catch; `from … import` raises `ImportError`). A name that Python does not have is a misspelling and gives `AttributeError` or `NameError` ([ADR-051](adr/ADR-051-unsupported-names.md), in Japanese).
 
-Some special methods of user classes also stop with `NotImplemented`: `__new__`, `__del__`, `__getattribute__`, `__setattr__`, `__delattr__`, `__init_subclass__`, `__set_name__`, `__get__`, `__set__` and `__delete__` when the class is defined; `__getattr__`, `__iadd__` and the like, `__and__` and the like, `__int__`, `__float__`, `__index__`, `__round__`, `__reversed__`, `__divmod__`, `__copy__`, `__deepcopy__` and `__class_getitem__` when they are used.
+Among the special methods of user classes, `__del__`, `__getattribute__`, and `__new__` of an enum stop with `NotImplemented` when the class is defined (the others are supported; [ADR-052](adr/ADR-052-special-methods.md), in Japanese).
 
 Interactive built-ins such as `breakpoint` and `help` are also missing. Within the supported modules, `functools.partialmethod` raises NotImplemented when used, and `sys.stdin.buffer`, `sys.path`, `sys.version_info` and the like are missing.
 
@@ -304,6 +304,7 @@ Old versions are not patched (a fix is a new PATCH). The contents behind a pinne
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.1.26 | 2026-12-29 | More special methods of user classes ([ADR-052](adr/ADR-052-special-methods.md), in Japanese): augmented assignment (`__iadd__` and the like), `__and__`, `__or__`, `__xor__`, `__lshift__`, `__rshift__` and their `__r…__` forms, `__invert__`, `__int__`, `__float__`, `__index__`, `__round__`, `__trunc__`, `__floor__`, `__ceil__`, `__divmod__`, `__reversed__`, `__copy__`, `__deepcopy__`, `__getattr__`, `__setattr__`, `__delattr__`, `__new__`, `__init_subclass__` (with `class A(Base, flag=True)`), `__set_name__` and descriptors (`__get__`, `__set__`, `__delete__`), and `__class_getitem__`. `super().__init__()` in a class without a base, `object.__new__`, `object.__setattr__`, etc. Methods taken from a type, such as `str.upper` (`map(str.upper, xs)`, `key=str.lower`). `translate`, `maketrans`, `casefold`, `expandtabs`, `format_map`, `istitle`, `isascii`, `isidentifier` and `isprintable` of `str`; `fromkeys` and `popitem` of `dict`; `prod`, `lcm`, `dist`, `fmod`, `copysign`, `modf`, `sinh`, `tanh`, `asinh`, `acosh`, `atanh`, `log1p` and `expm1` of `math`. Fixed: `int(None)` and `float([1])` raise `TypeError` (before, `ValueError`); `reversed()` of a set etc. raises `TypeError`; `round("a")` caused an internal error; the message for `+=`; `__r…__` of a derived class is tried first; `hasattr` with a property that raises `AttributeError` |
 | 0.1.25 | 2026-12-29 | Names and syntax that are not supported yet are no longer reported as if they were mistakes ([ADR-051](adr/ADR-051-unsupported-names.md), in Japanese): names that Python has (`str.encode`, `ascii`, `math.prod`, etc.) give `NotImplemented: … exists in Python, but it is not supported yet` (before, `AttributeError` or `NameError`). For unsupported syntax, `error.type` is `'NotImplemented'` (before, `'SyntaxError'`; `status` is still `'syntax-error'`). The message for a module that cannot be imported now distinguishes the standard library from other names. Special methods of user classes that are not called yet (`__getattr__`, `__iadd__`, `__int__`, etc.) are reported instead of silently ignored. `hasattr` is `True` for names that Python has. Fixed: augmented assignment (`|=`, `&=`, `-=`, `^=`, `*=`, `a[i] += [...]`, and on `deque` and `Counter`) was not visible through other names for the same object; `|` and `|=` of dicts, `&` and `|` of `Counter`; formats such as `%#x` and `%.3d`; line continuation after a string containing `#`; an unterminated quote (`s = 'abc`) was accepted |
 | 0.1.24 | 2026-12-28 | Built-in functions and methods no longer silently drop arguments ([ADR-049](adr/ADR-049-builtin-arguments.md), in Japanese): the count of `split`, `splitlines(keepends)`, the ranges of `find` and `startswith`, `default` of `min`/`max`, `zip(strict=True)`, `print(file=…)` and others now work; arguments CPython does not have raise the same `TypeError`, and arguments not supported yet raise `NotImplemented`. `str.rsplit`. Instances of classes with `__call__` can be called like functions ([ADR-050](adr/ADR-050-call-dunder.md), in Japanese). `pow` with 3 arguments, `round`, `range`, `enumerate`, `math.log` and comparison with floats are exact for large integers. Arithmetic on integers too large for a float raises `OverflowError` instead of giving `inf`. Floats ending with a point (`90.`). Programs whose functions are indented differently (tabs in one, spaces in another). In the value JSON, the ends of a `range` beyond the safe integer range are `{"type": "int", "value": "…"}` |
 | 0.1.23 | 2026-12-15 | Added `Event`, `Condition`, `Semaphore` and `BoundedSemaphore` to `threading`, plus `queue` (`Queue`, `LifoQueue`, `PriorityQueue`, `Empty`, `Full`) and `concurrent.futures` (`ThreadPoolExecutor`, `Future`, `as_completed`, `wait`; threads are created and named by the same steps as CPython, default `max_workers` is 8). Imports of the form `import a.b`. `str(KeyError("k"))` is now `'k'` as in CPython (previously `k`). The repr of an unlocked `RLock` now shows `owner=0` as in CPython (previously `owner=None`). Because the `threading` module has more members, the module value in traces of programs that import it changes. The list of importable modules in the error message now includes `queue` and `concurrent.futures`. Stage 2 of [ADR-048](adr/ADR-048-threads.md) (Japanese) |

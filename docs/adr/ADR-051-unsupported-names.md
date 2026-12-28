@@ -1,14 +1,14 @@
 # ADR-051: まだ対応していない名前・書き方を、書き間違いと言わない
 
 - ステータス: 採用（2026-12-29。田中さんの依頼「XR-074 の Python の分を進めてください」。台帳 XR-074）
-- 日付: 2026-12-29
+- 日付: 2026-12-29（同じ日に、下に挙げた特殊メソッドの多くを [ADR-052](ADR-052-special-methods.md) で動くようにした。残りは `__del__`・`__getattribute__`・列挙型の `__new__`。例5 のテストは残りのものに替えた）
 - 関係：[ADR-007](ADR-007-import-math-and-input.md)（import）、[ADR-010](ADR-010-localized-error-messages.md)（英語の文面）、[ADR-036](ADR-036-dir-builtins.md)（名前の表）、[ADR-049](ADR-049-builtin-arguments.md)（引数を黙って捨てない）
 
 ## 背景
 
 正しい Python のプログラムが、PyVisualizer がまだ対応していないために止まったとき、学習者の書き間違いのように表示していた。
 
-- `"abc".encode()` → 「str に encode という属性はありません」、`ascii("a")` → 「'ascii' という名前は定義されていません」、`math.prod` も同じ
+- `"abc".encode()` → 「str に encode という属性はありません」、`ascii("a")` → 「'ascii' という名前は定義されていません」、`math.gamma` も同じ
 - `import decimal`（標準ライブラリ）と `import mathh`（つづりの間違い）が同じ文面
 - `x = 3j` など、まだ対応していない構文が「構文エラー」
 - 自作のクラスに書いた `__getattr__`・`__iadd__`・`__int__` などは、断りなしに無視され、違う答えや、書き間違いのようなエラーになる
@@ -62,9 +62,9 @@ CPython 3.12 から作った名前の表（`src/engine/known-names.js`。`tests/
 
 1. `"abc".encode()` は「str.encode は Python にはありますが、まだ対応していません」。`"abc".uper()` は今までどおり「str に uper という属性はありません」
 2. `ascii("a")` は「組み込みの ascii は Python にはありますが、…」。`asci("a")` は「定義されていません」。`hasattr("a", "encode")` は `True`
-3. `import decimal` は「Python にはありますが、…」、`import mathh` は「見つかりません。つづりを確かめてください。…」。`try: from math import prod` ／ `except ImportError:` は `except` に進む
+3. `import decimal` は「Python にはありますが、…」、`import mathh` は「見つかりません。つづりを確かめてください。…」。`try: from math import gamma` ／ `except ImportError:` は `except` に進む
 4. `x = 3j` は「複素数 はまだ対応していません」。「構文エラー」とは表示されない
-5. `__iadd__` を書いたクラスの `a += 1` は「クラス A の特殊メソッド __iadd__ はまだ対応していません」。`a += 1` を使わなければ、今までどおり動く
+5. `__del__` を書いたクラスは、定義した所で「クラス A の特殊メソッド __del__ はまだ対応していません」（はじめは `__iadd__` の例だった。ADR-052 で対応した）
 6. `map(str, []).foo` は「map に foo という属性はありません（つづりを確かめてください。まだ対応していないだけかもしれません）」
 7. `print "a"` は「print の後に ( ) がありません」、`s = 'abc` は「文字列の引用符が閉じていません」
 8. `b = a` のあと `a |= {2}` とすると、`b` にも 2 が入る

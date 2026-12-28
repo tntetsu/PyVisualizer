@@ -25,10 +25,12 @@ import { makeSysModule } from './lib/sys.js';
 import { makeBisectModule } from './lib/bisect.js';
 import { makeOperatorModule } from './lib/operator.js';
 import { BUILTINS } from './builtins.js';
-import { missingModule, checkSpecial } from './unsupported.js';   // ADR-051
+import { missingModule } from './unsupported.js';   // ADR-051
+import { asIndex, asFloat, hasSpecial } from './special.js';   // ADR-052
+import { callSpecial } from './objects.js';
 import { signAll } from './signatures.js';   // 引数の決まり（ADR-049）
 import {
-  PyError, makeFloat, floatPow, floatToRatio, ratioToFloat, isInt, isBool, isNum, num, normInt, intOp, typeName, iterate,
+  PyError, makeFloat, makeTuple, floatPow, floatToRatio, ratioToFloat, isInt, isBool, isNum, num, normInt, intOp, typeName, iterate,
 } from './values.js';
 
 export class PyModule {
@@ -39,7 +41,8 @@ export class PyModule {
 const def = (name, fn) => { fn.pyName = name; return fn; };
 
 /** 引数を JS の数値にする（数でなければ TypeError） */
-function x(v, fname, loc) {
+function x(v0, fname, loc) {
+  const v = asFloat(v0, loc);
   if (!isNum(v)) throw new PyError('TypeError', `math.${fname}() には数を渡します（${typeName(v)} が渡されました）`, loc);
   const r = num(v);
   if (typeof v === 'bigint' && !Number.isFinite(r)) throw new PyError('OverflowError', '整数が大きすぎて小数にできません', loc);
@@ -67,8 +70,8 @@ const toInt = (f, loc) => {
   if (!Number.isFinite(f)) throw new PyError(Number.isNaN(f) ? 'ValueError' : 'OverflowError', '整数にできない値です', loc);
   return normInt(BigInt(f));
 };
-function intArg(v, fname, loc) {
-  checkSpecial(v, ['__index__'], loc);
+function intArg(v0, fname, loc) {
+  const v = asIndex(v0, loc);
   if (!(isInt(v) || isBool(v))) throw new PyError('TypeError', `math.${fname}() には整数を渡します（${typeName(v)} が渡されました）`, loc);
   return isBool(v) ? (v ? 1 : 0) : v;
 }
@@ -79,6 +82,8 @@ function factorial(n, loc) {
   for (let i = 2; i <= n; i++) r = intOp('*', r, i);
   return r;
 }
+
+const noTrunc = (v, loc) => { throw new PyError('TypeError', `${typeName(v)} には __trunc__ がないので使えません`, loc); };
 
 /** 1 引数の小数の関数（定義域を調べる） */
 const f1 = (name, f, ok = () => true) => def(name, (args, _k, ctx) => {
@@ -101,6 +106,46 @@ const MATH = {
   asin: f1('asin', Math.asin, (v) => v >= -1 && v <= 1), acos: f1('acos', Math.acos, (v) => v >= -1 && v <= 1),
   atan: f1('atan', Math.atan),
   fabs: f1('fabs', Math.abs),
+  // 双曲線関数など（ADR-052）。cosh・cbrt・exp2 は、JS の結果が CPython と最後の桁で違うことがあるので扱わない
+  sinh: f1('sinh', Math.sinh), tanh: f1('tanh', Math.tanh), asinh: f1('asinh', Math.asinh),
+  acosh: f1('acosh', Math.acosh, (v) => v >= 1), atanh: f1('atanh', Math.atanh, (v) => v > -1 && v < 1),
+  log1p: f1('log1p', Math.log1p, (v) => v > -1), expm1: f1('expm1', Math.expm1),
+  fmod: def('fmod', (args, _k, ctx) => {
+    const [a, b] = args.map(v => x(v, 'fmod', ctx.loc));
+    if (b === 0 && !Number.isNaN(a) || !Number.isFinite(a) && !Number.isNaN(a) && !Number.isNaN(b)) throw domain(ctx.loc);
+    return makeFloat(a % b);
+  }),
+  copysign: def('copysign', (args, _k, ctx) => {
+    const [a, b] = args.map(v => x(v, 'copysign', ctx.loc));
+    return makeFloat(b < 0 || Object.is(b, -0) ? -Math.abs(a) : Math.abs(a));
+  }),
+  modf: def('modf', (args, _k, ctx) => {
+    const v = x(args[0], 'modf', ctx.loc), whole = Math.trunc(v);
+    const frac = Number.isFinite(v) ? v - whole : Number.isNaN(v) ? v : 0;
+    return makeTuple([makeFloat(frac === 0 && (v < 0 || Object.is(v, -0)) ? -0 : frac), makeFloat(whole)]);
+  }),
+  prod: def('prod', (args, kwargs, ctx) => {
+    let r = kwargs.start ?? 1;
+    for (const v of iterate(args[0], ctx.loc)) r = ctx.binop('*', r, v);
+    return r;
+  }),
+  lcm: def('lcm', (args, _k, ctx) => {
+    let r = 1n;
+    for (const v of args) {
+      let a = BigInt(intArg(v, 'lcm', ctx.loc));
+      if (a < 0n) a = -a;
+      if (a === 0n || r === 0n) { r = 0n; continue; }
+      let [p, q] = [r, a];
+      while (q) [p, q] = [q, p % q];
+      r = r / p * a;
+    }
+    return normInt(r);
+  }),
+  dist: def('dist', (args, _k, ctx) => {
+    const [p, q] = args.map(v => [...iterate(v, ctx.loc)].map(e => x(e, 'dist', ctx.loc)));
+    if (p.length !== q.length) throw new PyError('ValueError', 'math.dist() の 2 つの点は、同じ次元でなければなりません', ctx.loc);
+    return makeFloat(Math.hypot(...p.map((v, i) => v - q[i])));
+  }),
   degrees: f1('degrees', (v) => v * 180 / Math.PI),
   radians: f1('radians', (v) => v * Math.PI / 180),
   log: def('log', (args, _k, ctx) => {
@@ -116,9 +161,9 @@ const MATH = {
   }),
   atan2: def('atan2', (args, _k, ctx) => makeFloat(Math.atan2(x(args[0], 'atan2', ctx.loc), x(args[1], 'atan2', ctx.loc)))),
   hypot: def('hypot', (args, _k, ctx) => makeFloat(Math.hypot(...args.map(a => x(a, 'hypot', ctx.loc))))),
-  floor: def('floor', (args, _k, ctx) => (checkSpecial(args[0], ['__floor__'], ctx.loc), isInt(args[0]) ? args[0] : toInt(Math.floor(x(args[0], 'floor', ctx.loc)), ctx.loc))),
-  ceil: def('ceil', (args, _k, ctx) => (checkSpecial(args[0], ['__ceil__'], ctx.loc), isInt(args[0]) ? args[0] : toInt(Math.ceil(x(args[0], 'ceil', ctx.loc)), ctx.loc))),
-  trunc: def('trunc', (args, _k, ctx) => (checkSpecial(args[0], ['__trunc__'], ctx.loc), isInt(args[0]) ? args[0] : toInt(Math.trunc(x(args[0], 'trunc', ctx.loc)), ctx.loc))),
+  floor: def('floor', (args, _k, ctx) => (hasSpecial(args[0], '__floor__') ? callSpecial(args[0], '__floor__') : isInt(args[0]) ? args[0] : toInt(Math.floor(x(args[0], 'floor', ctx.loc)), ctx.loc))),
+  ceil: def('ceil', (args, _k, ctx) => (hasSpecial(args[0], '__ceil__') ? callSpecial(args[0], '__ceil__') : isInt(args[0]) ? args[0] : toInt(Math.ceil(x(args[0], 'ceil', ctx.loc)), ctx.loc))),
+  trunc: def('trunc', (args, _k, ctx) => (hasSpecial(args[0], '__trunc__') ? callSpecial(args[0], '__trunc__') : !isNum(args[0]) ? noTrunc(args[0], ctx.loc) : isInt(args[0]) ? args[0] : toInt(Math.trunc(x(args[0], 'trunc', ctx.loc)), ctx.loc))),
   isqrt: def('isqrt', (args, _k, ctx) => {
     const n = BigInt(intArg(args[0], 'isqrt', ctx.loc));
     if (n < 0n) throw new PyError('ValueError', 'math.isqrt() に負の数は使えません', ctx.loc);

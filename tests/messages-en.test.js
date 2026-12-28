@@ -7,10 +7,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { bodyToEnglish, messageToEnglish } from '../src/engine/messages-en.js';
 import { localizePythonError } from '../src/lang/python.js';
+import { execFileSync } from 'node:child_process';
 import { PyDebugger } from '../src/engine/py-debugger.js';
 import { joinConsoleLines } from 'js-interpreter/core';
 
@@ -171,3 +171,16 @@ for make in bad:
   assert.equal(expected.length, 14);
   assert.deepEqual(output(src, 'en'), expected);
 });
+
+// ── CPython と、文面をまとめて比べる（tests/messages/ の .py は、例外の文面を print する） ──
+
+for (const f of readdirSync(new URL('./messages/', import.meta.url))) {
+  test(`例外の文面が CPython と同じ：${f}（ADR-052）`, () => {
+    const file = new URL(`./messages/${f}`, import.meta.url).pathname;
+    const expected = execFileSync('python3', [file], { encoding: 'utf8' }).trimEnd().split('\n');
+    const dbg = new PyDebugger(readFileSync(file, 'utf8'), { lang: 'en' });
+    assert.deepEqual(joinConsoleLines(dbg.consoleLogs).map(l => l.text), expected);
+    const ja = joinConsoleLines(new PyDebugger(readFileSync(file, 'utf8'), { lang: 'ja' }).consoleLogs).map(l => l.text);
+    assert.deepEqual(ja.map(l => l.match(/\w*Error/)?.[0]), expected.map(l => l.match(/\w*Error/)?.[0]));   // 日本語でも種類は同じ
+  });
+}

@@ -19,12 +19,13 @@ import {
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, contains, pyCloneHook, PyTraceback, mixinValue,
   PyIterator, PyGenerator, PyCoroutine, setGeneratorResume,
 } from './values.js';
-import { missingInModule, knownBuiltin, checkSpecial, checkClassSpecials } from './unsupported.js';   // ADR-051
+import { asIndex, hasSpecial, isAttributeError } from './special.js';   // ADR-052
+import { missingInModule, knownBuiltin, checkClassSpecials } from './unsupported.js';   // ADR-051
 import { BUILTINS, getAttr, setAttr, delAttr, updateInPlace, formatValue, percentFormat, mappingEntries, fromClass } from './builtins.js';
 import { applySignature } from './signatures.js';
 import {
   PyClass, ObjectClass, isClass, isInstance, isExceptionClass, isException, makeInstance, makeException,
-  classLookup, PyRaise, toPyException, setInvoker, EXCEPTIONS, callSpecial,
+  classLookup, PyRaise, toPyException, setInvoker, EXCEPTIONS, callSpecial, invoke,
 } from './objects.js';
 import { importModule } from './modules.js';
 import { typeSubscript, isTypeLike, typeUnion, TypedDictClass, makeTypedDict } from './lib/typing.js';
@@ -203,18 +204,23 @@ const toFloat = (v, loc) => {
 const bothInt = (a, b) => (isInt(a) || isBool(a)) && (isInt(b) || isBool(b));
 const isZero = (v) => num(v) === 0;
 
-const OP_METHODS = { '+': 'add', '-': 'sub', '*': 'mul', '/': 'truediv', '//': 'floordiv', '%': 'mod', '**': 'pow' };
-/** 自作のクラスでは、まだ呼ばない演算子（使ったら知らせる） */
-const OP_NAMES = { '&': 'and', '|': 'or', '^': 'xor', '<<': 'lshift', '>>': 'rshift' };
-
-export function binop(op, a, b, loc) {
+const OP_METHODS = { '+': 'add', '-': 'sub', '*': 'mul', '/': 'truediv', '//': 'floordiv', '%': 'mod', '**': 'pow', '&': 'and', '|': 'or', '^': 'xor', '<<': 'lshift', '>>': 'rshift' };
+/** shown：エラーの文に書く演算子（複合代入なら +=） */
+export function binop(op, a, b, loc, shown = op) {
   a = mixinValue(a);   // IntEnum・StrEnum のメンバーは値で計算する（結果はふつうの int・str。ADR-024）
   b = mixinValue(b);
   if ((isInstance(a) || isInstance(b)) && OP_METHODS[op]) {
-    const r = callSpecial(a, `__${OP_METHODS[op]}__`, [b]);
-    if (r !== undefined && r !== NOT_IMPLEMENTED) return r;
-    const rr = callSpecial(b, `__r${OP_METHODS[op]}__`, [a]);
-    if (rr !== undefined && rr !== NOT_IMPLEMENTED) return rr;
+    const name = `__${OP_METHODS[op]}__`, rname = `__r${OP_METHODS[op]}__`;
+    const tries = [[a, name, b]];
+    if (!isInstance(a) || !isInstance(b) || a.cls !== b.cls) {   // 同じクラスどうしなら __r…__ は呼ばない（CPython と同じ）
+      // 右が左の派生クラスで、__r…__ を書き直していれば、右を先に呼ぶ（CPython と同じ。ADR-052）
+      const first = isInstance(a) && isInstance(b) && b.cls.mro.includes(a.cls) && classLookup(b.cls, rname) !== classLookup(a.cls, rname);
+      tries[first ? 'unshift' : 'push']([b, rname, a]);
+    }
+    for (const [v, m, o] of tries) {
+      const r = callSpecial(v, m, [o]);
+      if (r !== undefined && r !== NOT_IMPLEMENTED) return r;
+    }
   }
   if ('+-&|'.includes(op) && isCounter(a) && isCounter(b)) return counterBinop(op, a, b, loc);   // ADR-013
   const nums = isNum(a) && isNum(b);
@@ -300,17 +306,14 @@ export function binop(op, a, b, loc) {
       if (op === '|' && isTypeLike(a) && isTypeLike(b) && (a !== null || b !== null)) return typeUnion(a, b);   // int | None（ADR-022）
       break;
   }
-  if (OP_NAMES[op]) {   // 自作のクラスの __and__・__lshift__ など（ADR-051）
-    checkSpecial(a, [`__${OP_NAMES[op]}__`], loc);
-    checkSpecial(b, [`__r${OP_NAMES[op]}__`], loc);
-  }
-  throw new PyError('TypeError', `「${op}」は ${typeName(a)} と ${typeName(b)} の組み合わせには使えません`, loc);
+  throw new PyError('TypeError', `「${shown}」は ${typeName(a)} と ${typeName(b)} の組み合わせには使えません`, loc);
 }
 
-/** 複合代入（a += b）。リスト・集合・辞書はその場で書き換え、ほかは a + b を代入し直す。自作のクラスの __iadd__ はまだ呼ばない（ADR-051） */
+/** 複合代入（a += b）。リスト・集合・辞書はその場で書き換え、ほかは a + b を代入し直す（ADR-051）。自作のクラスは __iadd__ などを先に呼ぶ（ADR-052） */
 function augmentedOp(op, cur, rhs, loc) {
-  checkSpecial(cur, [`__i${OP_METHODS[op] ?? OP_NAMES[op]}__`], loc);
-  return updateInPlace(op, cur, rhs, loc) ? cur : binop(op, cur, rhs, loc);
+  const r = callSpecial(cur, `__i${OP_METHODS[op]}__`, [rhs]);
+  if (r !== undefined && r !== NOT_IMPLEMENTED) return r;
+  return updateInPlace(op, cur, rhs, loc) ? cur : binop(op, cur, rhs, loc, `${op}=`);
 }
 
 export function compare(op, a, b, loc) {
@@ -337,9 +340,9 @@ export function compare(op, a, b, loc) {
 /** 単項演算（not・-・+・~）。operator モジュールの neg・pos・invert・not_ も使う（ADR-045） */
 export function unaryOp(op, v0, loc) {
   const v = op === 'not' ? v0 : mixinValue(v0);   // IntEnum のメンバーは値で（-P.HIGH。ADR-024）
-  // インスタンスの -x・+x は __neg__・__pos__ を呼ぶ（timedelta など。ADR-013）
-  if (isInstance(v) && (op === '-' || op === '+')) {
-    const r = callSpecial(v, op === '-' ? '__neg__' : '__pos__');
+  // インスタンスの -x・+x・~x は __neg__・__pos__・__invert__ を呼ぶ（timedelta など。ADR-013・052）
+  if (isInstance(v) && op !== 'not') {
+    const r = callSpecial(v, { '-': '__neg__', '+': '__pos__', '~': '__invert__' }[op]);
     if (r !== undefined && r !== NOT_IMPLEMENTED) return r;
   }
   switch (op) {
@@ -348,16 +351,15 @@ export function unaryOp(op, v0, loc) {
     case '+': if (isNum(v)) return isFloat(v) ? v : intOp('+', 0, v); break;
     case '~': if (isInt(v) || isBool(v)) return normInt(~big(v)); break;
   }
-  if (op === '~') checkSpecial(v, ['__invert__'], loc);
   throw new PyError('TypeError', `単項の「${op}」は ${typeName(v)} には使えません`, loc);
 }
 
 // ── 添字・スライス ────────────────────────────────────────────────────────────
 
 /** @param {boolean} [assign] 代入・削除の添字か（範囲外のメッセージを CPython の list assignment index out of range に対応させる） */
-function normIndex(seq, key, loc, assign = false) {
+function normIndex(seq, key0, loc, assign = false) {
+  const key = asIndex(key0, loc);
   if (!(isInt(key) || isBool(key))) {
-    checkSpecial(key, ['__index__'], loc);
     throw new PyError('TypeError', `${typeName(seq)} の添字は整数でなければなりません（${typeName(key)} が指定されました）`, loc);
   }
   const n = seq instanceof PyRange ? seq.exactLength : seq.length;
@@ -388,11 +390,12 @@ export function getItem(obj, key, loc) {
   if (obj instanceof PyRange) return obj.at(normIndex(obj, key, loc));
   if (isStr(obj) || isSeq(obj)) return obj[normIndex(obj, key, loc)];
   if (isEnumClass(obj)) return enumByName(obj, key, loc);   // Color['RED']（ADR-021）
+  if (isClass(obj) && classLookup(obj, '__class_getitem__') !== undefined) return invoke(fromClass(classLookup(obj, '__class_getitem__'), obj, null), [key]);   // ADR-052
   // 型の添字：typing の List[int]、組み込みの list[int]、Generic のクラスの Stack[int]（ADR-022）
   if (typeof obj?.pyGetItem === 'function') return obj.pyGetItem(key, loc);
   const t = typeSubscript(obj, key, loc);
   if (t !== undefined) return t;
-  if (isClass(obj) && classLookup(obj, '__class_getitem__') !== undefined) throw new PyError('NotImplemented', `クラス ${obj.name} の特殊メソッド __class_getitem__ はまだ対応していません`, loc);
+  if (isClass(obj)) throw new PyError('TypeError', `クラス ${obj.name} には [ ] で添字を付けられません`, loc);
   throw new PyError('TypeError', `${typeName(obj)} には [ ] で添字を付けられません`, loc);
 }
 
@@ -656,12 +659,16 @@ function* instantiate(cls, args, kwargs, rt, depth, callDepth, loc, env) {
   if (cls.namedTupleBase) return namedTupleFunctional(args, kwargs, loc);   // typing.NamedTuple('P', [...])（ADR-023）
   if (isNamedTupleClass(cls)) return buildNamedTuple(cls, args, kwargs, loc);   // 名前付きタプル（ADR-023）
   checkAbstract(cls, loc);   // 抽象メソッドが残っているクラス（ADR-021）
-  const inst = isExceptionClass(cls) ? makeException(cls, args) : makeInstance(cls);
-  const init = classLookup(cls, '__init__');
+  // 自作の __new__（ADR-052）：返した物がこのクラスのインスタンスのときだけ、続けて __init__ を呼ぶ（CPython と同じ）
+  const own = classLookup(cls, '__new__');
+  const inst = own !== undefined ? yield callFunctionG(fromClass(own, cls, null), [cls, ...args], kwargs, rt, depth, callDepth, loc, env)
+    : isExceptionClass(cls) ? makeException(cls, args) : makeInstance(cls);
+  if (own !== undefined && !(isInstance(inst) && inst.cls.mro.includes(cls))) return inst;
+  const init = classLookup(own !== undefined ? inst.cls : cls, '__init__');
   if (init !== undefined) {
     const r = yield callFunctionG(init, [inst, ...args], kwargs, rt, depth, callDepth, loc, env);
     if (r !== null && r !== undefined) throw new PyError('TypeError', '__init__() は None を返さなければなりません', loc);
-  } else if (args.length || Object.keys(kwargs).length) {
+  } else if (own === undefined && (args.length || Object.keys(kwargs).length)) {
     throw new PyError('TypeError', `${cls.name}() は引数を受け取りません`, loc);
   }
   return inst;
@@ -923,7 +930,7 @@ function* matchPattern(p, v, binds, env, rt, d, callDepth) {
 /** クラスのパターンの属性 name が pattern に当てはまるか（属性がなければ当てはまらない） */
 function* matchAttr(v, name, pattern, binds, env, rt, d, callDepth) {
   let x;
-  try { x = getAttr(v, name, pattern.loc); } catch (err) { if (err instanceof PyError && err.pyType === 'AttributeError') return false; throw err; }
+  try { x = getAttr(v, name, pattern.loc); } catch (err) { if (isAttributeError(err)) return false; throw err; }
   return yield matchPattern(pattern, x, binds, env, rt, d, callDepth);
 }
 
@@ -1476,6 +1483,12 @@ function* _eval(node, env, rt, depth, callDepth) {
         if (m !== ABCMeta) throw new PyError('NotImplemented', 'ABCMeta 以外の metaclass はまだ対応していません', node.metaclass.loc);
         abcMeta = true;
       }
+      // class A(Base, flag=True)：基底の __init_subclass__ に渡す（ADR-052）
+      const classKwargs = {};
+      for (const k of node.keywords ?? []) {
+        if (bases.some(b => b.isEnumBase || isEnumClass(b) || b.mro.includes(TypedDictClass) || b.namedTupleBase)) throw new PyError('NotImplemented', `基底クラスの指定「${k.name}=…」 はまだ対応していません`, k.value.loc);
+        classKwargs[k.name] = yield ev(k.value);
+      }
       // クラスの本体は自分のスコープで実行し、そこで作った名前がクラスの属性になる
       if (!node.pyScope) {
         const sc = analyzeScope({ params: [], body: node.body });
@@ -1507,6 +1520,19 @@ function* _eval(node, env, rt, depth, callDepth) {
         if (r0 instanceof ThrowSignal) throw r0.value;
         return r0;
       } });
+      // 名前だけで決まるメソッド：__new__ は staticmethod、__init_subclass__・__class_getitem__ は classmethod（ADR-052）
+      for (const n of ['__new__', '__init_subclass__', '__class_getitem__']) {
+        const fn = Object.prototype.hasOwnProperty.call(cls.attrs, n) ? cls.attrs[n] : undefined;
+        if (fn?.__type__ === 'JSFunction') cls.attrs[n] = { __type__: n === '__new__' ? 'PyStaticMethod' : 'PyClassMethod', fn, name: n };
+      }
+      for (const [n, v] of cenv.bindings) {   // クラスの属性に置いた物に、名前を知らせる
+        if (hasSpecial(v, '__set_name__')) yield callFunctionG(getAttr(v, '__set_name__', node.loc), [cls, n], {}, rt, d, callDepth, node.loc, env);
+      }
+      if (classLookup(cls, '__init_subclass__', 1) !== undefined || node.keywords?.length) {
+        const parent = classLookup(cls, '__init_subclass__', 1);
+        if (parent === undefined) throw new PyError('TypeError', `${cls.name}.__init_subclass__() はキーワード引数を受け取りません`, node.loc);
+        yield callFunctionG(fromClass(parent, cls, null), [], classKwargs, rt, d, callDepth, node.loc, env);
+      }
       assignName(node.id.name, cls, env, node.loc);
       return undefined;
     }

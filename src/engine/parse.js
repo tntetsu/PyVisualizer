@@ -496,10 +496,15 @@ export function parse(src) {
         if (classTypeParams) unsupported('型引数（[T]）', classTypeParams);
         const nameNode = c.find(k => k.name === 'VariableName');
         const argList = c.find(k => k.name === 'ArgList');
+        const keywords = [];   // class A(Base, flag=True)：__init_subclass__ に渡す（ADR-052）
         let metaclass = null;   // class A(metaclass=ABCMeta)（ADR-021）
         const bases = argList ? splitBy(kids(argList).filter(k => !isTok(k, '(', ')')), [',']).filter(g => g.length).flatMap(g => {
           if (g.length === 3 && g[0].name === 'VariableName' && text(g[0]) === 'metaclass' && g[1].name === 'AssignOp') {
             metaclass = expr(g[2]);
+            return [];
+          }
+          if (g.length === 3 && g[0].name === 'VariableName' && g[1].name === 'AssignOp') {
+            keywords.push({ name: text(g[0]), value: expr(g[2]) });
             return [];
           }
           if (g.length !== 1) unsupported(`基底クラスの指定「${g.map(text).join('')}」`, g[0]);
@@ -507,7 +512,7 @@ export function parse(src) {
         }) : [];
         const body = block(c.find(k => k.name === 'Body'));
         return [mk('ClassDeclaration', n.from, body.range[1], {
-          id: mk('Identifier', nameNode.from, nameNode.to, { name: text(nameNode) }), bases, body, ...(metaclass ? { metaclass } : {}),
+          id: mk('Identifier', nameNode.from, nameNode.to, { name: text(nameNode) }), bases, body, ...(metaclass ? { metaclass } : {}), ...(keywords.length ? { keywords } : {}),
         })];
       }
       case 'TryStatement': {

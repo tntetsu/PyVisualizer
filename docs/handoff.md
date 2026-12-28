@@ -6,7 +6,10 @@
 
 ### 今の状態
 
-- **JS のエンジンのタグを `multilang-lezer-2026.12.27`（8e60ac0）に上げた（push・公開はしていない。push は依頼元が田中さんの許可を取って行う）**（12-27、JSInterpreter の feature/js-lezer のセッションの依頼。CLAUDE.md の「タグを上げる依頼」の範囲。台帳 XR-037・XR-063）：共通コア `.12.15`・画面 `multilang-2026.12.12` は変えていない（依頼には画面が `.12.15` とあったが、CI は `.12.12`）
+- **深い再帰の画面のテストを単独で流す形にした（HAR-020。Cpp-HAR-043 の写し、台帳 XR-066。コミット済み、push していない）**（12-28、田中さん「xrをお願い」）：`scripts/lib/alone-tests.mjs`・`scripts/test.mjs`、`--defer-alone`、`npm run test:alone`、途中の印 `coverage-part`、ハーネスのテスト、わざと壊す確認（mutation）の表に 3 通り、CLAUDE.md・ハーネスの README
+  - 確かめたこと（新しい形で同時に流した）：coverage:check 理由のない行 0、test:dom 31 本・2201 件同じ、わざと壊す確認（mutation）変わった 43 通り検出、続けて test:alone 通過。npm test 1185 本＋単独 1 本
+  - 残り：このコミットと、台帳 XR-066 のコミット（agentic-coding-notes）の push（どちらも田中さんの確認を取ってから）。台帳は JavaVisualizer がまだなので open のまま
+- **JS のエンジンのタグを `multilang-lezer-2026.12.27`（8e60ac0）に上げた（dc2db72。push 済み、CI 52124250993 成功。公開はしていない）**（12-27、JSInterpreter の feature/js-lezer のセッションの依頼。CLAUDE.md の「タグを上げる依頼」の範囲。台帳 XR-037・XR-063）：共通コア `.12.15`・画面 `multilang-2026.12.12` は変えていない（依頼の画面 `.12.15` は依頼文の誤り。そのままでよい）。台帳 XR-037 に 1 行（agentic-coding-notes 89923e1、push 済み）。この件は終わり
   - 確かめたこと：4 つのタグだけの環境で CI と同じ手順でビルドし、エンジンの新旧で Python のサイト（75 ファイル）が 1 バイトも違わない（なので test:dom は流し直していない）。JS の then・catch の this は、旧は反応の記録、新は Node と同じ（globalThis、strict は undefined）。タグだけの環境の coverage:check は理由のない行 0（14146/14156）
 - **共通コア・JS のエンジンのタグを 2026.12.15 に上げた（b31f67d。push 済み、CI 49484490826 成功。公開はしていない）**（12-15、JSInterpreter の feature/js-lezer のセッション「XR-060 他言語とのレベル統一」の依頼。CLAUDE.md の「タグを上げる依頼」の決まりの範囲）：`multilang-core-2026.12.08` → `.12.15`、`multilang-lezer-2026.12.08.3` → `.12.15`。画面のタグは変えていない
   - 確かめたこと（すべて違いなし）：古い共通コアと新しい共通コアで 478 件（239 本 × 日英）のトレース・停止点・出力・エラーの文面。test:dom 31 本・2201 件（`--base-core multilang-core-2026.12.08 --base-visualizer multilang-2026.12.12`）。compare-lib-release 478 件（0.1.23 と同じなので、ライブラリの新しい版は要らない）。npm test 1184 本、タグだけの環境で CI と同じ手順、わざと壊す確認（mutation）変わった 2 通り検出

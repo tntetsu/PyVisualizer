@@ -99,6 +99,7 @@ PyVisualizer/
 │   ├── build-lib.mjs・lib-releases.mjs・compare-lib-release.mjs  # インタープリター単体：配布物を作る（--release）・Release に出した版を Pages の lib/ に取ってくる・前の Release とトレースを比べる（ADR-019）
 │   ├── compare-traces.mjs    # 全サンプル・テストケースのトレースを控えて、前と後で比べる（土台を替えるとき。CppVisualizer の写し）
 │   ├── coverage-check.mjs・mutation-check.mjs・harness-stamp.mjs  # カバレッジの抜け・わざと壊す確認（mutation）・確認の印
+│   ├── test.mjs              # npm test・test:alone（深い再帰の画面のテストだけを単独で流す。一覧は lib/alone-tests.mjs。HAR-020）
 │   ├── doctor.mjs・shot.mjs・run.mjs  # 環境の点検・1 つの場面の撮影・エンジンだけで実行
 │   └── lib/                  # 画面の取り込み（dom-capture.mjs・page-snapshot.mjs）・配信（serve-free.mjs）・撮影（py-page.mjs）・作業ツリー（worktree-overlay.mjs）
 ├── web/                      # ビルド出力（gitignore 対象）
@@ -130,6 +131,7 @@ PyVisualizer/
 npm install                            # 兄弟ディレクトリに ../JSInterpreter-core・../JSVisualizer が必要（file: 依存。下記）
 npm test                               # 全テスト（node:test。CPython との比較に python3 が必要。約 10 秒）
 npm run coverage:check                 # カバレッジの抜けの確認：テストが通っていない行のうち、理由（tests/coverage-allowlist.json）のないものを一覧にする
+npm run test:alone                     # 単独で流すテスト（深い再帰の画面）だけ。coverage:check・mutation:check を -- --defer-alone で流したあとに（HAR-020）
 npm run test:dom                       # 画面の回帰テスト：HEAD（--base で変更可）と作業中のソースで、全サンプル × 5 位置 × 全タブの表示を比べる（約 4 分）
 node scripts/capture-dom.mjs --base-visualizer <画面のタグ>   # 比べる相手だけ古い画面でビルドする（画面のタグを上げるとき）
 node scripts/capture-dom.mjs --base-core <共通コアのタグ>   # 比べる相手だけ古い共通コアでビルドする（共通コアのタグを上げるとき）
@@ -188,4 +190,4 @@ Python の意味論の正しさは、同じプログラムを CPython（`python3
 - 画面に出るもの（エンジン・言語プロファイル・画面の入口・サンプル）を変えたら `npm run test:dom` を流し、出た違いが意図どおりかを読む。表示が変わったときは、コミットのメッセージに「test:dom」と意図を書く
 - テスト・hook を変えたら `npm run mutation:check`（わざと壊す確認（mutation）。壊し方の表は `scripts/mutation-check.mjs`。テストを弱めていないかの確認）。ふだんは変わった通りだけを流す（コミットするファイルに関わる通りの印を hook が照らし合わせる）。全部の通り（`-- --all`）は高々 1 日 1 回、人の手で流す。CI には載せない（HAR-015、台帳 XR-034）
 - 文書（CLAUDE.md・`docs/`・README・`manual/`）を変えたら、hook がその場で `tests/docs.test.js`・`tests/manual.test.js` を流す
-- 3 つの確認が要るときは、1 つのコマンドで `&` と `wait` で同時に流し、`run_in_background` で終わりの知らせを待つ（わざと壊す確認は作業ツリー 4 つで並べる。2026-12-05 に 3 つ同時で約 5 分）。終わりを `while pgrep -f …` で待たない（自分に当たって抜けない。hook が止める。HAR-013）
+- 3 つの確認が要るときは、1 つのコマンドで `&` と `wait` で同時に流し、`run_in_background` で終わりの知らせを待つ（わざと壊す確認は作業ツリー 4 つで並べる。2026-12-05 に 3 つ同時で約 5 分）。`coverage:check` と `mutation:check` には `-- --defer-alone` を付け、3 つとも終わってから `npm run test:alone` を流す（深い再帰の画面のテストは、同時に流すとメモリが足りずに時間切れになりうるので単独で流す。流すまでコミットの印が付かない。HAR-020）。終わりを `while pgrep -f …` で待たない（自分に当たって抜けない。hook が止める。HAR-013）

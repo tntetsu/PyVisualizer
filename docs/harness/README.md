@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-042 -->
+<!-- 反映済み: Cpp-HAR-043 -->
 # ハーネス（エージェントが動く環境）の記録
 
 PyVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。計画は [harness-plan.md](../harness-plan.md)。
@@ -74,6 +74,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [017](HAR-017-mutation-leftover-dirs.md) | わざと壊す確認（mutation）を止めると、`node --test` の子のプロセスが動き続け、一時的な作業ツリーが `/tmp` に残る（Cpp-HAR-037。台帳 XR-035） | `mutation-check.mjs` がテストをプロセスグループごと止め（`spawnGroup`・`killGroup`）、作業ツリーの名前に番号を入れて前の回の残りを起動のときに片付ける（`staleMutationDirs`）。わざと壊す確認に 2 通り | 済み |
 | [018](HAR-018-pinned-push.md) | CppVisualizer で、agentic-coding-notes の push の許可を取ったあと、push までの間に別のセッションが足したコミット（`37c160b`）も出ていった（Cpp-HAR-040） | hook `command-guard.py` が、共有のリポジトリのブランチの push を、確かめたコミットを名指しした形 `push origin <コミット>:main` だけ通す（タグは通す）。わざと壊す確認に 2 通り | 済み |
 | [019](HAR-019-tag-listing-misjudged.md) | GoVisualizer で、画面の作業ブランチのタグの一覧を見るだけのコマンド（`tag --sort=-creatordate`）を、タグを作る形と取り違えて止めた（Cpp-HAR-041、台帳 XR-042。止めすぎ） | hook `commit-gate.py` の `tag_creates`：タグの名前があり、一覧の形の選択肢（`--sort`・`--contains`・`--points-at`・`-n5` など）がないときだけタグを作る形とみなす。選択肢の値（`-m` のメッセージなど）は名前とみなさない。わざと壊す確認に 2 通り | 済み |
+| [020](HAR-020-deep-recursion-alone.md) | CppVisualizer で、3 つの確認を同時に流すと、深い再帰の画面のテストがメモリ不足で時間切れになった（3 回のうち 2 回。単独では通る。Cpp-HAR-043、台帳 XR-066） | `scripts/lib/alone-tests.mjs`（単独で流すテストの一覧）・`scripts/test.mjs`・`--defer-alone`（後回し。`npm run test:alone` を流すまでコミットの印が付かない）。わざと壊す確認に 3 通り | 済み |
 
 ## エージェントが使う道具
 
@@ -81,6 +82,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 |---|---|
 | 全テスト | `npm test`（CPython との比較を含む。約 10 秒） |
 | カバレッジの抜け | `npm run coverage:check`（通ると印を書く） |
+| 単独で流すテスト（深い再帰の画面） | `npm run test:alone`（`coverage:check`・`mutation:check` を `-- --defer-alone` で流したあとに。HAR-020） |
 | 画面の回帰 | `npm run test:dom`（HEAD と作業中のソース。全サンプルを比べると印を書く）、`--base-visualizer <画面のタグ>`（比べる相手だけ古い画面で。画面のタグを上げるとき）。比べる相手をその `build.mjs` でビルドできないときは、今の `build.mjs` でビルドし直す（HAR-016） |
 | JS 版の画面の比較 | `node scripts/capture-js-dom.mjs <JSVisualizer> <出力.json>` を 2 つのビルドで流し、`--compare A.json B.json` |
 | わざと壊す確認（mutation） | `npm run mutation:check`（前に通ってから変わった通りだけ）・`-- --all`（全部。約 3 分。高々 1 日 1 回、人の手で）・`-- 名前の一部`（見つけた通りを印に足す） |

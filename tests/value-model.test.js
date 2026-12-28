@@ -9,9 +9,13 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { joinConsoleLines } from 'js-interpreter/core';
 import { PyDebugger, runPython } from '../src/engine/py-debugger.js';
 import { pythonValueModel as m } from '../src/lang/python.js';
+import { AVAILABLE_MODULES, importModule } from '../src/engine/modules.js';
+import { MODULE_NAMES, COMMON_MODULE_NAMES } from '../src/engine/known-names.js';
 
 const output = (src) => joinConsoleLines(new PyDebugger(src).consoleLogs).map(l => l.text);
 
@@ -247,4 +251,26 @@ test('同じプログラムを何度実行しても、組み込みのクラス�
 test('re：中身が 1 文字の物の並びでない繰り返しが深すぎると RecursionError、\\N{名前} は NotImplemented（ADR-041。CPython は照合できる）', () => {
   assert.match(stopMessage('import re\nre.match(r"(?:ab|c)*", "abc" * 3000)\n'), /^RecursionError: 正規表現の照合が深くなりすぎました/);
   assert.match(stopMessage('import re\nre.compile(r"\\N{EM DASH}")\n'), /^NotImplemented: 正規表現の \\N\{…\} はまだ対応していません/);
+});
+
+test('ADR-051：対応しているモジュールは名前の表にあり、その中の名前も表にある', () => {
+  assert.deepEqual(AVAILABLE_MODULES.filter(m => !MODULE_NAMES[m]), []);
+  for (const m of AVAILABLE_MODULES) {
+    const names = Object.keys(importModule(m, null, {}).attrs);
+    assert.deepEqual(names.filter(n => !MODULE_NAMES[m].has(n) && !COMMON_MODULE_NAMES.has(n)), [], m);
+  }
+});
+
+test('ADR-051：名前の表は、CPython から作り直したものと同じ（表を作ったときと同じ版の python3 があるとき）', (t) => {
+  const file = readFileSync(new URL('../src/engine/known-names.js', import.meta.url), 'utf8');
+  const made = execFileSync('python3', [new URL('./tools/known_names.py', import.meta.url).pathname], { encoding: 'utf8' });
+  const version = (s) => s.match(/作ったときの版：(.*)/)[1];
+  if (version(file) !== version(made)) return t.skip(`${version(made)} で動かしています`);
+  assert.equal(file, made);
+});
+
+test('ADR-051：hasattr() は、AttributeError 以外の例外をそのまま通す。コメントの中の引用符・括弧は、構文エラーの説明で数えない', () => {
+  const src = 'class A:\n    @property\n    def x(self):\n        raise ValueError("bad")\n\n\ntry:\n    hasattr(A(), "x")\nexcept ValueError as e:\n    print(e)\n';
+  assert.deepEqual(output(src), ['bad']);
+  assert.throws(() => new PyDebugger("x = 1  # it's (\ny = (2\n"), { message: '構文エラー（2行目）: 括弧が閉じていません' });
 });

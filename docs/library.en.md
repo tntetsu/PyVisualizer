@@ -16,7 +16,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.24.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.25.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 Download `py-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/PyVisualizer/releases) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './py-interpreter-0.1.24.js';
+import { run } from './py-interpreter-0.1.25.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 `py-interpreter-cli-X.Y.Z.mjs` in the Releases (one file with the library bundled in).
 
 ```bash
-node py-interpreter-cli-0.1.24.mjs program.py                  # print the output
-node py-interpreter-cli-0.1.24.mjs program.py input.txt        # input() reads input.txt line by line
-node py-interpreter-cli-0.1.24.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
+node py-interpreter-cli-0.1.25.mjs program.py                  # print the output
+node py-interpreter-cli-0.1.25.mjs program.py input.txt        # input() reads input.txt line by line
+node py-interpreter-cli-0.1.25.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
 ```
 
 | Option | Meaning |
@@ -72,7 +72,7 @@ Only the following exports are promised. The engine's internals (the internal re
 | `repr(value)` | The same string as Python's `repr()` |
 | `typeName(value)` | The same string as Python's `type(x).__name__` |
 | `traceToJSON(trace, options?)` | Convert a whole trace into JSON-ready form (for storing learning logs) |
-| `VERSION` | The version (`'0.1.24'`) |
+| `VERSION` | The version (`'0.1.25'`) |
 | `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (tag and commit of the shared core, PyVisualizer commit) |
 
 ### run(source, options?)
@@ -91,7 +91,7 @@ The result `{ status, source, trace, output, consoleLogs, error }`:
 | `trace` | Array of events (see "Trace format" below). On errors, the events up to where execution stopped. Empty for syntax errors |
 | `output` | Array of output lines (fragments from `print(..., end="")` are joined into lines) |
 | `consoleLogs` | Output fragments `{ atIndex, text, eol }`. `atIndex` is the index of the event that printed; `eol: false` marks a fragment that ends mid-line |
-| `error` | `null`, or `{ type, message, line, column }`. `type` is the Python exception name (`'ZeroDivisionError'`, `'SyntaxError'`, or the name of a user-defined exception class); `null` for `step-limit` and `internal-error`. `message` is the body only (without the type and line; wording may change between versions). Indentation errors are also `'SyntaxError'` (CPython says `IndentationError`) |
+| `error` | `null`, or `{ type, message, line, column }`. `type` is the Python exception name (`'ZeroDivisionError'`, `'SyntaxError'`, or the name of a user-defined exception class); `null` for `step-limit` and `internal-error`. `message` is the body only (without the type and line; wording may change between versions). Anything not supported yet is `'NotImplemented'` (for syntax, `status` is `'syntax-error'`). Indentation errors are also `'SyntaxError'` (CPython says `IndentationError`) |
 
 `exit()` and `quit()` end the program normally at that point (`status: 'ok'`). Only usage errors (`source` not a string, an unknown `lang`) throw a `TypeError`.
 
@@ -235,29 +235,33 @@ The following examples produce errors (`tests/library.test.js` checks that the e
 
 | What | Example | Result |
 |---|---|---|
-| Async generators (`yield` inside `async def`) | `async def f():\n    yield 1` | SyntaxError (not supported) |
-| Async comprehensions | `async def f(y):\n    return [x async for x in y]` | SyntaxError (not supported) |
-| Complex numbers | `x = 1j` | SyntaxError (not supported) |
-| The `@` operator | `x = a @ b` | SyntaxError (not supported) |
-| Module names with dots | `import os.path` | SyntaxError (not supported) |
+| Async generators (`yield` inside `async def`) | `async def f():\n    yield 1` | NotImplemented (not supported) |
+| Async comprehensions | `async def f(y):\n    return [x async for x in y]` | NotImplemented (not supported) |
+| Complex numbers | `x = 1j` | NotImplemented (not supported) |
+| The `@` operator | `x = a @ b` | NotImplemented (not supported) |
+| Module names with dots | `import os.path` | ModuleNotFoundError (not supported) |
 | `metaclass` other than `ABCMeta` | `class A(metaclass=M): pass` | NotImplemented (not supported) |
 | `Flag`, `IntFlag`, and the form `Enum("C", "A B")` | `from enum import Flag\nclass N(Flag):\n    ONE = 1` | NotImplemented (not supported) |
 | `slots`, `kw_only` and similar arguments of `dataclass`; `kw_only`, `metadata` and similar arguments of `field` | `from dataclasses import dataclass\n@dataclass(slots=True)\nclass P:\n    x: int` | NotImplemented (not supported) |
-| The `type` statement | `type X = int` | SyntaxError (not supported) |
+| The `type` statement | `type X = int` | NotImplemented (not supported) |
 | Reading and writing files | `open("a.txt")` | NotImplemented (not supported) |
 | `json.dump` and `json.load` (they use files), and `cls=` in `json` | `import json\njson.dump([1], None)` | NotImplemented (not supported) |
 | Modules other than these 24 (and `__future__`): `math`, `random`, `time`, `datetime`, `collections`, `copy`, `statistics`, `string`, `asyncio`, `threading`, `queue`, `concurrent.futures`, `enum`, `dataclasses`, `abc`, `heapq`, `itertools`, `functools`, `typing`, `json`, `re`, `sys`, `bisect`, `operator` | `import os` | ModuleNotFoundError |
 | `\N{name}` in regular expressions | `import re\nre.compile(r"\N{EM DASH}")` | NotImplemented (not supported) |
-| `eval`, `exec`, `compile` | `eval("1")` | NameError |
-| `complex` | `complex(1, 2)` | NameError |
-| `bytes` literals | `x = b"ab"` | SyntaxError (not supported) |
-| `bytearray`, `memoryview` | `bytearray(2)` | NameError |
-| Exception groups (`except*`) | `try:\n    pass\nexcept* ValueError:\n    pass` | SyntaxError (not supported) |
-| Type parameters (Python 3.12) | `def f[T](x): return x` | SyntaxError (not supported) |
+| `eval`, `exec`, `compile` | `eval("1")` | NotImplemented (not supported) |
+| `complex` | `complex(1, 2)` | NotImplemented (not supported) |
+| `bytes` literals | `x = b"ab"` | NotImplemented (not supported) |
+| `bytearray`, `memoryview` | `bytearray(2)` | NotImplemented (not supported) |
+| Exception groups (`except*`) | `try:\n    pass\nexcept* ValueError:\n    pass` | NotImplemented (not supported) |
+| Type parameters (Python 3.12) | `def f[T](x): return x` | NotImplemented (not supported) |
 | `dir()` of a function, an enum mixed with `int` or `str`, a named tuple, a class with `__slots__`, etc. | `dir(print)` | NotImplemented (not supported) |
 | `vars()` of a class or module | `class A:\n    pass\nvars(A)` | NotImplemented (not supported) |
-| `ascii` | `ascii("a")` | NameError |
+| `ascii` | `ascii("a")` | NotImplemented (not supported) |
 | `aiter`, `anext` | `anext(iter([]))` | NotImplemented (not supported) |
+
+Using a name that Python has but this interpreter does not support yet (a built-in, a method or attribute, or a name in a supported module) stops with `… exists in Python, but it is not supported yet` (the type is `NotImplemented`, which the program's `except` does not catch; `from … import` raises `ImportError`). A name that Python does not have is a misspelling and gives `AttributeError` or `NameError` ([ADR-051](adr/ADR-051-unsupported-names.md), in Japanese).
+
+Some special methods of user classes also stop with `NotImplemented`: `__new__`, `__del__`, `__getattribute__`, `__setattr__`, `__delattr__`, `__init_subclass__`, `__set_name__`, `__get__`, `__set__` and `__delete__` when the class is defined; `__getattr__`, `__iadd__` and the like, `__and__` and the like, `__int__`, `__float__`, `__index__`, `__round__`, `__reversed__`, `__divmod__`, `__copy__`, `__deepcopy__` and `__class_getitem__` when they are used.
 
 Interactive built-ins such as `breakpoint` and `help` are also missing. Within the supported modules, `functools.partialmethod` raises NotImplemented when used, and `sys.stdin.buffer`, `sys.path`, `sys.version_info` and the like are missing.
 
@@ -300,6 +304,7 @@ Old versions are not patched (a fix is a new PATCH). The contents behind a pinne
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.1.25 | 2026-12-29 | Names and syntax that are not supported yet are no longer reported as if they were mistakes ([ADR-051](adr/ADR-051-unsupported-names.md), in Japanese): names that Python has (`str.encode`, `ascii`, `math.prod`, etc.) give `NotImplemented: … exists in Python, but it is not supported yet` (before, `AttributeError` or `NameError`). For unsupported syntax, `error.type` is `'NotImplemented'` (before, `'SyntaxError'`; `status` is still `'syntax-error'`). The message for a module that cannot be imported now distinguishes the standard library from other names. Special methods of user classes that are not called yet (`__getattr__`, `__iadd__`, `__int__`, etc.) are reported instead of silently ignored. `hasattr` is `True` for names that Python has. Fixed: augmented assignment (`|=`, `&=`, `-=`, `^=`, `*=`, `a[i] += [...]`, and on `deque` and `Counter`) was not visible through other names for the same object; `|` and `|=` of dicts, `&` and `|` of `Counter`; formats such as `%#x` and `%.3d`; line continuation after a string containing `#`; an unterminated quote (`s = 'abc`) was accepted |
 | 0.1.24 | 2026-12-28 | Built-in functions and methods no longer silently drop arguments ([ADR-049](adr/ADR-049-builtin-arguments.md), in Japanese): the count of `split`, `splitlines(keepends)`, the ranges of `find` and `startswith`, `default` of `min`/`max`, `zip(strict=True)`, `print(file=…)` and others now work; arguments CPython does not have raise the same `TypeError`, and arguments not supported yet raise `NotImplemented`. `str.rsplit`. Instances of classes with `__call__` can be called like functions ([ADR-050](adr/ADR-050-call-dunder.md), in Japanese). `pow` with 3 arguments, `round`, `range`, `enumerate`, `math.log` and comparison with floats are exact for large integers. Arithmetic on integers too large for a float raises `OverflowError` instead of giving `inf`. Floats ending with a point (`90.`). Programs whose functions are indented differently (tabs in one, spaces in another). In the value JSON, the ends of a `range` beyond the safe integer range are `{"type": "int", "value": "…"}` |
 | 0.1.23 | 2026-12-15 | Added `Event`, `Condition`, `Semaphore` and `BoundedSemaphore` to `threading`, plus `queue` (`Queue`, `LifoQueue`, `PriorityQueue`, `Empty`, `Full`) and `concurrent.futures` (`ThreadPoolExecutor`, `Future`, `as_completed`, `wait`; threads are created and named by the same steps as CPython, default `max_workers` is 8). Imports of the form `import a.b`. `str(KeyError("k"))` is now `'k'` as in CPython (previously `k`). The repr of an unlocked `RLock` now shows `owner=0` as in CPython (previously `owner=None`). Because the `threading` module has more members, the module value in traces of programs that import it changes. The list of importable modules in the error message now includes `queue` and `concurrent.futures`. Stage 2 of [ADR-048](adr/ADR-048-threads.md) (Japanese) |
 | 0.1.22 | 2026-12-15 | Added `threading` (`Thread`, `Lock`, `RLock`, `current_thread`, `main_thread`, `active_count`, `enumerate`). Threads switch only where execution stops (in a fixed order), and `time.sleep` uses the virtual clock (0 seconds yields). Threads become execution flows (`flow`, kind `thread` in `flows`). When no thread can proceed, `error.type` is `'Deadlock'`. An uncaught exception in a thread is written to the output with `level: 'warn'`. Recursion through a method taken from an object (`obj.m(…)`) now goes up to 1000 levels as in CPython (previously `RecursionError` at about 550). [ADR-048](adr/ADR-048-threads.md), addendum to [ADR-015](adr/ADR-015-evaluator-trampoline.md) (Japanese) |

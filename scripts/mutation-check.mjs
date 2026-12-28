@@ -483,6 +483,23 @@ const MUTATIONS = [
     from: "    const m = classLookup(callee.cls, '__call__');", to: "    const m = callee.attrs.__call__ ?? classLookup(callee.cls, '__call__');", test: 'tests/oracle.test.js' },
   { name: '__call__：callable() が、クラスの __call__ を見ない', file: 'src/engine/objects.js',
     from: "  || (isInstance(v) && classLookup(v.cls, '__call__') !== undefined);", to: '  || false;', test: 'tests/adr-examples.test.js' },
+  // まだ対応していない名前と書き間違い（ADR-051）
+  { name: 'まだ対応していない名前（ADR-051）：Python にある名前も、書き間違いとして知らせる', file: 'src/engine/unsupported.js',
+    from: '  if (owner !== null) return known(', to: '  if (false) return known(', test: 'tests/adr-examples.test.js' },
+  { name: 'まだ対応していない名前：標準ライブラリのモジュールを、見つからないモジュールとして知らせる', file: 'src/engine/unsupported.js',
+    from: 'STDLIB_MODULES.has(name.split(\'.\')[0])', to: 'false', test: 'tests/adr-examples.test.js' },
+  { name: 'まだ対応していない名前：どちらか分からないときの補足を付けない', file: 'src/engine/unsupported.js',
+    from: '    if (!names) unsure = true;', to: '', test: 'tests/adr-examples.test.js' },
+  { name: 'まだ対応していない名前：自作のクラスの特殊メソッドを黙って無視する', file: 'src/engine/unsupported.js',
+    from: '!== undefined) throw noSpecial(v.cls, n, loc);', to: '!== undefined) continue;', test: 'tests/adr-examples.test.js' },
+  { name: 'まだ対応していない名前：hasattr() が、まだ対応していない名前で止まる', file: 'src/engine/builtins.js',
+    from: '      if (e.existsInPython) return true;', to: '      if (false) return true;', test: 'tests/adr-examples.test.js' },
+  { name: 'まだ対応していない構文を「構文エラー」と表示する', file: 'src/engine/parse.js',
+    from: '    this.message = `NotImplemented: ${this.body}（${line}行目）`;\n', to: '', test: 'tests/adr-examples.test.js' },
+  { name: '行継続：文字列の中の # をコメントと見て、続きの行を「予期しないインデント」と言う', file: 'src/engine/parse.js',
+    from: '/\\\\\\s*$/.test(code);', to: '/\\\\\\s*$/.test(line.replace(/#.*$/, \'\'));', test: 'tests/adr-examples.test.js' },
+  { name: '複合代入（|=・*=）を、その場で書き換えずに代入し直す', file: 'src/engine/interpreter.js',
+    from: '  return updateInPlace(op, cur, rhs, loc) ? cur : binop(op, cur, rhs, loc);', to: '  return binop(op, cur, rhs, loc);', test: 'tests/oracle.test.js' },
 ];
 
 // 表はテストからも読む（壊す場所がソースにあるかを、全体を流す前に確かめる。tests/harness.test.js。HAR-010、Cpp-HAR-031）

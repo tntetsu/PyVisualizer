@@ -4,7 +4,7 @@
  * ここから export するものだけを約束する（docs/library.md）。エンジンの内部（runPython・PyDebugger・値のクラス）は
  * 直接は公開しない。画面（PyVisualizer）は今までどおりエンジンを直接使う。
  *
- *   import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.24.js';
+ *   import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.25.js';
  *   const result = run('x = 1 + 2\nprint(x)\n');
  *   result.status   // 'ok'
  *   result.output   // ['3']
@@ -64,9 +64,9 @@ export function run(source, { maxSteps = 100_000, stdin = '', lang = 'en' } = {}
     r = runPython(source, { maxSteps, stdin, lang });
   } catch (e) {
     if (e instanceof PySyntaxError) {
-      const body = e.message.replace(/^構文エラー（\d+行目）: /, '');
+      const { body } = e;   // まだ対応していない構文は、種類が NotImplemented（ADR-051）
       return result('syntax-error', [], [], {
-        type: 'SyntaxError', message: lang === 'en' ? bodyToEnglish(null, body) : body, line: e.line, column: e.column,
+        type: e.pyType, message: lang === 'en' ? bodyToEnglish(null, body) : body, line: e.line, column: e.column,
       });
     }
     if (!(e instanceof ExecutionError)) {

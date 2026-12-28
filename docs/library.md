@@ -16,7 +16,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.24.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.25.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 [GitHub の Release](https://github.com/tntetsu/PyVisualizer/releases) から `py-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './py-interpreter-0.1.24.js';
+import { run } from './py-interpreter-0.1.25.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 Release の `py-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node py-interpreter-cli-0.1.24.mjs program.py                  # 出力を表示する
-node py-interpreter-cli-0.1.24.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
-node py-interpreter-cli-0.1.24.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
+node py-interpreter-cli-0.1.25.mjs program.py                  # 出力を表示する
+node py-interpreter-cli-0.1.25.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
+node py-interpreter-cli-0.1.25.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -72,7 +72,7 @@ node py-interpreter-cli-0.1.24.mjs program.py --trace out.json # トレースを
 | `repr(value)` | Python の `repr()` と同じ文字列 |
 | `typeName(value)` | Python の `type(x).__name__` と同じ文字列 |
 | `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
-| `VERSION` | 版（`'0.1.24'`） |
+| `VERSION` | 版（`'0.1.25'`） |
 | `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、PyVisualizer のコミット） |
 
 ### run(source, options?)
@@ -91,7 +91,7 @@ node py-interpreter-cli-0.1.24.mjs program.py --trace out.json # トレースを
 | `trace` | イベントの配列（下の「トレースの形式」）。エラーのときも止まるまでのものを返す。構文エラーでは空 |
 | `output` | 出力の行の配列（`print(..., end="")` の断片は行にまとめる） |
 | `consoleLogs` | 出力の断片 `{ atIndex, text, eol }`。`atIndex` は出力したイベントの位置、`eol: false` は行の途中で終わる断片 |
-| `error` | `null`、または `{ type, message, line, column }`。`type` は Python の例外の名前（`'ZeroDivisionError'`・`'SyntaxError'`・利用者が定義した例外のクラスの名前）。`step-limit`・`internal-error` では `null`。`message` は本文だけ（型と行を含まない。文面は版で変わりうる）。インデントの誤りも `'SyntaxError'` になる（CPython は `IndentationError`） |
+| `error` | `null`、または `{ type, message, line, column }`。`type` は Python の例外の名前（`'ZeroDivisionError'`・`'SyntaxError'`・利用者が定義した例外のクラスの名前）。`step-limit`・`internal-error` では `null`。`message` は本文だけ（型と行を含まない。文面は版で変わりうる）。まだ対応していない書き方は `'NotImplemented'`（構文なら `status` は `'syntax-error'`）。インデントの誤りも `'SyntaxError'` になる（CPython は `IndentationError`） |
 
 `exit()`・`quit()` は、その時点で正常に終わる（`status: 'ok'`）。使い方の誤り（`source` が文字列でない、`lang` が違う）だけは `TypeError` を投げる。
 
@@ -235,29 +235,33 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | もの | 例 | 結果 |
 |---|---|---|
-| async ジェネレーター（`async def` の中の `yield`） | `async def f():\n    yield 1` | SyntaxError（not supported） |
-| async の内包表記 | `async def f(y):\n    return [x async for x in y]` | SyntaxError（not supported） |
-| 複素数 | `x = 1j` | SyntaxError（not supported） |
-| `@` 演算子 | `x = a @ b` | SyntaxError（not supported） |
-| ドットを含むモジュール名 | `import os.path` | SyntaxError（not supported） |
+| async ジェネレーター（`async def` の中の `yield`） | `async def f():\n    yield 1` | NotImplemented（not supported） |
+| async の内包表記 | `async def f(y):\n    return [x async for x in y]` | NotImplemented（not supported） |
+| 複素数 | `x = 1j` | NotImplemented（not supported） |
+| `@` 演算子 | `x = a @ b` | NotImplemented（not supported） |
+| ドットを含むモジュール名 | `import os.path` | ModuleNotFoundError（not supported） |
 | `ABCMeta` 以外の `metaclass` | `class A(metaclass=M): pass` | NotImplemented（not supported） |
 | `Flag`・`IntFlag`、`Enum("C", "A B")` の形 | `from enum import Flag\nclass N(Flag):\n    ONE = 1` | NotImplemented（not supported） |
 | `dataclass` の `slots`・`kw_only` など、`field` の `kw_only`・`metadata` など | `from dataclasses import dataclass\n@dataclass(slots=True)\nclass P:\n    x: int` | NotImplemented（not supported） |
-| `type` 文 | `type X = int` | SyntaxError（not supported） |
+| `type` 文 | `type X = int` | NotImplemented（not supported） |
 | ファイルの読み書き | `open("a.txt")` | NotImplemented（not supported） |
 | ファイルを使う `json.dump`・`json.load`、`json` の `cls=` | `import json\njson.dump([1], None)` | NotImplemented（not supported） |
 | 次の 24 個（と `__future__`）以外のモジュール：`math`・`random`・`time`・`datetime`・`collections`・`copy`・`statistics`・`string`・`asyncio`・`threading`・`queue`・`concurrent.futures`・`enum`・`dataclasses`・`abc`・`heapq`・`itertools`・`functools`・`typing`・`json`・`re`・`sys`・`bisect`・`operator` | `import os` | ModuleNotFoundError |
 | 正規表現の `\N{名前}` | `import re\nre.compile(r"\N{EM DASH}")` | NotImplemented（not supported） |
-| `eval`・`exec`・`compile` | `eval("1")` | NameError |
-| `complex` | `complex(1, 2)` | NameError |
-| `bytes` のリテラル | `x = b"ab"` | SyntaxError（not supported） |
-| `bytearray`・`memoryview` | `bytearray(2)` | NameError |
-| 例外のグループ（`except*`） | `try:\n    pass\nexcept* ValueError:\n    pass` | SyntaxError（not supported） |
-| 型引数（Python 3.12） | `def f[T](x): return x` | SyntaxError（not supported） |
+| `eval`・`exec`・`compile` | `eval("1")` | NotImplemented（not supported） |
+| `complex` | `complex(1, 2)` | NotImplemented（not supported） |
+| `bytes` のリテラル | `x = b"ab"` | NotImplemented（not supported） |
+| `bytearray`・`memoryview` | `bytearray(2)` | NotImplemented（not supported） |
+| 例外のグループ（`except*`） | `try:\n    pass\nexcept* ValueError:\n    pass` | NotImplemented（not supported） |
+| 型引数（Python 3.12） | `def f[T](x): return x` | NotImplemented（not supported） |
 | 関数・`int`・`str` を混ぜた列挙型・名前付きタプル・`__slots__` のあるクラスなどを渡す `dir()` | `dir(print)` | NotImplemented（not supported） |
 | クラス・モジュールを渡す `vars()` | `class A:\n    pass\nvars(A)` | NotImplemented（not supported） |
-| `ascii` | `ascii("a")` | NameError |
+| `ascii` | `ascii("a")` | NotImplemented（not supported） |
 | `aiter`・`anext` | `anext(iter([]))` | NotImplemented（not supported） |
+
+Python にあるのにまだ対応していない名前（組み込みの名前、メソッドや属性、使えるモジュールの中の名前）を使うと、`… exists in Python, but it is not supported yet` で止まる（種類は `NotImplemented` で、プログラムの `except` では捕まらない。`from … import` は `ImportError`）。Python にない名前は、つづりの間違いとして `AttributeError`・`NameError` になる（[ADR-051](adr/ADR-051-unsupported-names.md)）。
+
+自作のクラスの特殊メソッドのうち、`__new__`・`__del__`・`__getattribute__`・`__setattr__`・`__delattr__`・`__init_subclass__`・`__set_name__`・`__get__`・`__set__`・`__delete__` はクラスを定義したときに、`__getattr__`・`__iadd__` など・`__and__` など・`__int__`・`__float__`・`__index__`・`__round__`・`__reversed__`・`__divmod__`・`__copy__`・`__deepcopy__`・`__class_getitem__` は使ったときに、`NotImplemented` で止まる。
 
 ほかに、`breakpoint`・`help` などの対話用の組み込み関数もない。使えるモジュールの中でも、`functools.partialmethod` は使うと NotImplemented、`sys.stdin.buffer`・`sys.path`・`sys.version_info` などはない。
 
@@ -300,6 +304,7 @@ for (dbg.humanStep(); !dbg.isDone(); dbg.humanStep()) {
 
 | 版 | 日付 | 内容 |
 |---|---|---|
+| 0.1.25 | 2026-12-29 | まだ対応していない名前や書き方を、書き間違いのように知らせないようにした（[ADR-051](adr/ADR-051-unsupported-names.md)）：Python にある名前（`str.encode`・`ascii`・`math.prod` など）は `NotImplemented: … exists in Python, but it is not supported yet`（前は `AttributeError`・`NameError`）。まだ対応していない構文の `error.type` は `'NotImplemented'`（前は `'SyntaxError'`。`status` は `'syntax-error'` のまま）。import できないモジュールの文面を、標準ライブラリとそれ以外で分けた。自作のクラスの、まだ呼ばない特殊メソッド（`__getattr__`・`__iadd__`・`__int__` など）を黙って無視せずに知らせる。`hasattr` は Python にある名前なら `True`。直した誤り：`|=`・`&=`・`-=`・`^=`・`*=`、`a[i] += [...]`、`deque`・`Counter` の複合代入が、同じ物を指す別の名前から見えなかった。辞書の `|`・`|=`、`Counter` の `&`・`|`。`%#x`・`%.3d` などの書式。文字列の中に `#` のある行の行継続。閉じていない引用符（`s = 'abc`）を見逃していた |
 | 0.1.24 | 2026-12-28 | 組み込みの関数・メソッドが、受け取った引数を黙って捨てないようにした（[ADR-049](adr/ADR-049-builtin-arguments.md)）：`split` の回数・`splitlines(keepends)`・`find` や `startswith` の範囲・`min`／`max` の `default`・`zip(strict=True)`・`print(file=…)` などに対応し、CPython にない引数は同じ `TypeError`、まだ使わない引数は `NotImplemented` にする。`str.rsplit`。`__call__` を持つクラスのインスタンスを関数のように呼べる（[ADR-050](adr/ADR-050-call-dunder.md)）。大きな整数の `pow`（3 引数）・`round`・`range`・`enumerate`・`math.log`・小数との比較を正確にした。小数にできないほど大きな整数の計算は `inf` ではなく `OverflowError`。`90.` のような小数点で終わる小数。関数ごとに字下げがタブと空白で違うプログラム。値の JSON の `range` の端は、安全な整数の範囲を超えたら `{"type": "int", "value": "…"}` |
 | 0.1.23 | 2026-12-15 | `threading` に `Event`・`Condition`・`Semaphore`・`BoundedSemaphore`、`queue`（`Queue`・`LifoQueue`・`PriorityQueue`・`Empty`・`Full`）、`concurrent.futures`（`ThreadPoolExecutor`・`Future`・`as_completed`・`wait`。スレッドの作り方と名前は CPython と同じ手順、既定の `max_workers` は 8）を足した。`import a.b` の形の import。`str(KeyError("k"))` が CPython と同じ `'k'` に（前は `k`）。鍵のかかっていない `RLock` の repr が CPython と同じ `owner=0` に（前は `owner=None`）。`threading` モジュールの中身が増えたので、それを import したプログラムのトレースのモジュールの値が変わる。import できないモジュールの案内の一覧に `queue`・`concurrent.futures`。[ADR-048](adr/ADR-048-threads.md) の段階 2 |
 | 0.1.22 | 2026-12-15 | `threading`（`Thread`・`Lock`・`RLock`・`current_thread`・`main_thread`・`active_count`・`enumerate`）。スレッドは止まる所でだけ切り替わり（順は決まっている）、`time.sleep` は仮の時計で 0 秒なら譲る。スレッドは実行の流れ（`flow`、`flows` の種類 `thread`）になる。どのスレッドも進めないときは `error.type` が `'Deadlock'`。スレッドの中の捕まえなかった例外を出力に `level: 'warn'` で書く。取り出したメソッド（`obj.m(…)`）の再帰が CPython と同じく 1000 段まで動くようにした（前は約 550 段で `RecursionError`）。[ADR-048](adr/ADR-048-threads.md)・[ADR-015](adr/ADR-015-evaluator-trampoline.md) の追記 |

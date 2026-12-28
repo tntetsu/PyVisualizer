@@ -1,6 +1,6 @@
 # PyVisualizer
 
-<!-- 反映済み: ADR-050 -->
+<!-- 反映済み: ADR-051 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/PyVisualizer/)** — Hosted on GitHub Pages
 
@@ -110,12 +110,12 @@ Syntax errors show the offending line and an explanation of common causes (a mis
 |---|---|
 | Values | `int` (arbitrary precision; methods such as `bit_length()` and `bit_count()`), `float` (`is_integer()`, `as_integer_ratio()`), `str`, `bool`, `None`, `list`, `tuple`, `dict`, `set`, `frozenset`, `range` |
 | Statements | assignment (unpacking, `first, *rest = xs`, `+=` etc., `a = b = 0`, slice assignment, annotated assignment), `del`, `if`/`elif`/`else`, `while`, `for` (both with optional `else`), `break`/`continue`, `def`/`return` (type annotations allowed), `yield`/`yield from`, `async def`/`await`/`async for`/`async with`, `pass`, `global`/`nonlocal`, `class`, decorators (your own, `@property`, `@staticmethod`, `@classmethod`), `try`/`except`/`else`/`finally`, `raise`, `assert`, `with` (your own context managers), `match`/`case`, `import`/`from … import …` |
-| Expressions | arithmetic (`//`, `%`, `**` with Python semantics), chained comparisons, `and`/`or`/`not`, `in`, `is`, negative indices, slices, conditional expressions, `lambda`, `:=`, `[*a, *b]`, `{**a, **b}`, f-strings (`{x=}`, `!r`, format specs, nested `{x:>{w}}`), `"{}".format()`, `%` formatting (including `%(name)s`), comprehensions (list / dict / set), generator expressions |
+| Expressions | arithmetic (`//`, `%`, `**` with Python semantics), chained comparisons, `and`/`or`/`not`, `in`, `is`, negative indices, slices, conditional expressions, `lambda`, `:=`, `[*a, *b]`, `{**a, **b}`, `\|` of dicts, f-strings (`{x=}`, `!r`, format specs, nested `{x:>{w}}`), `"{}".format()`, `%` formatting (including `%(name)s`), comprehensions (list / dict / set), generator expressions |
 | Arguments | default arguments, keyword arguments, `*args`/`**kwargs`, keyword-only arguments, `f(*xs, **d)` |
 | Classes | `__init__`, methods, attributes, inheritance (C3 MRO), `super()`, special methods (`__str__`, `__eq__`, `__lt__`, `__add__`, `__iter__`, `__next__`, `__getitem__`, `__setitem__`, `__call__`, `__format__`, etc.), user-defined exceptions, enums (`Enum`), `@dataclass`, abstract classes (`ABC`, `@abstractmethod`) |
 | Built-ins | `print`, `input`, `len`, `range`, `abs`, `min`, `max`, `sum`, `sorted`, `reversed`, `enumerate`, `zip`, `map`, `filter`, `any`, `all`, `divmod`, `pow`, `round`, `str`, `int` (with base), `float`, `bool`, `list`, `tuple`, `dict`, `set`, `frozenset`, `repr`, `format`, `hex`/`bin`/`oct`, `chr`, `ord`, `iter`, `next`, `isinstance`, `issubclass`, `type`, `callable`, `id`, `hash`, `slice`, `hasattr`, `getattr`, `setattr`, `delattr`, `vars` (of an instance or without an argument), `locals`, `globals`, `dir` (without an argument, or of a user-defined class, an instance, a module, a built-in value, an exception, a dataclass or an enum), `exit`, and the main methods of list, str, dict, and set (including optional arguments such as the count of `split` and `rsplit`). Unknown or unsupported arguments raise an error; they are never silently dropped |
 | Modules | `math`, `random` (`seed(integer)` gives the same sequence as CPython), `time`, `datetime` (`date`, `datetime`, `time`, `timedelta`; also `f"{d:%Y/%m/%d}"`), `collections` (`Counter`, `defaultdict`, `deque`, `namedtuple`), `copy`, `statistics`, `string`, `asyncio` (`run`, `sleep`, `create_task`, `gather`, `wait_for`, `as_completed`, `Queue`, `Lock`, `Event`, `TaskGroup`; ADR-020), `threading` (`Thread`, `Lock`, `RLock`, `Event`, `Condition`, `Semaphore`, `current_thread`, etc.), `queue` (`Queue`, `LifoQueue`, `PriorityQueue`), `concurrent.futures` (`ThreadPoolExecutor`, `Future`, `as_completed`, `wait`; ADR-048), `enum` (`Enum`, `IntEnum`, `StrEnum`, `class C(str, Enum)`, `auto`, `unique`), `dataclasses` (`dataclass`, `field`, `asdict`, `astuple`, `fields`, `replace`), `abc` (`ABC`, `ABCMeta`, `abstractmethod`; ADR-021), `heapq` (`heappush`, `heappop`, `heapify`, `heapreplace`, `heappushpop`, `nlargest`, `nsmallest`, `merge`; ADR-013), `itertools` (`count`, `cycle`, `chain`, `groupby`, `islice`, `product`, `permutations`, `combinations`, `tee`, etc.), `functools` (`reduce`, `partial`, `lru_cache`, `cache`, `wraps`, `total_ordering`, `cmp_to_key`, `cached_property`, `singledispatch`, `singledispatchmethod`), `typing` (`Optional`, `Union`, `List`, `Callable`, `TypeVar`, `Generic`, `Protocol`, `TypedDict`, `NamedTuple`, etc.; type annotations are not evaluated; ADR-022, ADR-023), `json` (`dumps`, `loads`, `JSONDecodeError`; ADR-040), `re` (`search`, `match`, `findall`, `sub`, `split`, `compile`, etc.; ADR-041), `sys` (`stdin.readline`, `stdout.write`, `exit`, `setrecursionlimit`, `maxsize`, `argv`; ADR-044), `bisect`, `operator` (`itemgetter`, `attrgetter`, operator functions; ADR-045) |
-| Not yet supported | file I/O (`open()`), async generators and async comprehensions, `Flag`, `IntFlag`, modules not listed above |
+| Not yet supported | file I/O (`open()`), async generators and async comprehensions, `Flag`, `IntFlag`, modules not listed above. Anything Python has but PyVisualizer does not support yet is reported as “not supported yet”, separately from misspellings |
 
 Differences from CPython:
 
@@ -136,7 +136,7 @@ Differences from CPython:
 The same engine as the screen is also distributed as a standalone Python interpreter (0.x; the trace format may change). It runs Python in the browser alone and returns the execution process (the trace) at the granularity of each expression evaluation, so you can build it into your own visualizations, automatic grading, or learning-log analysis.
 
 ```js
-import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.24.js';
+import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.25.js';
 
 const result = run('total = 0\nfor i in range(3):\n    total += i\nprint(total)\n');
 result.status;   // 'ok' (does not throw on Python errors; returns 'runtime-error' etc. with error)
@@ -146,7 +146,7 @@ result.trace;    // array of events (start and end of each evaluation, each with
 const dbg = createDebugger(result);   // human-sized stepping, the same as the screen
 ```
 
-There is also a Node CLI (`node py-interpreter-cli-0.1.24.mjs program.py --trace out.json`). See [docs/library.en.md](docs/library.en.md) for the API, the trace format, the JSON form of values, Known Limitations, and versioning; [lib/example.html](lib/example.html) is a minimal example.
+There is also a Node CLI (`node py-interpreter-cli-0.1.25.mjs program.py --trace out.json`). See [docs/library.en.md](docs/library.en.md) for the API, the trace format, the JSON form of values, Known Limitations, and versioning; [lib/example.html](lib/example.html) is a minimal example.
 
 ---
 

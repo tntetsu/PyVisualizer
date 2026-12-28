@@ -17,15 +17,23 @@ export class PySyntaxError extends Error {
   constructor(message, line, column) {
     super(`構文エラー（${line}行目）: ${message}`);
     this.name   = 'SyntaxError';
+    this.pyType = 'SyntaxError';
+    this.body   = message;
     this.line   = line;
     this.column = column;
     this.loc    = { line, column };
   }
 }
 
+/**
+ * 書き方は正しいが、まだ対応していない構文。「構文エラー」とは表示せず、種類は実行時の未対応と同じ NotImplemented にする（ADR-051）。
+ * 実行を始める前に止まるのは構文エラーと同じなので、name は 'SyntaxError' のまま（画面が、実行できなかったプログラムと見分けるのに使う）
+ */
 export class PyUnsupportedError extends PySyntaxError {
   constructor(what, line, column) {
     super(`${what} はまだ対応していません`, line, column);
+    this.message = `NotImplemented: ${this.body}（${line}行目）`;
+    this.pyType  = 'NotImplemented';
   }
 }
 
@@ -97,6 +105,7 @@ export function checkIndentation(src) {
 
     // この行を走査して、括弧の深さ・文字列・行末の状態を更新する
     let lastSignificant = '';
+    let code = line;   // コメントを除いた部分（文字列の中の # はコメントではない）
     let i = 0;
     while (i < line.length) {
       const c = line[i];
@@ -105,7 +114,7 @@ export function checkIndentation(src) {
         if (c === '\\') { i += 2; continue; }
         i++; continue;
       }
-      if (c === '#') break;
+      if (c === '#') { code = line.slice(0, i); break; }
       if (c === '"' || c === "'") {
         if (line.startsWith(c.repeat(3), i)) { tripleQuote = c.repeat(3); i += 3; continue; }
         // 1 行の文字列：閉じる引用符まで読み飛ばす（閉じていなければ行末まで。Lezer がエラーにする）
@@ -118,7 +127,7 @@ export function checkIndentation(src) {
       if (!/\s/.test(c)) lastSignificant = c;
       i++;
     }
-    continued = !tripleQuote && /\\\s*$/.test(line.replace(/#.*$/, ''));
+    continued = !tripleQuote && /\\\s*$/.test(code);
     if (trimmed !== '' && !trimmed.startsWith('#') && depth === 0 && !tripleQuote && !continued) {
       // 「if x: pass」のように 1 行で本体まで書いた場合は行末が「:」でないので、次の行に字下げを求めない
       // 見出しかどうかは論理行の最初の行で見る（for x in [1,\n 2]: のように括弧で次の行に続くとき）
@@ -147,6 +156,28 @@ const HEADER_RE = /^\s*(if|elif|else|while|for|def|class|try|except|finally|with
 /** match・case はソフトキーワード（変数名にも使える）なので、行末が「:」のときだけ見出しの行とみなす（ADR-012） */
 const SOFT_HEADER_RE = /^\s*(match|case)\b/;
 
+/** 文字列の中身とコメントを除いた行の並びと、閉じていない引用符の行（なければ 0）。三重引用符・行をまたぐ文字列も対応を取る */
+function blankStrings(src) {
+  const code = [''];
+  let quote = null, start = 0, openQuote = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '\n') {
+      if (quote?.length === 1) { openQuote ||= start; quote = null; }   // 1 行の文字列は行末まで
+      code.push('');
+    } else if (quote) {
+      if (c === '\\') { i++; if (src[i] === '\n') code.push(''); } else if (src.startsWith(quote, i)) { i += quote.length - 1; quote = null; }
+    } else if (c === '#') {
+      while (i + 1 < src.length && src[i + 1] !== '\n') i++;
+    } else if (c === '"' || c === "'") {
+      quote = src.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
+      start = code.length;
+      i += quote.length - 1;
+    } else code[code.length - 1] += c;
+  }
+  return { code, openQuote: openQuote || (quote ? start : 0) };
+}
+
 function explainSyntaxError(src, errFrom) {
   const pm = makePosMapper(src);
   const { line } = pm.loc(errFrom);
@@ -167,6 +198,8 @@ function explainSyntaxError(src, errFrom) {
     if (/^\s*(if|elif|while)\b[^=!<>]*[^=!<>]=[^=]/.test(text)) {
       return ['条件で等しいかを調べるときは「=」ではなく「==」を使います', l];
     }
+    // with f() as (a, b):（読み取りの部品がこの形を扱わない。書き方は正しいので、書き間違いとは言わない。ADR-051）
+    if (/^\s*(async\s+)?with\b.*\bas\s*[([]/.test(text)) throw new PyUnsupportedError('with の as に ( ) で複数の名前を書く形', l, 1);
     if (HEADER_RE.test(text) && /\{\s*$/.test(text)) {
       return ['Python ではブロックを { } ではなく「:」とインデントで表します', l];
     }
@@ -175,16 +208,11 @@ function explainSyntaxError(src, errFrom) {
     }
   }
   // 引用符・括弧の閉じ忘れ
-  for (let l = 1; l <= lines.length; l++) {
-    const t = lines[l - 1].replace(/#.*$/, '');
-    const dq = (t.match(/(?<!\\)"/g) || []).length, sq = (t.match(/(?<!\\)'/g) || []).length;
-    if (!/"""|'''/.test(t) && (dq % 2 === 1 || (sq % 2 === 1 && dq === 0))) {
-      return ['文字列の引用符が閉じていません', l];
-    }
-  }
+  const { code, openQuote } = blankStrings(src);
+  if (openQuote) return ['文字列の引用符が閉じていません', openQuote];
   let depth = 0, openLine = 0;
   for (let l = 1; l <= lines.length; l++) {
-    for (const c of stripStringsAndComments(lines[l - 1])) {
+    for (const c of code[l - 1]) {
       if ('([{'.includes(c)) { if (depth === 0) openLine = l; depth++; }
       else if (')]}'.includes(c)) depth--;
     }
@@ -204,6 +232,12 @@ function splitStringLiteral(raw) {
   const q = m[2];
   const body = raw.slice(m[0].length, raw.length - q.length);
   return { prefix, q, body, bodyOffset: m[0].length };
+}
+
+/** 文字列リテラルが、始まりと同じ引用符で閉じているか */
+function isClosed(raw) {
+  const [start, , q] = raw.match(/^([a-zA-Z]*)('''|"""|'|")/);
+  return raw.length >= start.length + q.length && raw.endsWith(q);
 }
 
 function unescape(body, isRaw) {
@@ -255,7 +289,7 @@ function parseTree(src) {
 export function parse(src) {
   checkIndentation(src);
   const tree = parseTree(src);
-  let firstErr = null;
+  let firstErr = null, openString = null;
   tree.iterate({ enter: n => {
     // Lezer は「case str():」「case []:」の空の中身に幅 0 のエラーノードを作る（書き方は正しい）ので、誤りとみなさない（ADR-012）
     if (n.type.isError && n.from === n.to && n.node.parent?.name === 'LiteralPattern') return;
@@ -263,12 +297,15 @@ export function parse(src) {
     if (n.type.isError && n.from === n.to && n.node.parent?.name === 'YieldExpression') return;
     if (n.type.isError && n.from === n.to && n.node.parent?.name === 'YieldStatement' && src.slice(n.node.parent.from, n.node.parent.to) === 'yield') return;
     if (n.type.isError && !firstErr) firstErr = n.from;
+    // Lezer は、行末までに閉じない 1 行の文字列も文字列として読むことがある（s = 'abc）
+    if (openString === null && (n.name === 'String' || n.name === 'FormatString') && !isClosed(src.slice(n.from, n.to))) openString = n.from;
   } });
   if (firstErr !== null) {
     const [msg, line] = explainSyntaxError(src, firstErr);
     throw new PySyntaxError(msg, line, 1);
   }
   const pm = makePosMapper(src);
+  if (openString !== null) throw new PySyntaxError('文字列の引用符が閉じていません', pm.loc(openString).line, 1);
   const text = (n) => src.slice(n.from, n.to);
   const kids = (n) => {
     const out = [];
@@ -592,6 +629,9 @@ export function parse(src) {
         });
         return [mk('MatchStatement', n.from, cases.length ? cases[cases.length - 1].range[1] : n.to, { subject, cases })];
       }
+      // Python 2 の print "a"（ADR-051）
+      case 'PrintStatement': throw new PySyntaxError('print の後に ( ) がありません（print(…) と書きます）', pm.loc(n.from).line, pm.loc(n.from).column);
+      case 'TypeDefinition': return unsupported('type 文', n);
       default:                  return unsupported(`文「${n.name}」`, n);
     }
   }

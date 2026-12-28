@@ -49,6 +49,11 @@ const UNSUPPORTED = [
   [/^式「(.*)」$/s,                     (x) => `the expression '${x}'`],
   [/^型注釈$/,                          () => 'type annotations'],
   [/^基底クラスの指定「(.*)」$/s,        (x) => `the base class specification '${x}'`],
+  [/^クラス (\S+) の特殊メソッド (\w+)$/,  (c, m) => `the special method ${c}.${m}`],   // ADR-051
+  [/^関数に属性を付ける書き方$/,          () => 'setting attributes on a function'],
+  [/^モジュールの属性への代入$/,          () => 'assigning to a module attribute'],
+  [/^type 文$/,                         () => "the 'type' statement"],
+  [/^with の as に \( \) で複数の名前を書く形$/, () => "a parenthesized target after 'as' in a 'with' statement"],
   [/^register\(\) で、型注釈「(.*)」から型を決める形$/s, (t) => `deriving the type from the annotation '${t}' in register()`],   // ADR-030
   [/^組み込みの型 (\S+) を基底にするクラス$/, (t) => `a class with the built-in type ${t} as a base`],   // ADR-029
   [/^with 文$/,                         () => "the 'with' statement"],
@@ -101,6 +106,7 @@ const PATTERNS = [
   [null, /^条件で等しいかを調べるときは「=」ではなく「==」を使います$/, () => "invalid syntax. Maybe you meant '==' or ':=' instead of '='?"],
   [null, /^Python ではブロックを \{ \} ではなく「:」とインデントで表します$/, () => "invalid syntax (Python uses ':' and indentation instead of { } for blocks)"],
   [null, /^文字列の引用符が閉じていません$/,               () => 'unterminated string literal'],
+  [null, /^print の後に \( \) がありません（print\(…\) と書きます）$/, () => "Missing parentheses in call to 'print'. Did you mean print(...)?"],   // ADR-051
   [null, /^閉じ括弧が多すぎます$/,                         () => 'unmatched closing bracket'],
   [null, /^括弧が閉じていません$/,                         () => 'bracket was never closed'],
   [null, /^書き方に誤りがあります$/,                       () => 'invalid syntax'],
@@ -115,7 +121,7 @@ const PATTERNS = [
   [null, /^括弧のないジェネレーター式は、ほかの引数と並べられません（ジェネレーター式を \( \) で囲みます）$/, () => 'Generator expression must be parenthesized'],
   [null, /^0 で始まる整数は書けません（8 進数は 0o を付けます）$/,
     () => 'leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers'],
-  [null, /^(.*) はまだ対応していません$/s, (what) => {
+  [null, /^(.*?) ?はまだ対応していません$/s, (what) => {
     for (const [re, en] of UNSUPPORTED) { const m = what.match(re); if (m) return `${en(...m.slice(1))} is not supported yet`; }
     return null;
   }],
@@ -303,8 +309,13 @@ const PATTERNS = [
   [null, /^NaN は分数にできません$/,                         () => 'cannot convert NaN to integer ratio'],   // ADR-025
   [null, /^無限大は分数にできません$/,                       () => 'cannot convert Infinity to integer ratio'],
   [null, /^モジュール '(.*)' に (.*) はありません$/s,         (m, n) => `module '${m}' has no attribute '${n}'`],
-  [null, /^モジュール '(.*)' は使えません（PyVisualizer で import できるのは (.*) です）$/s,
-    (m, list) => `No module named '${m}' (PyVisualizer can import only ${list.split('・').join(', ')})`],
+  // まだ対応していない名前と、書き間違い（ADR-051）
+  [null, /^モジュール '(.*)' は Python にはありますが、まだ対応していません（PyVisualizer で import できるのは (.*) です）$/s,
+    (m, list) => `No module named '${m}' (it exists in Python, but it is not supported yet; PyVisualizer can import only ${list.split('・').join(', ')})`],
+  [null, /^モジュール '(.*)' が見つかりません。つづりを確かめてください。別に入れて使うライブラリなら、まだ対応していません（PyVisualizer で import できるのは (.*) です）$/s,
+    (m, list) => `No module named '${m}' (check the spelling; third-party libraries are not supported yet; PyVisualizer can import only ${list.split('・').join(', ')})`],
+  [null, /^組み込みの (\w+) は Python にはありますが、まだ対応していません$/, (n) => `the built-in '${n}' exists in Python, but it is not supported yet`],
+  [null, /^(\S+) は Python にはありますが、まだ対応していません$/, (n) => `'${n}' exists in Python, but it is not supported yet`],
 
   // ── 組み込み関数・メソッド（builtins.js） ──
   [null, /^isinstance\(\) の 2 番目の引数は、クラスか型（またはそのタプル）です$/,
@@ -614,6 +625,8 @@ const PATTERNS = [
   [null, /^math\.(comb|perm)\(\) に負の数は使えません$/,        () => 'n and k must be non-negative integers'],
 ];
 
+const UNSURE = '（つづりを確かめてください。まだ対応していないだけかもしれません）';
+
 /**
  * 例外のメッセージの本文（型や行番号を含まない部分）を英語にする。文型が見つからなければそのまま返す。
  * @param {string|null} pyType 例外の型（'TypeError' など。構文エラーは null）
@@ -621,6 +634,8 @@ const PATTERNS = [
  * @returns {string}
  */
 export function bodyToEnglish(pyType, body) {
+  // どちらか分からない名前の補足（ADR-051）。前の部分を訳してから添える
+  if (body.endsWith(UNSURE)) return `${bodyToEnglish(pyType, body.slice(0, -UNSURE.length))} (check the spelling; it may also just not be supported yet)`;
   if (typeof body !== 'string') return body;
   for (const [type, re, toEnglish] of PATTERNS) {
     if (type && type !== pyType) continue;

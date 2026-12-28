@@ -5,6 +5,7 @@
  *   ビューでも辞書として中身が見える。ない要素を読むと、Counter は 0、defaultdict は factory() の値を入れて返す
  * - deque はリストに印 __pydeque__（と maxlen）を付けたもの。リストのメソッドに appendleft・popleft などを足す
  */
+import { checkSpecial } from '../unsupported.js';   // まだ呼ばない特殊メソッド（ADR-051）
 import {
   PyError, PyRange, makeFloat, makeTuple, makeDict, makeSet, dictSet, dictGet, dictHas, dictEntries, dictDelete,
   isInt, isBool, isFloat, isNum, isStr, isTuple, isList, isSet, isDict, num, normInt, intOp, typeName, repr, iterate,
@@ -62,7 +63,7 @@ export function counterBinop(op, a, b, loc) {
   for (const k of keys) {
     const x = dictHas(a, k, loc) ? dictGet(a, k, loc) : 0;
     const y = dictHas(b, k, loc) ? dictGet(b, k, loc) : 0;
-    const v = intOp(op, x, y);
+    const v = op === '&' ? (y < x ? y : x) : op === '|' ? (y > x ? y : x) : intOp(op, x, y);   // & は小さい方、| は大きい方（ADR-051）
     if (num(v) > 0) dictSet(out, k, v, loc);
   }
   return out;
@@ -158,37 +159,38 @@ export function shallowCopy(v) {
 }
 
 /** 深いコピー（中身もたどってコピーする。同じものを 2 回指していれば、コピーでも同じものを指す） */
-export function deepCopy(v, memo = new Map()) {
+export function deepCopy(v, memo = new Map(), loc = undefined) {
   if (v === null || typeof v !== 'object' || memo.has(v)) return memo.has(v) ? memo.get(v) : v;
   if (isTuple(v)) {
-    const items = v.map(x => deepCopy(x, memo));
+    const items = v.map(x => deepCopy(x, memo, loc));
     const t = items.every((x, i) => x === v[i]) ? v : makeTuple(items);
     memo.set(v, t);
     return t;
   }
-  if (isSet(v)) { const s = makeSet([]); memo.set(v, s); for (const x of v) s.push(deepCopy(x, memo)); return makeSet([...s]); }
-  if (isDeque(v)) { const q = makeDeque([], v.maxlen); memo.set(v, q); for (const x of v) q.push(deepCopy(x, memo)); return q; }
-  if (Array.isArray(v)) { const l = []; memo.set(v, l); for (const x of v) l.push(deepCopy(x, memo)); return l; }
+  if (isSet(v)) { const s = makeSet([]); memo.set(v, s); for (const x of v) s.push(deepCopy(x, memo, loc)); return makeSet([...s]); }
+  if (isDeque(v)) { const q = makeDeque([], v.maxlen); memo.set(v, q); for (const x of v) q.push(deepCopy(x, memo, loc)); return q; }
+  if (Array.isArray(v)) { const l = []; memo.set(v, l); for (const x of v) l.push(deepCopy(x, memo, loc)); return l; }
   if (isDict(v)) {
     const d = makeDict();
     if (v.subtype) d.subtype = v.subtype;
     if ('factory' in v) d.factory = v.factory;
     memo.set(v, d);
-    for (const [k, x] of dictEntries(v)) dictSet(d, deepCopy(k, memo), deepCopy(x, memo));
+    for (const [k, x] of dictEntries(v)) dictSet(d, deepCopy(k, memo, loc), deepCopy(x, memo, loc));
     return d;
   }
   if (isInstance(v) && !v.cls.builtin) {
+    checkSpecial(v, ['__deepcopy__'], loc);
     const c = makeInstance(v.cls);
     memo.set(v, c);
-    c.attrs = Object.fromEntries(Object.entries(v.attrs).map(([k, x]) => [k, deepCopy(x, memo)]));
+    c.attrs = Object.fromEntries(Object.entries(v.attrs).map(([k, x]) => [k, deepCopy(x, memo, loc)]));
     return c;
   }
   return v;
 }
 
 export const makeCopyModule = () => ({
-  copy: def('copy', ([v]) => shallowCopy(v)),
-  deepcopy: def('deepcopy', ([v]) => deepCopy(v)),
+  copy: def('copy', ([v], _k, ctx) => { checkSpecial(v, ['__copy__'], ctx.loc); return shallowCopy(v); }),
+  deepcopy: def('deepcopy', ([v], _k, ctx) => deepCopy(v, new Map(), ctx.loc)),
 });
 
 // ── statistics ───────────────────────────────────────────────────────────────

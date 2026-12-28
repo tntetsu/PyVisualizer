@@ -2,17 +2,28 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-28。組み込み関数の引数・rsplit・`__call__`。ADR-049・050、台帳 XR-068・XR-075）
+## 0. 最新（2026-12-29。まだ対応していない名前と書き間違いの見分け。ADR-051、台帳 XR-074 の Python の分）
 
 ### 今の状態
 
-- **台帳 XR-068 の全部と XR-075 の PyVisualizer の分を直してコミットした（版 0.1.24）**（12-28、田中さんの依頼）。push・Release・公開は田中さんの許可済み（12-28）で、この後に進める
+- **台帳 XR-074 の Python の分を作ってコミットした（版 0.1.25）**（12-29、田中さんの依頼）
+  - 作ったもの：`src/engine/unsupported.js`・`known-names.js`（`tests/tools/known_names.py` が作る）、まだ対応していない構文を `NotImplemented` に、まだ呼ばない特殊メソッドを知らせる。ADR-051 例1〜8、`tests/cases/semantics_inplace_ops.py`・`semantics_percent_int.py`、わざと壊す確認（mutation）の表に 8 通り、文書
+  - 依頼にない直し（調べていて見つけた、エラーなしで違う答え）：複合代入がその場で書き換わらない、辞書の `|`・`Counter` の `&`・`|`、`%#x`・`%.3d`、文字列の中の `#` と行継続、`s = 'abc` を見逃す
+  - 確かめたこと：ADR-051 の例は直す前の 329a280 で 8 つとも失敗。標準ライブラリ 498 ファイルで、正しいコードを書き間違いと言うものは 6 → 0 件
+  - 重い確認（田中さん「重い確認を流してください」）：test:dom 31 本・2201 件同じ、わざと壊す確認（mutation）92 通りすべて検出。coverage:check 理由のない行 0（15085/15095。1 回目の 2 行はテストを足して埋めた）、test:alone 通過
+  - **許可は出ている**（田中さん、12-29）：確認が通ったら、コミット → 台帳 XR-074 に Python の済みを書く（open のまま）→ PyVisualizer と台帳の push → CI の成功 → compare-lib-release → 0.1.25 の Release と公開。コミットまで済み
+  - 次に対応する候補（田中さんに聞く）：`__getattr__`・`__iadd__`・`__int__`・`__index__`・`__new__`・`__setattr__`・`__reversed__`、`str.translate`・`dict.fromkeys`・`math.prod` など、開発で使うもの
+
+- **台帳 XR-068 の全部と XR-075 の PyVisualizer の分を直してコミットした（版 0.1.24）**（12-28、田中さんの依頼）。push・Release・公開まで済み
   - 直したもの：引数の決まりの表 `src/engine/signatures.js` と、呼ぶ 1 か所での照合（ADR-049）、`src/engine/text.js`（split・rsplit・find など）、大きな整数の `pow`・`round`・`range`・`enumerate`・`math.log`・小数との比較・辞書のキー、`90.` の小数、関数ごとに違う字下げ、`__call__`（ADR-050）
   - 依頼にない直し：大きな整数の `round`・`range`・比較などは、`pow` と同じ「エラーなしで違う答え」を探して見つけたもの。小数にできない大きな整数の計算は `inf` から `OverflowError` に
   - 確かめたこと：引数の探査 1,380 通りで、黙って捨てる所はない（残りは同じ種類のエラーの文面の違い）。大きな整数の式 110 個が CPython と同じ。テストは種類ごとに分けて流してすべて通過。ADR の例は `e161c82` のコードで失敗することを確かめた（ADR-050 例3・4 は守り）
   - 重い確認（すべて通過）：coverage:check 理由のない行 0（14762/14772。1 回目の 14 行は題材の追加で埋めた）、test:dom 31 本・2201 件同じ、わざと壊す確認（mutation）変わった 119 通り検出（見逃した「インスタンスの属性の `__call__` も呼ぶ」は題材を強めて検出）、test:alone 通過
-  - 残り：台帳 XR-068 を done・XR-075 のチェック → push → CI → compare-lib-release・Release・公開
-  - 見つけたが直していないもの：呼び出しの木で、`sorted` の key など組み込み関数から続けて呼ばれた呼び出しが 1 つの箱にまとまり、戻り値に `sorted` の結果が出る（普通の関数でも前から同じ。画面は JSVisualizer と共有）。`re` の引数の誤りの文面が CPython と違う。`math.prod`・`lcm`・`dist` がない
+  - 済み（12-29）：329a280 を push（CI 52321477291 成功）、台帳 XR-068 を done・XR-075 の PyVisualizer の行にチェック（agentic-coding-notes 3be91d0、push 済み）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.24 、公開 run 52323111728 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.24.js は手元の配布物と同じ sha256）
+  - compare-lib-release（0.1.23 と 516 件）：前からある題材の違いは、引数の数の誤りの文面だけ（日本語 3 件と、`abs()` の英語が CPython と同じ「exactly one argument」に）
+  - 呼び出しの木の件を台帳 XR-076 に足した（田中さんの依頼、12-29。agentic-coding-notes ecd5b60、push 済み）
+  - ADR-050 に台帳の番号を書き足した 1 行は、XR-074 のコミットと一緒に出す
+  - 見つけたが直していないもの：呼び出しの木で、`sorted` の key など組み込み関数から続けて呼ばれた呼び出しが 1 つの箱にまとまり、戻り値に `sorted` の結果が出る（普通の関数でも前から同じ。画面は JSVisualizer と共有。台帳 XR-076 に載せた）。`re` の引数の誤りの文面が CPython と違う。`math.prod`・`lcm`・`dist` がない
 - **深い再帰の画面のテストを単独で流す形にした（HAR-020。Cpp-HAR-043 の写し、台帳 XR-066。e161c82。push 済み、CI 52248744166 成功。公開はしていない）**（12-28、田中さん「xrをお願い」）：`scripts/lib/alone-tests.mjs`・`scripts/test.mjs`、`--defer-alone`、`npm run test:alone`、途中の印 `coverage-part`、ハーネスのテスト、わざと壊す確認（mutation）の表に 3 通り、CLAUDE.md・ハーネスの README
   - 確かめたこと（新しい形で同時に流した）：coverage:check 理由のない行 0、test:dom 31 本・2201 件同じ、わざと壊す確認（mutation）変わった 43 通り検出、続けて test:alone 通過。npm test 1185 本＋単独 1 本
   - 台帳 XR-066 の PyVisualizer の行は「済み」（agentic-coding-notes 66349a2 と、CI の結果を書いたコミット）。JavaVisualizer がまだなので open のまま。このリポジトリの分は終わり。この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）

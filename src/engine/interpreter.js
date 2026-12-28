@@ -19,7 +19,8 @@ import {
   truthy, repr, str, pyEq, pyCmp, richCompare, iterate, contains, pyCloneHook, PyTraceback, mixinValue,
   PyIterator, PyGenerator, PyCoroutine, setGeneratorResume,
 } from './values.js';
-import { BUILTINS, getAttr, setAttr, delAttr, formatValue, percentFormat, mappingEntries, fromClass } from './builtins.js';
+import { missingInModule, knownBuiltin, checkSpecial, checkClassSpecials } from './unsupported.js';   // ADR-051
+import { BUILTINS, getAttr, setAttr, delAttr, updateInPlace, formatValue, percentFormat, mappingEntries, fromClass } from './builtins.js';
 import { applySignature } from './signatures.js';
 import {
   PyClass, ObjectClass, isClass, isInstance, isExceptionClass, isException, makeInstance, makeException,
@@ -28,7 +29,7 @@ import {
 import { importModule } from './modules.js';
 import { typeSubscript, isTypeLike, typeUnion, TypedDictClass, makeTypedDict } from './lib/typing.js';
 import { buildNamedTuple, isNamedTupleClass, namedTupleFromBody, namedTupleFunctional } from './lib/namedtuple.js';
-import { missingItem, isCounter, counterBinop } from './lib/collections.js';
+import { missingItem, isCounter, counterBinop, shallowCopy } from './lib/collections.js';
 import {
   finishClass, checkBases, checkEnumRedefine, checkAbstract, isEnumClass, enumLookup, enumByName, ABCMeta, builtinTypeBase,
 } from './lib/classlib.js';
@@ -129,7 +130,7 @@ function lookupGlobal(name, env, loc) {
   if (root.bindings.has(name)) return root.bindings.get(name);
   if (Object.prototype.hasOwnProperty.call(BUILTINS, name)) return BUILTINS[name];
   if (name === '__name__') return '__main__';   // 実行するプログラムはいつも __main__（if __name__ == "__main__":。ADR-032）
-  throw new PyError('NameError', `'${name}' という名前は定義されていません`, loc);
+  throw knownBuiltin(name, loc) ?? new PyError('NameError', `'${name}' という名前は定義されていません`, loc);
 }
 
 function lookup(name, env, loc) {
@@ -203,6 +204,8 @@ const bothInt = (a, b) => (isInt(a) || isBool(a)) && (isInt(b) || isBool(b));
 const isZero = (v) => num(v) === 0;
 
 const OP_METHODS = { '+': 'add', '-': 'sub', '*': 'mul', '/': 'truediv', '//': 'floordiv', '%': 'mod', '**': 'pow' };
+/** 自作のクラスでは、まだ呼ばない演算子（使ったら知らせる） */
+const OP_NAMES = { '&': 'and', '|': 'or', '^': 'xor', '<<': 'lshift', '>>': 'rshift' };
 
 export function binop(op, a, b, loc) {
   a = mixinValue(a);   // IntEnum・StrEnum のメンバーは値で計算する（結果はふつうの int・str。ADR-024）
@@ -213,7 +216,7 @@ export function binop(op, a, b, loc) {
     const rr = callSpecial(b, `__r${OP_METHODS[op]}__`, [a]);
     if (rr !== undefined && rr !== NOT_IMPLEMENTED) return rr;
   }
-  if ((op === '+' || op === '-') && isCounter(a) && isCounter(b)) return counterBinop(op, a, b, loc);   // ADR-013
+  if ('+-&|'.includes(op) && isCounter(a) && isCounter(b)) return counterBinop(op, a, b, loc);   // ADR-013
   const nums = isNum(a) && isNum(b);
   const ints = bothInt(a, b);
   switch (op) {
@@ -289,10 +292,25 @@ export function binop(op, a, b, loc) {
         if ((op === '<<' || op === '>>') && num(b) < 0) throw new PyError('ValueError', 'シフトする量に負の数は使えません', loc);
         return intOp(op, a, b);
       }
+      if (op === '|' && isDict(a) && isDict(b)) {   // 辞書を合わせた新しい辞書（ADR-051）
+        const d = shallowCopy(a);
+        for (const [k, v] of dictEntries(b)) dictSet(d, k, v, loc);
+        return d;
+      }
       if (op === '|' && isTypeLike(a) && isTypeLike(b) && (a !== null || b !== null)) return typeUnion(a, b);   // int | None（ADR-022）
       break;
   }
+  if (OP_NAMES[op]) {   // 自作のクラスの __and__・__lshift__ など（ADR-051）
+    checkSpecial(a, [`__${OP_NAMES[op]}__`], loc);
+    checkSpecial(b, [`__r${OP_NAMES[op]}__`], loc);
+  }
   throw new PyError('TypeError', `「${op}」は ${typeName(a)} と ${typeName(b)} の組み合わせには使えません`, loc);
+}
+
+/** 複合代入（a += b）。リスト・集合・辞書はその場で書き換え、ほかは a + b を代入し直す。自作のクラスの __iadd__ はまだ呼ばない（ADR-051） */
+function augmentedOp(op, cur, rhs, loc) {
+  checkSpecial(cur, [`__i${OP_METHODS[op] ?? OP_NAMES[op]}__`], loc);
+  return updateInPlace(op, cur, rhs, loc) ? cur : binop(op, cur, rhs, loc);
 }
 
 export function compare(op, a, b, loc) {
@@ -330,6 +348,7 @@ export function unaryOp(op, v0, loc) {
     case '+': if (isNum(v)) return isFloat(v) ? v : intOp('+', 0, v); break;
     case '~': if (isInt(v) || isBool(v)) return normInt(~big(v)); break;
   }
+  if (op === '~') checkSpecial(v, ['__invert__'], loc);
   throw new PyError('TypeError', `単項の「${op}」は ${typeName(v)} には使えません`, loc);
 }
 
@@ -338,6 +357,7 @@ export function unaryOp(op, v0, loc) {
 /** @param {boolean} [assign] 代入・削除の添字か（範囲外のメッセージを CPython の list assignment index out of range に対応させる） */
 function normIndex(seq, key, loc, assign = false) {
   if (!(isInt(key) || isBool(key))) {
+    checkSpecial(key, ['__index__'], loc);
     throw new PyError('TypeError', `${typeName(seq)} の添字は整数でなければなりません（${typeName(key)} が指定されました）`, loc);
   }
   const n = seq instanceof PyRange ? seq.exactLength : seq.length;
@@ -372,6 +392,7 @@ export function getItem(obj, key, loc) {
   if (typeof obj?.pyGetItem === 'function') return obj.pyGetItem(key, loc);
   const t = typeSubscript(obj, key, loc);
   if (t !== undefined) return t;
+  if (isClass(obj) && classLookup(obj, '__class_getitem__') !== undefined) throw new PyError('NotImplemented', `クラス ${obj.name} の特殊メソッド __class_getitem__ はまだ対応していません`, loc);
   throw new PyError('TypeError', `${typeName(obj)} には [ ] で添字を付けられません`, loc);
 }
 
@@ -1441,6 +1462,7 @@ function* _eval(node, env, rt, depth, callDepth) {
       const bases = raw.map((v, i) => {
         // 組み込みの型（int・str）は、列挙型と一緒なら置き換える（class C(str, Enum)。ADR-029）
         if (typeof v === 'function' && v.isType) return builtinTypeBase(v.pyName, raw, node.bases[i].loc);
+        if (v === BUILTINS.type || v === BUILTINS.range) throw new PyError('NotImplemented', `組み込みの型 ${v.pyName} を基底にするクラスはまだ対応していません`, node.bases[i].loc);
         if (!isClass(v)) throw new PyError('TypeError', `基底クラスには クラスを書きます（${typeName(v)} が書かれています）`, node.bases[i].loc);
         return v;
       });
@@ -1468,6 +1490,8 @@ function* _eval(node, env, rt, depth, callDepth) {
       const cls = ntBody ? namedTupleFromBody(node.id.name, annotations, cenv.bindings, node.loc)
         : new PyClass(node.id.name, bases.length ? bases : [ObjectClass], Object.fromEntries(cenv.bindings));
       cls.annotations = annotations;
+      // 断りなしに無視すると違う答えになる特殊メソッドは、定義したときに知らせる（ADR-051）
+      checkClassSpecials(cls, (n) => (node.body.body.map(s => s.definition ?? s).find(s => s.id?.name === n) ?? node).loc);
       for (const b of cenv.bindings.values()) {
         // staticmethod・classmethod・property で包んだ関数も、どのクラスのメソッドかを知らせる（super() のため。ADR-012）
         for (const v of [b, b?.fn, b?.fget, b?.fset]) {
@@ -1593,7 +1617,7 @@ function* _eval(node, env, rt, depth, callDepth) {
       }
       for (const { name, alias } of node.names) {
         if (!Object.prototype.hasOwnProperty.call(m.attrs, name)) {
-          throw new PyError('ImportError', `モジュール '${node.module}' に ${name} はありません`, node.loc);
+          throw missingInModule('ImportError', node.module, name, node.loc);
         }
         assignName(alias ?? name, m.attrs[name], env, node.loc);
       }
@@ -1676,8 +1700,8 @@ function* _eval(node, env, rt, depth, callDepth) {
         raceName(rt, t.name, env, false, t.loc);
         const cur = lookup(t.name, env, t.loc);
         const rhs = yield ev(node.right);
-        // list の += はその場で延長する（別名の変数からも変化が見える）
-        const value = op === '+' && isList(cur) ? (cur.push(...iterate(rhs, node.loc)), noteHeapWrite(), cur) : binop(op, cur, rhs, node.loc);
+        // list の += などはその場で書き換える（別名の変数からも変化が見える）
+        const value = augmentedOp(op, cur, rhs, node.loc);
         raceName(rt, t.name, env, true, t.loc);
         assignName(t.name, value, env, t.loc);
         return value;
@@ -1687,7 +1711,7 @@ function* _eval(node, env, rt, depth, callDepth) {
         const key = yield* subscriptKey(t.property, ev);
         raceItem(rt, obj, key, t.object, false, t.loc);
         const cur = getItem(obj, key, t.loc);
-        const value = binop(op, cur, yield ev(node.right), node.loc);
+        const value = augmentedOp(op, cur, yield ev(node.right), node.loc);
         raceItem(rt, obj, key, t.object, true, t.loc);
         setItem(obj, key, value, t.loc);
         return value;
@@ -1697,7 +1721,7 @@ function* _eval(node, env, rt, depth, callDepth) {
         raceAttr(rt, obj, t.property.name, t.object, false, t.loc);
         const cur = getAttr(obj, t.property.name, t.loc);
         const rhs = yield ev(node.right);
-        const value = op === '+' && isList(cur) ? (cur.push(...iterate(rhs, node.loc)), cur) : binop(op, cur, rhs, node.loc);
+        const value = augmentedOp(op, cur, rhs, node.loc);
         raceAttr(rt, obj, t.property.name, t.object, true, t.loc);
         setAttr(obj, t.property.name, value, t.loc);   // 書き込みの追跡には setAttr が知らせる（ADR-016）
         return value;

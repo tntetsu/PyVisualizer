@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- 反映済み: ADR-050 -->
+<!-- 反映済み: ADR-051 -->
 
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
@@ -61,6 +61,8 @@ PyVisualizer/
 │   ├── lib/                  # math 以外のモジュール：random.js（CPython と同じ MT19937）・datetime.js（datetime・time）・collections.js（collections・copy・statistics・string）。ADR-013。classlib.js（enum・dataclasses・abc。ADR-021。IntEnum・StrEnum は ADR-024、class C(str, Enum) は ADR-029）。heapq.js（ADR-013 の追記）・itertools.js・functools.js（lru_cache・partial は呼び出しを任される「呼べる物」。cached_property は ADR-026、singledispatch は ADR-030、singledispatchmethod は ADR-033）・typing.js（型の値 PyTypeExpr と __future__。ADR-022）。namedtuple.js（名前付きタプル：tuple にクラスの印 pyCls を付けた値。ADR-023）。json.js（dumps・loads・JSONDecodeError。ADR-040）・re.js と re-core.js（正規表現。re-core.js は CPython の re/_parser.py の写しとバックトラックの照合。ADR-041）。sys.js（標準入出力・exit・setrecursionlimit。ADR-044）・bisect.js と operator.js（ADR-045）
 │   ├── dir-names.js          # dir() の名前の表（CPython 3.12 の dir(object())・組み込みの型・例外。ADR-036）
 │   ├── signatures.js         # 組み込み関数・メソッドの引数の決まりの表と照合（多い・足りない・知らない名前・まだ使わない引数。ADR-049）。関数を足したら 1 行書く
+│   ├── unsupported.js        # まだ対応していない名前と書き間違いを見分ける。まだ呼ばない特殊メソッドを知らせる（ADR-051）
+│   ├── known-names.js        # CPython 3.12 にある名前の表。手で書かず tests/tools/known_names.py で作る。対応するモジュールを足したら作り直す（ADR-051）
 │   ├── text.js               # 文字列の切り分け・検索（split・rsplit・splitlines・find など）の計算
 │   ├── messages-en.js        # エラーメッセージの英語化（日本語の文型 → CPython と同じ英語。ADR-010）
 │   └── py-debugger.js        # PyDebugger（TraceDebugger の派生、PY_NODE_CATEGORIES。流れのあるトレースの「人」の停止点を足す（ADR-018）。debugger-adapter.js が使う名前でも export）
@@ -89,6 +91,7 @@ PyVisualizer/
 │   ├── manual.test.js        # マニュアルの画像・リンク、日英の節・画像・使える範囲の表のコードの並び
 │   ├── library.test.js       # インタープリター単体の配布物そのものを Node とブラウザで import する（export の一覧・結果の形・値の JSON・CLI・利用例・Known Limitations の例。ADR-019）
 │   ├── coverage-allowlist.json  # テストが通っていない行と、届かない理由（npm run coverage:check）
+│   ├── tools/known_names.py  # 名前の表 src/engine/known-names.js を CPython から作る（ADR-051）
 │   ├── tools/trace_states.py # CPython で sys.settrace を使い、変数の状態の変化の列を JSON で出す
 │   └── cases/                # 意味論・例外の比較用の Python プログラム
 ├── scripts/

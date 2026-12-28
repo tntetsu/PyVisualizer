@@ -25,6 +25,7 @@ import { makeSysModule } from './lib/sys.js';
 import { makeBisectModule } from './lib/bisect.js';
 import { makeOperatorModule } from './lib/operator.js';
 import { BUILTINS } from './builtins.js';
+import { missingModule, checkSpecial } from './unsupported.js';   // ADR-051
 import { signAll } from './signatures.js';   // 引数の決まり（ADR-049）
 import {
   PyError, makeFloat, floatPow, floatToRatio, ratioToFloat, isInt, isBool, isNum, num, normInt, intOp, typeName, iterate,
@@ -67,6 +68,7 @@ const toInt = (f, loc) => {
   return normInt(BigInt(f));
 };
 function intArg(v, fname, loc) {
+  checkSpecial(v, ['__index__'], loc);
   if (!(isInt(v) || isBool(v))) throw new PyError('TypeError', `math.${fname}() には整数を渡します（${typeName(v)} が渡されました）`, loc);
   return isBool(v) ? (v ? 1 : 0) : v;
 }
@@ -114,9 +116,9 @@ const MATH = {
   }),
   atan2: def('atan2', (args, _k, ctx) => makeFloat(Math.atan2(x(args[0], 'atan2', ctx.loc), x(args[1], 'atan2', ctx.loc)))),
   hypot: def('hypot', (args, _k, ctx) => makeFloat(Math.hypot(...args.map(a => x(a, 'hypot', ctx.loc))))),
-  floor: def('floor', (args, _k, ctx) => (isInt(args[0]) ? args[0] : toInt(Math.floor(x(args[0], 'floor', ctx.loc)), ctx.loc))),
-  ceil: def('ceil', (args, _k, ctx) => (isInt(args[0]) ? args[0] : toInt(Math.ceil(x(args[0], 'ceil', ctx.loc)), ctx.loc))),
-  trunc: def('trunc', (args, _k, ctx) => (isInt(args[0]) ? args[0] : toInt(Math.trunc(x(args[0], 'trunc', ctx.loc)), ctx.loc))),
+  floor: def('floor', (args, _k, ctx) => (checkSpecial(args[0], ['__floor__'], ctx.loc), isInt(args[0]) ? args[0] : toInt(Math.floor(x(args[0], 'floor', ctx.loc)), ctx.loc))),
+  ceil: def('ceil', (args, _k, ctx) => (checkSpecial(args[0], ['__ceil__'], ctx.loc), isInt(args[0]) ? args[0] : toInt(Math.ceil(x(args[0], 'ceil', ctx.loc)), ctx.loc))),
+  trunc: def('trunc', (args, _k, ctx) => (checkSpecial(args[0], ['__trunc__'], ctx.loc), isInt(args[0]) ? args[0] : toInt(Math.trunc(x(args[0], 'trunc', ctx.loc)), ctx.loc))),
   isqrt: def('isqrt', (args, _k, ctx) => {
     const n = BigInt(intArg(args[0], 'isqrt', ctx.loc));
     if (n < 0n) throw new PyError('ValueError', 'math.isqrt() に負の数は使えません', ctx.loc);
@@ -225,8 +227,7 @@ export function importModule(name, loc, rt = {}) {
 
 function importOne(name, loc, rt) {
   if (!Object.prototype.hasOwnProperty.call(FACTORIES, name)) {
-    throw new PyError('ModuleNotFoundError',
-      `モジュール '${name}' は使えません（PyVisualizer で import できるのは ${AVAILABLE_MODULES.join('・')} です）`, loc);
+    throw missingModule(name, AVAILABLE_MODULES, loc);
   }
   rt.modules ??= new Map();
   if (!rt.modules.has(name)) rt.modules.set(name, new PyModule(name, signAll(FACTORIES[name](), name)));

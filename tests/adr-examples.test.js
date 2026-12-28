@@ -189,7 +189,7 @@ test('ADR-007 例2：入力欄の行が足りないと EOFError になり、入�
 test('ADR-007 例3：import math が使え、用意していないモジュールは ModuleNotFoundError になる（使えるモジュールは ADR-013 で増やした）', () => {
   assert.deepEqual(output('import math\nfrom math import sqrt\nprint(math.floor(2.5), sqrt(2) ** 2 > 1.99)\n'), ['2 True']);
   assert.throws(() => new PyDebugger('import numpy\n'), (e) => {
-    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' は使えません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re・sys・bisect・operator・threading・queue・concurrent\.futures です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041、sys は ADR-044、bisect・operator は ADR-045、threading はスレッドの ADR（ADR-048）で足した
+    assert.match(e.message, /^ModuleNotFoundError: モジュール 'numpy' が見つかりません。つづりを確かめてください。別に入れて使うライブラリなら、まだ対応していません（PyVisualizer で import できるのは math・random・time・datetime・collections・copy・statistics・string・asyncio・enum・dataclasses・abc・heapq・itertools・functools・typing・json・re・sys・bisect・operator・threading・queue・concurrent\.futures です）/);   // asyncio は ADR-020、enum・dataclasses・abc は ADR-021、heapq は ADR-013 の追記、itertools・functools・typing は ADR-022、json は ADR-040、re は ADR-041、sys は ADR-044、bisect・operator は ADR-045、threading はスレッドの ADR（ADR-048）で足した
     return true;
   });
 });
@@ -312,9 +312,9 @@ test('ADR-010 例6：0 で割ったときの文面は、CPython と同じく演�
 });
 
 test('ADR-010 例7：bytes・except*・型引数は、英語表示でも「まだ対応していません」と英語で表示される', () => {
-  assert.equal(errorBox('x = b"ab"\n', 'en'), 'SyntaxError (line 1): bytes is not supported yet');
-  assert.equal(errorBox('try:\n    pass\nexcept* ValueError:\n    pass\n', 'en'), "SyntaxError (line 3): 'except*' is not supported yet");
-  assert.equal(errorBox('def f[T](x):\n    return x\n', 'en'), 'SyntaxError (line 1): type parameters ([T]) is not supported yet');
+  assert.equal(errorBox('x = b"ab"\n', 'en'), 'NotImplemented: bytes is not supported yet (line 1)');
+  assert.equal(errorBox('try:\n    pass\nexcept* ValueError:\n    pass\n', 'en'), "NotImplemented: 'except*' is not supported yet (line 3)");
+  assert.equal(errorBox('def f[T](x):\n    return x\n', 'en'), 'NotImplemented: type parameters ([T]) is not supported yet (line 1)');
 });
 
 // ── ADR-011：入門でよく使う書き方 ─────────────
@@ -1415,4 +1415,100 @@ test('ADR-050 例2：sorted の key に渡しても、要素ごとに __call__ �
 test('ADR-050 例3・4：callable() はクラスに __call__ があれば True。なければ、呼ぶと今までどおりのエラー', () => {
   assert.deepEqual(output(`${CALL_COUNTER}class Plain:\n    pass\n\n\nprint(callable(c), callable(Plain()))\n`), ['True False']);
   assert.throws(() => new PyDebugger('class Plain:\n    pass\n\n\nPlain()()\n'), /Plain は関数ではないので呼び出せません/);
+});
+
+// ── ADR-051：まだ対応していない名前・書き方を、書き間違いと言わない ─────────────
+
+const bothBoxes = (src) => [errorBox(src, 'ja'), errorBox(src, 'en')];
+
+test('ADR-051 例1：Python にあるメソッドは「まだ対応していません」、つづりの間違いは今までどおり', () => {
+  assert.deepEqual(bothBoxes('"abc".encode()\n'),
+    ['NotImplemented: str.encode は Python にはありますが、まだ対応していません（1行目）', "NotImplemented: 'str.encode' exists in Python, but it is not supported yet (line 1)"]);
+  assert.deepEqual(bothBoxes('str.maketrans("a", "b")\n'),
+    ['NotImplemented: str.maketrans は Python にはありますが、まだ対応していません（1行目）', "NotImplemented: 'str.maketrans' exists in Python, but it is not supported yet (line 1)"]);
+  assert.deepEqual(bothBoxes('"abc".uper()\n'),
+    ['AttributeError: str に uper という属性はありません（1行目）', "AttributeError: 'str' object has no attribute 'uper' (line 1)"]);
+  assert.deepEqual(bothBoxes('str.uper("a")\n'),
+    ['AttributeError: クラス str に uper という属性はありません（1行目）', "AttributeError: type object 'str' has no attribute 'uper' (line 1)"]);
+  // クラス・関数・super()・例外
+  assert.match(errorBox('class A:\n    pass\nA.__subclasses__()\n', 'ja'), /^NotImplemented: type\.__subclasses__ は/);
+  assert.match(errorBox('def f():\n    pass\nf.__doc__\n', 'ja'), /^NotImplemented: function\.__doc__ は/);
+  assert.match(errorBox('class A:\n    def f(self):\n        super().__setattr__("x", 1)\nA().f()\n', 'ja'), /^NotImplemented: object\.__setattr__ は/);
+  assert.match(errorBox('try:\n    1 / 0\nexcept ZeroDivisionError as e:\n    e.__traceback__\n', 'ja'), /^NotImplemented: ZeroDivisionError\.__traceback__ は/);
+  assert.match(errorBox('from abc import ABC\nclass A(ABC):\n    pass\nA().nmae\n', 'ja'), /^AttributeError: A に nmae という属性はありません（4行目）$/);
+});
+
+test('ADR-051 例2：組み込みの名前も同じ。hasattr は、Python にある名前なら True', () => {
+  assert.deepEqual(bothBoxes('ascii("a")\n'),
+    ['NotImplemented: 組み込みの ascii は Python にはありますが、まだ対応していません（1行目）', "NotImplemented: the built-in 'ascii' exists in Python, but it is not supported yet (line 1)"]);
+  assert.match(errorBox('print(__file__)\n', 'ja'), /^NotImplemented: __file__ は Python には/);
+  assert.equal(errorBox('asci("a")\n', 'ja'), "NameError: 'asci' という名前は定義されていません（1行目）");
+  assert.deepEqual(output('print(hasattr([], "__iter__"), hasattr(3, "__iter__"), hasattr("a", "encode"), hasattr("a", "encod"))\n'), ['True False True False']);
+});
+
+test('ADR-051 例3：モジュールとその中の名前。except ImportError で代わりの処理を書く形は動く', () => {
+  const [ja, en] = bothBoxes('import decimal\n');
+  assert.match(ja, /^ModuleNotFoundError: モジュール 'decimal' は Python にはありますが、まだ対応していません（PyVisualizer で import できるのは math・/);
+  assert.match(en, /^ModuleNotFoundError: No module named 'decimal' \(it exists in Python, but it is not supported yet; PyVisualizer can import only math, /);
+  const [ja2, en2] = bothBoxes('import mathh\n');
+  assert.match(ja2, /^ModuleNotFoundError: モジュール 'mathh' が見つかりません。つづりを確かめてください。別に入れて使うライブラリなら、まだ対応していません（/);
+  assert.match(en2, /^ModuleNotFoundError: No module named 'mathh' \(check the spelling; third-party libraries are not supported yet; /);
+  assert.deepEqual(bothBoxes('import math\nmath.prod([1])\n'),
+    ['NotImplemented: math.prod は Python にはありますが、まだ対応していません（2行目）', "NotImplemented: 'math.prod' exists in Python, but it is not supported yet (line 2)"]);
+  assert.deepEqual(bothBoxes('from math import prod\n'),
+    ['ImportError: math.prod は Python にはありますが、まだ対応していません（1行目）', "ImportError: 'math.prod' exists in Python, but it is not supported yet (line 1)"]);
+  assert.equal(errorBox('import math\nmath.prodd([1])\n', 'ja'), "AttributeError: モジュール 'math' に prodd はありません（2行目）");
+  assert.deepEqual(output('try:\n    from math import prod\nexcept ImportError:\n    prod = len\nprint(prod([1, 2]))\n'), ['2']);
+});
+
+test('ADR-051 例4：まだ対応していない構文は「構文エラー」と言わない', () => {
+  assert.deepEqual(bothBoxes('x = 3j\n'), ['NotImplemented: 複素数 はまだ対応していません（1行目）', 'NotImplemented: complex numbers is not supported yet (line 1)']);
+  assert.deepEqual(bothBoxes('type X = int\n'), ['NotImplemented: type 文 はまだ対応していません（1行目）', "NotImplemented: the 'type' statement is not supported yet (line 1)"]);
+  assert.match(errorBox('"""It\'s a doc."""\nwith f() as (a, b):\n    pass\n', 'ja'), /^NotImplemented: with の as に \( \) で複数の名前を書く形 はまだ対応していません（2行目）$/);
+  assert.match(errorBox('if x > 1\n    pass\n', 'ja'), /^構文エラー（1行目）/);
+  const r = runLib('x = 3j\n');
+  assert.deepEqual([r.status, r.error.type, r.error.message], ['syntax-error', 'NotImplemented', 'complex numbers is not supported yet']);
+});
+
+test('ADR-051 例5：自作のクラスの、まだ呼ばない特殊メソッドは、黙って無視せずに知らせる', () => {
+  const box = (method, use) => errorBox(`class A:\n    def ${method}(self, *a):\n        return 1\n${use}\n`, 'ja');
+  const at = (m, line) => `NotImplemented: クラス A の特殊メソッド ${m} はまだ対応していません（${line}行目）`;
+  // 定義したとき
+  for (const m of ['__new__', '__del__', '__setattr__', '__getattribute__', '__set_name__', '__get__']) assert.equal(box(m, ''), at(m, 2));
+  // 使ったとき
+  for (const [m, use] of [
+    ['__getattr__', 'A().x'], ['__iadd__', 'a = A()\na += 1'], ['__and__', 'A() & 1'], ['__ror__', '1 | A()'], ['__invert__', '~A()'],
+    ['__int__', 'int(A())'], ['__float__', 'float(A())'], ['__index__', '[1, 2][A()]'], ['__index__', 'range(A())'], ['__round__', 'round(A())'],
+    ['__reversed__', 'reversed(A())'], ['__divmod__', 'divmod(A(), 1)'], ['__rdivmod__', 'divmod(1, A())'],
+    ['__floor__', 'import math\nmath.floor(A())'], ['__ceil__', 'import math\nmath.ceil(A())'], ['__trunc__', 'import math\nmath.trunc(A())'],
+    ['__index__', 'import math\nmath.gcd(A(), 2)'], ['__copy__', 'import copy\ncopy.copy(A())'], ['__deepcopy__', 'import copy\ncopy.deepcopy([A()])'],
+    ['__class_getitem__', 'A[1]'],
+  ]) assert.equal(box(m, use), at(m, 3 + use.split('\n').length), m);
+  assert.equal(errorBox('class A:\n    def __iadd__(self, o):\n        return self\na = A()\na += 1\n', 'en'), 'NotImplemented: the special method A.__iadd__ is not supported yet (line 5)');
+  // 使わなければ、今までどおり動く
+  assert.deepEqual(output('class A:\n    def __iadd__(self, o):\n        return self\n    x = 1\nprint(A().x)\n'), ['1']);
+  // ほかの書き方
+  assert.match(errorBox('class A(type):\n    pass\n', 'ja'), /^NotImplemented: 組み込みの型 type を基底にするクラスはまだ/);
+  assert.match(errorBox('def f():\n    pass\nf.n = 1\n', 'ja'), /^NotImplemented: 関数に属性を付ける書き方はまだ/);
+  assert.match(errorBox('import math\nmath.x = 1\n', 'ja'), /^NotImplemented: モジュールの属性への代入はまだ/);
+});
+
+test('ADR-051 例6：どちらか分からないときは、つづりの注意と「まだ対応していないだけかもしれません」の両方', () => {
+  assert.deepEqual(bothBoxes('map(str, []).foo\n'),
+    ['AttributeError: map に foo という属性はありません（つづりを確かめてください。まだ対応していないだけかもしれません）（1行目）',
+      "AttributeError: 'map' object has no attribute 'foo' (check the spelling; it may also just not be supported yet) (line 1)"]);
+  assert.match(errorBox('import json\ntry:\n    json.loads("[")\nexcept json.JSONDecodeError as e:\n    e.linno\n', 'ja'), /^AttributeError: JSONDecodeError に linno という属性はありません（つづりを確かめて/);
+  assert.match(errorBox('import concurrent.futures\nconcurrent.foo\n', 'ja'), /^AttributeError: モジュール 'concurrent' に foo はありません（つづりを確かめて/);
+});
+
+test('ADR-051 例7：正しい書き方を書き間違いと言わず、書き間違いは見逃さない', () => {
+  assert.deepEqual(output("x = '%#x' % \\\n    255\nprint(x)\n"), ['0xff']);
+  assert.deepEqual(bothBoxes('print "a"\n'), ['構文エラー（1行目）: print の後に ( ) がありません（print(…) と書きます）', "SyntaxError (line 1): Missing parentheses in call to 'print'. Did you mean print(...)?"]);
+  assert.equal(errorBox("s = 'abc\nprint(1)\n", 'ja'), '構文エラー（1行目）: 文字列の引用符が閉じていません');
+  assert.equal(errorBox('s = """it\'s\na"""\ny = (1\n', 'ja'), '構文エラー（3行目）: 括弧が閉じていません');
+  assert.equal(errorBox('x = 1\ns = """abc\n', 'ja'), '構文エラー（2行目）: 文字列の引用符が閉じていません');
+});
+
+test('ADR-051 例8：|= や *= は、同じ物を指す別の名前からも変化が見える', () => {
+  assert.deepEqual(output('a = {1}\nb = a\na |= {2}\nprint(b)\nx = [[1]]\ny = x[0]\nx[0] += [2]\nprint(y)\nprint({"a": 1} | {"b": 2})\n'), ['{1, 2}', '[1, 2]', "{'a': 1, 'b': 2}"]);
 });

@@ -6,13 +6,20 @@
 
 ### 今の状態
 
-- **JS のエンジンのタグを `multilang-lezer-2026.12.29`（d7512db）に上げてコミットした（push はまだ。依頼元のセッションが田中さんの許可を取って行う）**（12-29、JSInterpreter の feature/js-lezer のセッションの依頼。CLAUDE.md の「タグを上げる依頼」の範囲。台帳 XR-037・XR-073）
+- **画面のテスト・撮影の一時ファイル `web/samples/_shot-<pid>-<n>.json` が残るのを直した（コミット済み。push はまだ）**（12-29、田中さん「_shot の一時ファイルが残るのを直してください」）
+  - 直したもの：`scripts/lib/py-page.mjs`（`close()` とプロセスの終わりに消す）、`scripts/build.mjs`（置いたプロセスがもう動いていない分を、ビルドの始めに消す。強制終了で残った分が公開の成果物に載らないように）、`tests/ui-deep-recursion.test.js` にテスト 1 つ
+  - 確かめたこと：足したテストは、直す前のスクリプトで失敗し、直した後は通る。手元の `web/samples` に残っていた 251 個は消えた
+  - 重い確認（田中さん「重い確認を流してコミットしてください」）：coverage:check 理由のない行 0（15421/15431）、test:dom 31 本・2201 件同じ、わざと壊す確認（mutation）変わった 2 通り検出、test:alone 通過。流した後の `_shot-*.json` は 0 個
+  - 同じコミットで、CppVisualizer に増えた HAR-044 を読んで印を上げた（`coverage:check` の「理由のない行」の読み方の決まりだけを docs/harness/README.md に写した）
+  - **次にやること（田中さんに聞く）**：push。HAR の表・わざと壊す確認の表には足していない。兄弟（CppVisualizer の c-page.mjs・JavaVisualizer の java-page.mjs が元）にも同じことがありうる（見ていない）
+
+- **JS のエンジンのタグを `multilang-lezer-2026.12.29`（d7512db）に上げてコミットした（951a5ad。push 済み、CI 52545217255 成功（依頼元のセッションが田中さんの許可で push した）。公開はしていない）**（12-29、JSInterpreter の feature/js-lezer のセッションの依頼。CLAUDE.md の「タグを上げる依頼」の範囲。台帳 XR-037・XR-073）
   - 変えたもの：`deploy.yml` の `INTERP_LEZER_REF`（`.12.27` → `.12.29`）と CLAUDE.md のタグの一覧。共通コア `.12.15`・画面 `multilang-2026.12.12` は変えていない
   - 確かめたこと：4 つのタグだけのきれいな環境で CI と同じ手順（エンジンの `npm ci` → 画面の `npm ci`・`build:interp` → `coverage:check`（理由のない行 0。15421/15431）→ ビルド）が通る。エンジンの新旧（8e60ac0・d7512db）で Python のサイトの 75 ファイルがすべて同じ（Python のサイトは JS のエンジンの代わりを使うので、画面は変わらない。test:dom は流し直していない）。手元は `tests/harness.test.js` 40 件・`npm run doctor`・わざと壊す確認（mutation。変わった 2 通りを検出）
   - 依頼に書かれた JS の振る舞いの変化を、新旧のタグのエンジン（`scripts/run.mjs`）で比べた：`{ }` のアロー関数の次の行の `[`・`(`・テンプレートは、旧は TypeError、新は文を分けて動く（本物の Node と同じ出力）。同じ行の `x => { }(1)`・`x => { }[0]` は、旧は黙って通り、新は `Unexpected token '('`・`'['`。`**`・`&&` の文面は字句の全体になった。function の式・名前・`x => y` の次の行の `(` は新旧とも続けて読む
-  - **依頼と違った所（依頼元に返した）**：`...` の Unexpected token は、新しいタグでも `'.'` のまま（`const a = [1 ...b]`・`const a = ...b` など 5 つの形。印の位置も Node より 1 字右の形がある）。JS のエンジンの側のことで、Python には関係しない
-  - 見つけたが直していないもの：画面のテストの一時ファイル `web/samples/_shot-<pid>-<n>.json`（`scripts/lib/py-page.mjs`）が、テストの後も `web/` に残る（手元の `web/samples` に 250 個ほど）。CI は `coverage:check` の後にビルドするので、公開のときに 1 個が Pages に載りうる（Pages を見て確かめてはいない）
-  - **次にやること**：依頼元からの push・CI の結果の知らせを待って、ここに run の番号を書く。CI が落ちたら、このセッションで直す
+  - **依頼と違った所（依頼元に返した）**：`...` の Unexpected token は、値の後に続く形（`[1 ...b]`・`[x ...b]`・`1 ...b`）では新しいタグでも `'.'` のままで、印も Node より 1 字右。`const a = ...b`・`1 + ...b` は `'...'` に直っている（初めの報告で「5 つの形とも `'.'` のまま」と書いたのは誤り。12-30 に新旧のタグで実行し直して確かめ、依頼元に訂正を送った）。JS のエンジンの側のことで、Python には関係しない
+  - 台帳 XR-037 に 1 行（agentic-coding-notes 1364c8b）
+  - この件で残っているのは台帳 1364c8b の push だけ（依頼元が田中さんの返事を待っている）
 
 - **自作のクラスの特殊メソッド（`__del__`・`__getattribute__` 以外）と `str.translate` などに対応した（版 0.1.26）**（12-29、田中さん「特殊メソッドと str.translate などの対応を進めてください」）
   - 作ったもの：`src/engine/special.js`、`super().__init__()`、`str.upper` のように型から取り出したメソッド、`tests/messages/`（例外の文面をまとめて CPython と比べる）、ADR-052 例1〜7、わざと壊す確認（mutation）の表

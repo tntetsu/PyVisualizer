@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-043 -->
+<!-- 反映済み: Cpp-HAR-044 -->
 # ハーネス（エージェントが動く環境）の記録
 
 PyVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。計画は [harness-plan.md](../harness-plan.md)。
@@ -20,7 +20,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | リポジトリの直下に、決まったもの以外を置かない | テスト（Cpp-HAR-006） | `tests/harness.test.js` |
 | テストが通り、通っていない行に理由がある状態で main に入れる。公開は手動の実行だけ | CI（[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml)。push・プルリクエストで `npm run coverage:check`、CPython との比較を含む。harness-plan.md 5 節の決定 1） | `tests/harness.test.js`（CI の参照するタグと CLAUDE.md の一致、公開のジョブが手動の実行だけ） |
 | CI を無駄に走らせない。push の実行で公開の実行を取り消さない | `deploy.yml` の push の `paths-ignore`（`docs/**`・`*.md`。文書のテストはコミットの前に hook が流す）と、`concurrency` の `group` に `github.event_name`（HAR-008、Cpp-HAR-028） | `tests/harness.test.js` |
-| `src/`・`tests/`・`samples/` を変えたら、コミットの前に `npm run coverage:check` を通す | `coverage:check` が通ると印（`.harness/coverage.json`、確かめたファイルの中身のハッシュ）を書き、hook [`.claude/hooks/commit-gate.py`](../../.claude/hooks/commit-gate.py) が `git commit` の前に照らし合わせる | `tests/harness.test.js` |
+| `src/`・`tests/`・`samples/` を変えたら、コミットの前に `npm run coverage:check` を通す | `coverage:check` が通ると印（`.harness/coverage.json`、確かめたファイルの中身のハッシュ）を書き、hook [`.claude/hooks/commit-gate.py`](../../.claude/hooks/commit-gate.py) が `git commit` の前に照らし合わせる。「理由のない行」が一度でも出たら、流し直して通っても測り方のぶれで済ませず、その行に届くテストがあるかを確かめる（文章だけのルール。Cpp-HAR-044） | `tests/harness.test.js` |
 | 画面に出るもの（エンジン・言語プロファイル・画面の入口・サンプル）を変えたら、コミットの前に `npm run test:dom` を流し、違いを読む | `test:dom` が全サンプルを比べ終わると印（`.harness/test-dom.json`、表示が変わったサンプルの数も）を書き、`commit-gate.py` が照らし合わせる。表示が変わったときは、コミットのメッセージに「test:dom」と意図した違いを書かないと通さない | `tests/harness.test.js` |
 | テスト・hook・ソースを変えたら、わざと壊したコードをテストが見つけることを確かめる（テストを弱めない） | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（`npm run mutation:check`）が、表の壊し方（2026-12-11 時点で 96 通り）のうち、前に通ってから壊し方・壊すファイル・テストのファイルが変わった通りだけを流し、見つけた通りの鍵を印（`.harness/mutation.json`）に書く。`commit-gate.py` がコミットするファイルに関わる通りの印を照らし合わせる。全部の通り（`--all`）は高々 1 日 1 回、人の手で流し、1 日以上たったら SessionStart の hook が知らせる。テストはプロセスグループごと止め、前の回が残した作業ツリーは起動のときに片付ける（HAR-017）。壊す場所がソースにあるかは `npm test` が先に確かめる（HAR-010・HAR-015・HAR-017、Cpp-HAR-031・036・037） | `tests/harness.test.js` |
 | 画面（JSVisualizer の作業ブランチ）にタグを付ける前に、6 つの言語（JS・Python・Java・C・C++・Go）の画面の違いが、認めた違いの一覧に載ったものだけであることを確かめる（Cpp-HAR-039、台帳 XR-038） | `commit-gate.py` が `../JSVisualizer-multilang` での `git tag` の前に、CppVisualizer の印（`../CppVisualizer/.harness/siblings.json`。CppVisualizer の `node scripts/check-siblings.mjs --all` が書く。対象に JS のエンジンと認めた違いの一覧も入る）を照らし合わせる | `tests/harness.test.js` |
@@ -48,6 +48,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | Cpp-HAR-024 | `test:dom` の比べる相手の記録を、リポジトリの外（`~/.cache/`）にキャッシュする | Python の `test:dom` は約 3 分半（Cpp は約 8 分）で効き目が小さい（JavaVisualizer と同じ判断） |
 | Cpp-HAR-025 の `page-ready.mjs` | `?code=` の読み込み待ちを部品にし、読めないときは 15 秒で止める | 待つこと自体は写した（`dom-capture.mjs`・`py-page.mjs`・`capture-spike.mjs`）。部品にはしていない |
 | Cpp-HAR-042 | 兄弟のリポジトリの画面の比べ（`check-siblings.mjs`）が止められたときに残る一時的な作業ツリーを、起動のときに片付ける | PyVisualizer には兄弟の画面を比べる道具がない（2026-12-13 に読んだ） |
+| Cpp-HAR-044 の題材とエンジンの直し | `thread`・`async` に関数へのポインタを渡すとエンジンの誤りで落ちる（どのテストも届かない行を、カバレッジがふだん「通っている」と数えていた） | C++ のエンジンの誤りで、Python にはない。読み方の決まりだけを上の表に写した（2026-12-30 に読んだ） |
 
 ## ハーネスの変更の記録（HAR）
 

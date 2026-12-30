@@ -16,7 +16,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.26.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.27.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ PyVisualizer のエンジンを、画面とは別に「Python のインタープ
 [GitHub の Release](https://github.com/tntetsu/PyVisualizer/releases) から `py-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './py-interpreter-0.1.26.js';
+import { run } from './py-interpreter-0.1.27.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 Release の `py-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node py-interpreter-cli-0.1.26.mjs program.py                  # 出力を表示する
-node py-interpreter-cli-0.1.26.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
-node py-interpreter-cli-0.1.26.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
+node py-interpreter-cli-0.1.27.mjs program.py                  # 出力を表示する
+node py-interpreter-cli-0.1.27.mjs program.py input.txt        # input() が input.txt を 1 行ずつ読む
+node py-interpreter-cli-0.1.27.mjs program.py --trace out.json # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -72,7 +72,7 @@ node py-interpreter-cli-0.1.26.mjs program.py --trace out.json # トレースを
 | `repr(value)` | Python の `repr()` と同じ文字列 |
 | `typeName(value)` | Python の `type(x).__name__` と同じ文字列 |
 | `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
-| `VERSION` | 版（`'0.1.26'`） |
+| `VERSION` | 版（`'0.1.27'`） |
 | `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、PyVisualizer のコミット） |
 
 ### run(source, options?)
@@ -304,6 +304,7 @@ Python にあるのにまだ対応していない名前（組み込みの名前�
 
 | 版 | 日付 | 内容 |
 |---|---|---|
+| 0.1.27 | 2026-12-30 | CPython と違っていた所を直した（[ADR-053](adr/ADR-053-format-zero-fill-title-sum-future.md)）：そろえ方と 0 埋めを両方書いた書式（`f"{5:>05b}"` は `00101`。前は空白で埋めた）、`=` で始まる書式指定（`f"{n:=05d}"`。前は `SyntaxError`）、0 埋めと桁区切り（`f"{1234:09,}"` は `0,001,234`）、`str.title()`・`capitalize()`・`swapcase()`（`"o’hare".title()` は `O’Hare`、`'ǆ'.capitalize()` は `ǅ`）、`sum()` の初めの値にリスト・タプル・自作のクラス（前は `TypeError`。足せないときの文面は `+` と同じになった）、`from __future__ import print_function, division` など（前は `ImportError`） |
 | 0.1.26 | 2026-12-29 | 自作のクラスの特殊メソッドを増やした（[ADR-052](adr/ADR-052-special-methods.md)）：`__iadd__` などの複合代入、`__and__`・`__or__`・`__xor__`・`__lshift__`・`__rshift__` と `__r…__`、`__invert__`、`__int__`・`__float__`・`__index__`・`__round__`・`__trunc__`・`__floor__`・`__ceil__`、`__divmod__`、`__reversed__`、`__copy__`・`__deepcopy__`、`__getattr__`・`__setattr__`・`__delattr__`、`__new__`、`__init_subclass__`（`class A(Base, flag=True)` も）、`__set_name__` とディスクリプター（`__get__`・`__set__`・`__delete__`）、`__class_getitem__`。基底を書かないクラスの `super().__init__()`、`object.__new__`・`object.__setattr__` など。`str.upper` のように型から取り出したメソッド（`map(str.upper, xs)`・`key=str.lower`）。`str` の `translate`・`maketrans`・`casefold`・`expandtabs`・`format_map`・`istitle`・`isascii`・`isidentifier`・`isprintable`、`dict` の `fromkeys`・`popitem`、`math` の `prod`・`lcm`・`dist`・`fmod`・`copysign`・`modf`・`sinh`・`tanh`・`asinh`・`acosh`・`atanh`・`log1p`・`expm1`。直した誤り：`int(None)`・`float([1])` は `TypeError`（前は `ValueError`）、`reversed(集合)` などは `TypeError`、`round("a")` がエンジンの誤りになっていた、`+=` のエラーの文面、派生クラスの `__r…__` を先に呼ぶ、`raise AttributeError` を投げる property の `hasattr` |
 | 0.1.25 | 2026-12-29 | まだ対応していない名前や書き方を、書き間違いのように知らせないようにした（[ADR-051](adr/ADR-051-unsupported-names.md)）：Python にある名前（`str.encode`・`ascii`・`math.prod` など）は `NotImplemented: … exists in Python, but it is not supported yet`（前は `AttributeError`・`NameError`）。まだ対応していない構文の `error.type` は `'NotImplemented'`（前は `'SyntaxError'`。`status` は `'syntax-error'` のまま）。import できないモジュールの文面を、標準ライブラリとそれ以外で分けた。自作のクラスの、まだ呼ばない特殊メソッド（`__getattr__`・`__iadd__`・`__int__` など）を黙って無視せずに知らせる。`hasattr` は Python にある名前なら `True`。直した誤り：`|=`・`&=`・`-=`・`^=`・`*=`、`a[i] += [...]`、`deque`・`Counter` の複合代入が、同じ物を指す別の名前から見えなかった。辞書の `|`・`|=`、`Counter` の `&`・`|`。`%#x`・`%.3d` などの書式。文字列の中に `#` のある行の行継続。閉じていない引用符（`s = 'abc`）を見逃していた |
 | 0.1.24 | 2026-12-28 | 組み込みの関数・メソッドが、受け取った引数を黙って捨てないようにした（[ADR-049](adr/ADR-049-builtin-arguments.md)）：`split` の回数・`splitlines(keepends)`・`find` や `startswith` の範囲・`min`／`max` の `default`・`zip(strict=True)`・`print(file=…)` などに対応し、CPython にない引数は同じ `TypeError`、まだ使わない引数は `NotImplemented` にする。`str.rsplit`。`__call__` を持つクラスのインスタンスを関数のように呼べる（[ADR-050](adr/ADR-050-call-dunder.md)）。大きな整数の `pow`（3 引数）・`round`・`range`・`enumerate`・`math.log`・小数との比較を正確にした。小数にできないほど大きな整数の計算は `inf` ではなく `OverflowError`。`90.` のような小数点で終わる小数。関数ごとに字下げがタブと空白で違うプログラム。値の JSON の `range` の端は、安全な整数の範囲を超えたら `{"type": "int", "value": "…"}` |

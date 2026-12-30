@@ -17,7 +17,7 @@ import {
   invoke, isStaticMethod, isClassMethod, isProperty, makeProperty, isCallable,
 } from './objects.js';
 import { sign, signAll } from './signatures.js';   // 引数の決まり（ADR-049）
-import { splitText, rsplitText, splitLines, replaceText, findText, rfindText, countText, matchAt, sliceBounds } from './text.js';
+import { splitText, rsplitText, splitLines, replaceText, findText, rfindText, countText, matchAt, sliceBounds, titleText, capitalizeText, swapCaseText } from './text.js';
 import { isModule } from './modules.js';
 import { missingAttr, missingInModule } from './unsupported.js';   // まだ対応していない名前と書き間違いを見分ける（ADR-051）
 import { hasSpecial, asIndex, intFrom, asFloat, isAttributeError, makeObjectMethods } from './special.js';   // 特殊メソッド（ADR-052）
@@ -278,14 +278,25 @@ export function formatValue(v, spec, loc) {
     // z：丸めて 0 になった負の数の符号を落とす（f"{-0.001:z.2f}" は 0.00。ADR-043）
     if (zneg && negative && Number.isFinite(x) && !/[1-9]/.test(body.replace(/e.*$/i, ''))) negative = false;
   }
-  if (grouping) {
-    const every = 'boxX'.includes(type) && type !== '' ? 4 : 3;
-    body = body.replace(/^([0-9a-fA-F]+)/, (d) => d.replace(new RegExp(`\\B(?=([0-9a-fA-F]{${every}})+(?![0-9a-fA-F]))`, 'g'), grouping));
-  }
   const signStr = isNumber && type !== 'c' && type !== 's' ? (negative ? '-' : sign === '+' ? '+' : sign === ' ' ? ' ' : '') : '';
   const w = Number(width || 0);
   const align = align0 ?? (zero && isNumber ? '=' : isNumber ? '>' : '<');
-  const fill = fill0 ?? (zero && !align0 ? '0' : ' ');
+  // 幅の前の 0 は、埋める文字を書いていなければ「0 で埋める」。そろえ方を書いても同じ（f"{5:>05b}" は 00101。台帳 XR-081）
+  const fill = fill0 ?? (zero ? '0' : ' ');
+  if (grouping) {
+    const every = 'boxX'.includes(type) && type !== '' ? 4 : 3;
+    const digit = type === 'x' || type === 'X' ? '[0-9a-fA-F]' : '[0-9]';   // 小数の指数の e を数字に数えない
+    const group = (d) => d.replace(new RegExp(`\\B(?=(${digit}{${every}})+(?!${digit}))`, 'g'), grouping);
+    body = body.replace(new RegExp(`^${digit}+`), (d) => {
+      let g = group(d);
+      // 0 で埋めるときは、埋めた 0 にも桁区切りを入れる（f"{7:09,}" は 0,000,007。幅を 1 つ超えることがある）
+      if (fill === '0' && align === '=') {
+        const min = w - [...signStr + prefix].length - ([...body].length - d.length);
+        while (g.length < min) { d = '0' + d; g = group(d); }
+      }
+      return g;
+    });
+  }
   const core = signStr + prefix + body;
   const n = Math.max(0, w - [...core].length);
   if (align === '=') return signStr + prefix + fill.repeat(n) + body;
@@ -482,7 +493,6 @@ function strFormat(fmt, args, kwargs, loc) {
   });
 }
 
-const wordTitle = (s) => s.replace(/[A-Za-zÀ-￿]+/g, w => w[0].toUpperCase() + w.slice(1).toLowerCase());
 const stripChars = (c) => `[${escRe(c)}]`;
 const padTo = (s, w, fill, where) => {
   const n = Math.max(0, w - [...s].length);
@@ -604,12 +614,14 @@ export const BUILTINS = {
   max: minMax('max', 1),
   sum: def('sum', (args, _k, ctx) => {
     let acc = args[1] ?? 0;
+    if (isStr(acc)) throw new PyError('TypeError', "sum() では文字列を足せません（''.join(並び) を使います）", ctx.loc);
     // 小数になってからは、CPython 3.12 と同じく誤差を補正して足す（Neumaier の方法。sum([0.1] * 10) は 1.0）。
     // 補正するのは小数を足すときだけで、整数を足すときはそのまま（CPython と同じ）
     let c = 0;
     for (const v0 of iterate(args[0], ctx.loc)) {
       const v = mixinValue(v0);   // IntEnum のメンバー（ADR-024）
-      if (!isNum(v)) throw new PyError('TypeError', `sum() は数値の並びにしか使えません（${typeName(v)} が含まれています）`, ctx.loc);
+      // 数でないもの（初めの値にリスト・タプル、__add__ のある自作のクラス）は、+ と同じ決まりで足す（sum([[1], [2]], []) は [1, 2]。台帳 XR-081）
+      if (!isNum(v) || !isNum(acc)) { acc = ctx.binop('+', acc, v0); continue; }
       if (!isFloat(acc)) { acc = isFloat(v) ? makeFloat(num(acc) + num(v)) : intOp('+', acc, v); continue; }
       const f = acc.v, x = num(v);
       if (isFloat(v)) {
@@ -1056,9 +1068,9 @@ const STR_METHODS = {
   center: (s, args, _k, ctx) => padTo(s, ...padArgs(args, ctx.loc), 'center'),
   ljust: (s, args, _k, ctx) => padTo(s, ...padArgs(args, ctx.loc), 'right'),
   rjust: (s, args, _k, ctx) => padTo(s, ...padArgs(args, ctx.loc), 'left'),
-  title: (s) => wordTitle(s),
-  capitalize: (s) => (s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s),
-  swapcase: (s) => [...s].map(ch => (ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase())).join(''),
+  title: (s) => titleText(s),
+  capitalize: (s) => capitalizeText(s),
+  swapcase: (s) => swapCaseText(s),
   isalnum: (s) => s.length > 0 && /^[\p{L}\p{N}]+$/u.test(s),
   isspace: (s) => s.length > 0 && /^\s+$/.test(s),
   isupper: (s) => /\p{Lu}/u.test(s) && !/\p{Ll}/u.test(s),

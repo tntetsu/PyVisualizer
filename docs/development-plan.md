@@ -1,4 +1,4 @@
-<!-- 反映済み: ADR-052 -->
+<!-- 反映済み: ADR-053 -->
 # PyVisualizer 開発計画（初版 2026-11-24）
 
 JSVisualizer の Python 版を作る。将来 C++・Java も追加できる「多言語の実行可視化基盤」に育てることを前提に設計する。
@@ -163,6 +163,7 @@ Python のコードを JS の AST に変換して JSInterpreter の評価器で�
 | **`__call__`**（2026-12-28〜） | 自作のクラスのインスタンスを関数のように呼ぶ。見せ方は普通のメソッドの呼び出しと同じ（台帳 XR-075） | [ADR-050](adr/ADR-050-call-dunder.md) | `semantics_call_dunder.py` が CPython と同じ、ADR-050 例1〜4 |
 | **まだ対応していない名前と書き間違いの見分け**（2026-12-29〜） | CPython から作った名前の表で、Python にある名前は「まだ対応していません」、ない名前はつづりの間違いと知らせる。まだ対応していない構文を「構文エラー」と言わない。まだ呼ばない特殊メソッドを黙って無視しない。複合代入をその場で書き換える（台帳 XR-074） | [ADR-051](adr/ADR-051-unsupported-names.md)、`unsupported.js`・`known-names.js` | ADR-051 例1〜8、`semantics_inplace_ops.py`・`semantics_percent_int.py` が CPython と同じ |
 | **特殊メソッドと str・dict・math の関数**（2026-12-29〜） | 自作のクラスの特殊メソッドを、`__del__`・`__getattribute__` 以外すべて呼ぶ。`super().__init__()`、`str.upper` のように型から取り出したメソッド、`str.translate`・`dict.fromkeys`・`math.prod` など | [ADR-052](adr/ADR-052-special-methods.md)、`special.js` | ADR-052 例1〜7、`tests/cases/` の semantics_special_operators・semantics_special_attributes・semantics_str_dict_math_more・output_special_methods と、`tests/messages/` の文面が CPython と同じ |
+| **書式の 0 埋め・title・sum・`from __future__`**（2026-12-30〜） | CPython と違っていた所を直す：そろえ方と 0 埋めを両方書いた書式、`=` で始まる書式指定、0 埋めと桁区切り、`title`・`capitalize`・`swapcase`、`sum` の初めの値のリスト・タプル、`from __future__ import print_function, division`（台帳 XR-081） | [ADR-053](adr/ADR-053-format-zero-fill-title-sum-future.md)、`text.js` | ADR-053 例1〜6、`semantics_xr081_format_case_sum.py` などが CPython と同じ |
 | **6. BhvVisualizer 連携** | 2.5 節の変更 | | 既存の e2e（exercise-flow・viewer-host・analysis-dashboard）＋ Python のコードを使う e2e が通る |
 | 7.（将来）Java / C / C++ / Go / TypeScript | 同じ手順でエンジンを追加。計画の出発点は [multilang-plan.md](multilang-plan.md)（2026-11-25） | | |
 

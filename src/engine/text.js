@@ -100,3 +100,45 @@ export function countText(s, x, from, to) {
 
 /** 範囲の始まり（atEnd なら終わり）が x か */
 export const matchAt = (s, x, from, to, atEnd) => from <= to && (atEnd ? s.slice(from, to).endsWith(x) : s.slice(from, to).startsWith(x));
+
+// ── 大文字・小文字の変換（title・capitalize・swapcase）。CPython の決まりの写し（台帳 XR-081） ──────────
+
+// 「単語の先頭の形」（titlecase）が大文字と違う文字の表：元の文字 1 つ＋先頭の形（ǆ → ǅ、ß → Ss、ﬁ → Fi）。
+// CPython 3.12 で、chr(cp).title() != chr(cp).upper() の文字を全部並べたもの
+const TITLE_TABLE = new Map('ßSs Ǆǅ ǅǅ ǆǅ Ǉǈ ǈǈ ǉǈ Ǌǋ ǋǋ ǌǋ Ǳǲ ǲǲ ǳǲ ևԵւ აა ბბ გგ დდ ეე ვვ ზზ თთ იი კკ ლლ მმ ნნ ოო პპ ჟჟ რრ სს ტტ უუ ფფ ქქ ღღ ყყ შშ ჩჩ ცც ძძ წწ ჭჭ ხხ ჯჯ ჰჰ ჱჱ ჲჲ ჳჳ ჴჴ ჵჵ ჶჶ ჷჷ ჸჸ ჹჹ ჺჺ ჽჽ ჾჾ ჿჿ ᾀᾈ ᾁᾉ ᾂᾊ ᾃᾋ ᾄᾌ ᾅᾍ ᾆᾎ ᾇᾏ ᾈᾈ ᾉᾉ ᾊᾊ ᾋᾋ ᾌᾌ ᾍᾍ ᾎᾎ ᾏᾏ ᾐᾘ ᾑᾙ ᾒᾚ ᾓᾛ ᾔᾜ ᾕᾝ ᾖᾞ ᾗᾟ ᾘᾘ ᾙᾙ ᾚᾚ ᾛᾛ ᾜᾜ ᾝᾝ ᾞᾞ ᾟᾟ ᾠᾨ ᾡᾩ ᾢᾪ ᾣᾫ ᾤᾬ ᾥᾭ ᾦᾮ ᾧᾯ ᾨᾨ ᾩᾩ ᾪᾪ ᾫᾫ ᾬᾬ ᾭᾭ ᾮᾮ ᾯᾯ ᾲᾺͅ ᾳᾼ ᾴΆͅ ᾷᾼ͂ ᾼᾼ ῂῊͅ ῃῌ ῄΉͅ ῇῌ͂ ῌῌ ῲῺͅ ῳῼ ῴΏͅ ῷῼ͂ ῼῼ ﬀFf ﬁFi ﬂFl ﬃFfi ﬄFfl ﬅSt ﬆSt ﬓՄն ﬔՄե ﬕՄի ﬖՎն ﬗՄխ'.split(' ').map((e) => { const [c, ...t] = [...e]; return [c, t.join('')]; }));
+const CASED = /\p{Cased}/u, CASE_IGNORABLE = /\p{Case_Ignorable}/u;
+const titleChar = (c) => TITLE_TABLE.get(c) ?? c.toUpperCase();
+
+/** i 番目の文字の小文字。Σ は、語の終わりなら ς（CPython の handle_capital_sigma と同じ決まり） */
+function lowerAt(cs, i) {
+  if (cs[i] !== 'Σ') return cs[i].toLowerCase();
+  let j = i - 1;
+  while (j >= 0 && CASE_IGNORABLE.test(cs[j])) j--;
+  if (j < 0 || !CASED.test(cs[j])) return 'σ';
+  j = i + 1;
+  while (j < cs.length && CASE_IGNORABLE.test(cs[j])) j++;
+  return j === cs.length || !CASED.test(cs[j]) ? 'ς' : 'σ';
+}
+
+/** str.title()：大文字・小文字のある文字の直後は小文字、それ以外の後（語の先頭）は先頭の形（o’hare → O’Hare） */
+export function titleText(s) {
+  const cs = [...s];
+  let prevCased = false;
+  return cs.map((c, i) => {
+    const r = prevCased ? lowerAt(cs, i) : titleChar(c);
+    prevCased = CASED.test(c);
+    return r;
+  }).join('');
+}
+
+/** str.capitalize()：最初の文字は先頭の形、残りは小文字 */
+export function capitalizeText(s) {
+  const cs = [...s];
+  return cs.map((c, i) => (i === 0 ? titleChar(c) : lowerAt(cs, i))).join('');
+}
+
+/** str.swapcase()：大文字は小文字に、小文字は大文字に。どちらでもない文字（ǅ など）はそのまま */
+export function swapCaseText(s) {
+  const cs = [...s];
+  return cs.map((c, i) => (/\p{Uppercase}/u.test(c) ? lowerAt(cs, i) : /\p{Lowercase}/u.test(c) ? c.toUpperCase() : c)).join('');
+}

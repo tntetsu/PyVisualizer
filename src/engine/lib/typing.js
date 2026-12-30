@@ -216,7 +216,21 @@ export function makeTypingModule(builtins) {
   return m;
 }
 
-/** from __future__ import annotations（型注釈は評価しないので、何もしない） */
-export const makeFutureModule = () => ({
-  annotations: Object.freeze({ __type__: 'PySnapshot', pyTypeName: '_Feature', text: "_Feature((3, 7, 0, 'beta', 1), None, 16777216)", pyRepr() { return this.text; }, toString() { return this.text; } }),
-});
+/**
+ * from __future__ import …：どの名前も、何もしない。
+ * annotations は、型注釈を評価しないので変わらない。ほかは Python 3 でもう決まりになっているもの（division・print_function など。台帳 XR-081）。
+ * barry_as_FLUFL（!= を <> に変える冗談）は載せない
+ */
+const FEATURES = {
+  nested_scopes: "(2, 1, 0, 'beta', 1), (2, 2, 0, 'alpha', 0), 16",
+  generators: "(2, 2, 0, 'alpha', 1), (2, 3, 0, 'final', 0), 0",
+  division: "(2, 2, 0, 'alpha', 2), (3, 0, 0, 'alpha', 0), 131072",
+  absolute_import: "(2, 5, 0, 'alpha', 1), (3, 0, 0, 'alpha', 0), 262144",
+  with_statement: "(2, 5, 0, 'alpha', 1), (2, 6, 0, 'alpha', 0), 524288",
+  print_function: "(2, 6, 0, 'alpha', 2), (3, 0, 0, 'alpha', 0), 1048576",
+  unicode_literals: "(2, 6, 0, 'alpha', 2), (3, 0, 0, 'alpha', 0), 2097152",
+  generator_stop: "(3, 5, 0, 'beta', 1), (3, 7, 0, 'alpha', 0), 8388608",
+  annotations: "(3, 7, 0, 'beta', 1), None, 16777216",
+};
+const feature = (args) => { const text = `_Feature(${args})`; return Object.freeze({ __type__: 'PySnapshot', pyTypeName: '_Feature', text, pyRepr() { return this.text; }, toString() { return this.text; } }); };
+export const makeFutureModule = () => Object.fromEntries(Object.entries(FEATURES).map(([name, args]) => [name, feature(args)]));

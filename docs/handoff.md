@@ -2,9 +2,19 @@
 
 この文書には**今の状態だけ**を書く（次のセッションが、これだけを読んで始められるように）。応答を終える前に「0. 最新」を書き直す（Stop の hook `.claude/hooks/handoff-gate.py` が強制する）。セッションが変わったら、古い「0. 最新」は [handoff-history.md](handoff-history.md) の先頭へ移す。この文書に `## 0` の節は 1 つだけ、全体で 80 行まで（`tests/docs.test.js` が強制する）。
 
-## 0. 最新（2026-12-29。JS のエンジンのタグ multilang-lezer-2026.12.29。その前は ADR-052）
+## 0. 最新（2026-12-30。台帳 XR-081 の直し（ADR-053。コミット済み、push はまだ）。その前は JS のエンジンのタグ multilang-lezer-2026.12.29）
 
 ### 今の状態
+
+- **台帳 XR-081（CPython と違う所）を直した（ADR-053、版 0.1.27）。コミットした。push・Release・公開はまだ**（12-30、Visualizers-papers のセッションからの依頼。田中さんの指示で台帳に載ったもの）
+  - 直したもの（台帳の 4 つ）：そろえ方と 0 埋めを両方書いた書式（`f"{5:>05b}"`。`builtins.js`）、`title`・`capitalize`・`swapcase`（`text.js` に CPython の決まりの写し）、`sum` の初めの値のリスト・タプル・自作のクラス、`from __future__ import print_function, division` など（`lib/typing.js`）
+  - 依頼にない直し（調べていて見つけた）：`f"{n:=05d}"` が SyntaxError（Lezer が `:=` を代入式と読む。`parse.js` の `parseTree` で読ませ直す）、0 埋めと桁区切り（`f"{1234:09,}"` は `0,001,234`）
+  - 足したテスト：ADR-053 例1〜6（直す前の 1ec059f で 6 つとも失敗）、`tests/cases/semantics_xr081_format_case_sum.py`・`error_sum_start_str.py`・`error_sum_mixed.py`、`tests/format.test.js` の書式 12 個、わざと壊す確認（mutation）の表に 9 通り
+  - 確かめたこと：`npm test` 1305 本＋単独 2 本が通過（ADR の例・文書・版を足した後は、関係するテストだけ流し直して通過）。title・capitalize・swapcase は全部の文字（約 111 万字 × 7 つの並べ方）を CPython 3.12 と比べ、違いは 200 文字（どれも Unicode の版の差。CPython は 15.0、手元の Node は 17.0。ADR-053 の「限界」）
+  - 重い確認（12-30、田中さん「今流してコミットまで」）：coverage:check 理由のない行 0（15496/15506）、test:dom 31 本・2201 件同じ、わざと壊す確認（mutation）変わった 86 通りすべて検出、test:alone 通過。わざと壊す確認（mutation）は 1 回目の途中で WSL が落ちたので流し直した（原因は確かめていない）
+  - **確認待ち**：push・Release・公開（コミットまでは了解済みで、済み）
+  - 版 0.1.27 は、これまでと同じく直しのコミットに入れる用意をした（`version.js`・README・`docs/library.md` の変更の記録）。README などの `py-interpreter-0.1.27.js` の URL は、Release と公開が済むまでは開けない
+  - 台帳 XR-081 は open のまま（コミットと版が決まってから done にする）。依頼元には、直しの中身と「コミットの前」であることを返した
 
 - **画面のテスト・撮影の一時ファイル `web/samples/_shot-<pid>-<n>.json` が残るのを直した（8e57363。push 済み。公開はしていない）**（12-29、田中さん「_shot の一時ファイルが残るのを直してください」）
   - 直したもの：`scripts/lib/py-page.mjs`（`close()` とプロセスの終わりに消す）、`scripts/build.mjs`（置いたプロセスがもう動いていない分を、ビルドの始めに消す。強制終了で残った分が公開の成果物に載らないように）、`tests/ui-deep-recursion.test.js` にテスト 1 つ
@@ -12,7 +22,7 @@
   - 重い確認（田中さん「重い確認を流してコミットしてください」）：coverage:check 理由のない行 0（15421/15431）、test:dom 31 本・2201 件同じ、わざと壊す確認（mutation）変わった 2 通り検出、test:alone 通過。流した後の `_shot-*.json` は 0 個
   - 同じコミットで、CppVisualizer に増えた HAR-044 を読んで印を上げた（`coverage:check` の「理由のない行」の読み方の決まりだけを docs/harness/README.md に写した）
   - 兄弟も調べて、台帳 XR-077 に載せた（12-30、田中さん「push して、兄弟も確かめて台帳に載せてください」）：4 つとも手元に残る。公開の成果物に載っていたのは Python と Java（1 個ずつ）。Python の公開中の 1 個は次の公開で消える
-  - 台帳も push 済み（agentic-coding-notes 14ef55c）。このリポジトリの分は終わり。コミットしていない変更はない（引継ぎだけのコミットは、次の作業のコミットと一緒に push する。HAR-008）。JavaVisualizer・CppVisualizer・GoVisualizer のセッションに直しを依頼した（12-30、田中さんの指示。返事待ち。RsVisualizer は動いているセッションがなく、まだ依頼していない。台帳の行はそちらが書く）
+  - 台帳も push 済み（agentic-coding-notes 14ef55c）。このリポジトリの分は終わり。引継ぎだけのコミット 1ec059f と、その後の引継ぎの書き足し（コミットしていない）は、次の作業のコミットと一緒に出す（HAR-008）。JavaVisualizer・CppVisualizer・GoVisualizer のセッションに直しを依頼した（12-30、田中さんの指示。JavaVisualizer は cdb6b55 で直した（push は向こうで田中さんに確認）。GoVisualizer は cdfcda3 で直した（push 済み）。CppVisualizer は返事待ち。GoVisualizer が気づいたこと：`process.kill(pid, 0)` は、同じ番号のスレッドがほかのプログラムにあっても「動いている」と見るので、残り物がすぐには消えないことがある（そのプログラムが終われば次のビルドで消える。こちらも同じ作りで、直していない）。RsVisualizer にも依頼した（返事待ち）。台帳の行はそちらが書く）
 
 - **JS のエンジンのタグを `multilang-lezer-2026.12.29`（d7512db）に上げてコミットした（951a5ad。push 済み、CI 52545217255 成功（依頼元のセッションが田中さんの許可で push した）。公開はしていない）**（12-29、JSInterpreter の feature/js-lezer のセッションの依頼。CLAUDE.md の「タグを上げる依頼」の範囲。台帳 XR-037・XR-073）
   - 変えたもの：`deploy.yml` の `INTERP_LEZER_REF`（`.12.27` → `.12.29`）と CLAUDE.md のタグの一覧。共通コア `.12.15`・画面 `multilang-2026.12.12` は変えていない
@@ -43,25 +53,9 @@
   - コミットしていない変更：この引継ぎだけ（HAR-008。次の作業のコミットと一緒に出す）。このリポジトリの分は終わり
   - 次に対応する候補（田中さんに聞く）：`__getattr__`・`__iadd__`・`__int__`・`__index__`・`__new__`・`__setattr__`・`__reversed__`、`str.translate`・`dict.fromkeys`・`math.prod` など、開発で使うもの
 
-- **台帳 XR-068 の全部と XR-075 の PyVisualizer の分を直してコミットした（版 0.1.24）**（12-28、田中さんの依頼）。push・Release・公開まで済み
-  - 直したもの：引数の決まりの表 `src/engine/signatures.js` と、呼ぶ 1 か所での照合（ADR-049）、`src/engine/text.js`（split・rsplit・find など）、大きな整数の `pow`・`round`・`range`・`enumerate`・`math.log`・小数との比較・辞書のキー、`90.` の小数、関数ごとに違う字下げ、`__call__`（ADR-050）
-  - 依頼にない直し：大きな整数の `round`・`range`・比較などは、`pow` と同じ「エラーなしで違う答え」を探して見つけたもの。小数にできない大きな整数の計算は `inf` から `OverflowError` に
-  - 確かめたこと：引数の探査 1,380 通りで、黙って捨てる所はない（残りは同じ種類のエラーの文面の違い）。大きな整数の式 110 個が CPython と同じ。テストは種類ごとに分けて流してすべて通過。ADR の例は `e161c82` のコードで失敗することを確かめた（ADR-050 例3・4 は守り）
-  - 重い確認（すべて通過）：coverage:check 理由のない行 0（14762/14772。1 回目の 14 行は題材の追加で埋めた）、test:dom 31 本・2201 件同じ、わざと壊す確認（mutation）変わった 119 通り検出（見逃した「インスタンスの属性の `__call__` も呼ぶ」は題材を強めて検出）、test:alone 通過
-  - 済み（12-29）：329a280 を push（CI 52321477291 成功）、台帳 XR-068 を done・XR-075 の PyVisualizer の行にチェック（agentic-coding-notes 3be91d0、push 済み）、Release https://github.com/tntetsu/PyVisualizer/releases/tag/py-interpreter-v0.1.24 、公開 run 52323111728 成功（Pages の lib/py-interpreter.js と py-interpreter-0.1.24.js は手元の配布物と同じ sha256）
-  - compare-lib-release（0.1.23 と 516 件）：前からある題材の違いは、引数の数の誤りの文面だけ（日本語 3 件と、`abs()` の英語が CPython と同じ「exactly one argument」に）
-  - 呼び出しの木の件を台帳 XR-076 に足した（田中さんの依頼、12-29。agentic-coding-notes ecd5b60、push 済み）
-  - ADR-050 に台帳の番号を書き足した 1 行は、XR-074 のコミットと一緒に出す
-  - 見つけたが直していないもの：呼び出しの木で、`sorted` の key など組み込み関数から続けて呼ばれた呼び出しが 1 つの箱にまとまり、戻り値に `sorted` の結果が出る（普通の関数でも前から同じ。画面は JSVisualizer と共有。台帳 XR-076 に載せた）。`re` の引数の誤りの文面が CPython と違う。`math.prod`・`lcm`・`dist` がない
-- **深い再帰の画面のテストを単独で流す形にした（HAR-020。Cpp-HAR-043 の写し、台帳 XR-066。e161c82。push 済み、CI 52248744166 成功。公開はしていない）**（12-28、田中さん「xrをお願い」）：`scripts/lib/alone-tests.mjs`・`scripts/test.mjs`、`--defer-alone`、`npm run test:alone`、途中の印 `coverage-part`、ハーネスのテスト、わざと壊す確認（mutation）の表に 3 通り、CLAUDE.md・ハーネスの README
-  - 確かめたこと（新しい形で同時に流した）：coverage:check 理由のない行 0、test:dom 31 本・2201 件同じ、わざと壊す確認（mutation）変わった 43 通り検出、続けて test:alone 通過。npm test 1185 本＋単独 1 本
-  - 台帳 XR-066 の PyVisualizer の行は「済み」（agentic-coding-notes 66349a2 と、CI の結果を書いたコミット）。JavaVisualizer がまだなので open のまま。このリポジトリの分は終わり。この引継ぎの更新は文書だけ（HAR-008。次の作業のコミットと一緒に出す）
-- **JS のエンジンのタグを `multilang-lezer-2026.12.27`（8e60ac0）に上げた（dc2db72。push 済み、CI 52124250993 成功。公開はしていない）**（12-27、JSInterpreter の feature/js-lezer のセッションの依頼。CLAUDE.md の「タグを上げる依頼」の範囲。台帳 XR-037・XR-063）：共通コア `.12.15`・画面 `multilang-2026.12.12` は変えていない（依頼の画面 `.12.15` は依頼文の誤り。そのままでよい）。台帳 XR-037 に 1 行（agentic-coding-notes 89923e1、push 済み）。この件は終わり
-  - 確かめたこと：4 つのタグだけの環境で CI と同じ手順でビルドし、エンジンの新旧で Python のサイト（75 ファイル）が 1 バイトも違わない（なので test:dom は流し直していない）。JS の then・catch の this は、旧は反応の記録、新は Node と同じ（globalThis、strict は undefined）。タグだけの環境の coverage:check は理由のない行 0（14146/14156）
-
 ### 次にやること
 
-1. 頼まれている作業はない（JS のエンジンのタグ上げと、`_shot-*.json` の直しは終わり）
+1. **台帳 XR-081 の続き**：`node scripts/compare-lib-release.mjs` → 田中さんの確認を取って push・Release・公開 → 台帳 XR-081 を done にして、依頼元（Visualizers-papers のセッション）に知らせる
 2. 次の候補：学期後に XR-001（作業ブランチのマージ）・XR-009（ハーネスの共有の置き場）・Phase 6。わざと壊す確認（mutation）の全部の通りは最後が 2026-12-07（流すかは田中さんに聞く）
 
 ### 利用者とのやり取りで決まっていること

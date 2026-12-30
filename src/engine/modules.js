@@ -248,7 +248,7 @@ const FACTORIES = {
   queue: makeQueueModule,   // Queue・LifoQueue・PriorityQueue（ADR-048 の段階 2）
   concurrent: makeConcurrentModule,   // パッケージ（下の concurrent.futures を入れる）
   'concurrent.futures': makeFuturesModule,   // ThreadPoolExecutor・Future・as_completed・wait（ADR-048 の段階 2）
-  __future__: makeFutureModule,   // from __future__ import annotations（型注釈は評価しないので、何もしない）
+  __future__: makeFutureModule,   // from __future__ import annotations・division など（何もしない）
 };
 // 案内の一覧には __future__ を出さない（import はできる）
 // パッケージ（concurrent）は、その下のモジュール（concurrent.futures）の名前で並べる

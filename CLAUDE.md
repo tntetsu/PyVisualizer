@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- 反映済み: ADR-052 -->
+<!-- 反映済み: ADR-053 -->
 
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
@@ -64,7 +64,7 @@ PyVisualizer/
 │   ├── unsupported.js        # まだ対応していない名前と書き間違いを見分ける。まだ呼ばない特殊メソッドを知らせる（ADR-051）
 │   ├── special.js            # 自作のクラスの特殊メソッドのうち、値の変換（__int__・__index__ など）と object の既定の動き（ADR-052）
 │   ├── known-names.js        # CPython 3.12 にある名前の表。手で書かず tests/tools/known_names.py で作る。対応するモジュールを足したら作り直す（ADR-051）
-│   ├── text.js               # 文字列の切り分け・検索（split・rsplit・splitlines・find など）の計算
+│   ├── text.js               # 文字列の切り分け・検索（split・rsplit・splitlines・find など）と大文字・小文字の変換（title・capitalize・swapcase。ADR-053）の計算
 │   ├── messages-en.js        # エラーメッセージの英語化（日本語の文型 → CPython と同じ英語。ADR-010）
 │   └── py-debugger.js        # PyDebugger（TraceDebugger の派生、PY_NODE_CATEGORIES。流れのあるトレースの「人」の停止点を足す（ADR-018）。debugger-adapter.js が使う名前でも export）
 ├── src/lib/                  # インタープリター単体（py-interpreter）の入口（ADR-019）：py-interpreter.js（約束する export だけ。投げない run・createDebugger・traceToJSON）・to-json.js（値の JSON の形・切り離した repr）・version.js（版）

@@ -268,17 +268,25 @@ const STATEMENT_TYPES = new Set([
  * Lezer で構文木を作る。@lezer/python は、小数点で終わる小数（90.・1.e5）を「整数 90 の属性」と読み、名前がなければ誤りにする。
  * そこで、10 進の整数のすぐ後ろの「.」を数字の 0 に置き換えた文字列（長さは同じ）を読ませ直す。位置は変わらないので、
  * 数の文字列は元のソースから取り出せる（台帳 XR-068）。文字列・コメントの中は、数のノードにならないので変わらない
+ *
+ * f 文字列の書式指定が「=」で始まる形（f"{n:=05d}"）も、「:=」（代入式）と読んで誤りにする。かっこの外の「:=」は
+ * 書式指定の始まりなので（CPython の決まり）、「=」を空白に置き換えて読ませ直す（書式指定の文字列は元のソースから取り出す。台帳 XR-081）
  */
 function parseTree(src) {
-  const tree = parser.parse(src);
-  const dots = [];
-  tree.iterate({ enter: n => {
-    if (n.name === 'Number' && src[n.to] === '.' && src[n.to + 1] !== '_' && /^\d[\d_]*$/.test(src.slice(n.from, n.to))) dots.push(n.to);
-  } });
-  if (!dots.length) return tree;
-  const chars = src.split('');
-  for (const i of dots) chars[i] = '0';
-  return parser.parse(chars.join(''));
+  let chars = null, tree = parser.parse(src);
+  // 読ませ直すと、誤りに隠れていた次の所が見つかることがあるので、見つからなくなるまで繰り返す
+  for (;;) {
+    const fixes = [];
+    tree.iterate({ enter: n => {
+      if (n.name === 'Number' && src[n.to] === '.' && src[n.to + 1] !== '_' && /^\d[\d_]*$/.test(src.slice(n.from, n.to))) fixes.push([n.to, '0']);
+      if (n.name === 'FormatReplacement' && src[n.to - 1] !== '}' && src[n.to] === ':' && src[n.to + 1] === '=') fixes.push([n.to + 1, ' ']);
+    } });
+    const fresh = fixes.filter(([i, c]) => (chars ?? src)[i] !== c);
+    if (!fresh.length) return tree;
+    chars ??= src.split('');
+    for (const [i, c] of fresh) chars[i] = c;
+    tree = parser.parse(chars.join(''));
+  }
 }
 
 /**

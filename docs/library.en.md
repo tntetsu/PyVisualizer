@@ -16,7 +16,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.26.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/PyVisualizer/lib/py-interpreter-0.1.27.js';
 
   const result = run('x = 1 + 2 * 3\nprint(x)\n');
   console.log(result.status);        // 'ok'
@@ -36,7 +36,7 @@ A single ES module with no other dependencies (the shared core and `@lezer/pytho
 Download `py-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/PyVisualizer/releases) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './py-interpreter-0.1.26.js';
+import { run } from './py-interpreter-0.1.27.js';
 const { status, output, error } = run(source, { stdin: '3\n4\n' });
 ```
 
@@ -45,9 +45,9 @@ const { status, output, error } = run(source, { stdin: '3\n4\n' });
 `py-interpreter-cli-X.Y.Z.mjs` in the Releases (one file with the library bundled in).
 
 ```bash
-node py-interpreter-cli-0.1.26.mjs program.py                  # print the output
-node py-interpreter-cli-0.1.26.mjs program.py input.txt        # input() reads input.txt line by line
-node py-interpreter-cli-0.1.26.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
+node py-interpreter-cli-0.1.27.mjs program.py                  # print the output
+node py-interpreter-cli-0.1.27.mjs program.py input.txt        # input() reads input.txt line by line
+node py-interpreter-cli-0.1.27.mjs program.py --trace out.json # write the trace as JSON (the traceToJSON form)
 ```
 
 | Option | Meaning |
@@ -72,7 +72,7 @@ Only the following exports are promised. The engine's internals (the internal re
 | `repr(value)` | The same string as Python's `repr()` |
 | `typeName(value)` | The same string as Python's `type(x).__name__` |
 | `traceToJSON(trace, options?)` | Convert a whole trace into JSON-ready form (for storing learning logs) |
-| `VERSION` | The version (`'0.1.26'`) |
+| `VERSION` | The version (`'0.1.27'`) |
 | `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (tag and commit of the shared core, PyVisualizer commit) |
 
 ### run(source, options?)
@@ -304,6 +304,7 @@ Old versions are not patched (a fix is a new PATCH). The contents behind a pinne
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.1.27 | 2026-12-30 | Fixed differences from CPython ([ADR-053](adr/ADR-053-format-zero-fill-title-sum-future.md), in Japanese): format specs with both an alignment and zero padding (`f"{5:>05b}"` is `00101`; it used to pad with spaces), format specs that start with `=` (`f"{n:=05d}"`; it used to be a `SyntaxError`), zero padding with a thousands separator (`f"{1234:09,}"` is `0,001,234`), `str.title()`, `capitalize()` and `swapcase()` (`"o’hare".title()` is `O’Hare`, `'ǆ'.capitalize()` is `ǅ`), `sum()` with a list, tuple or user class as the start value (it used to be a `TypeError`; the message for values that cannot be added is now the same as for `+`), and `from __future__ import print_function, division` and the like (it used to be an `ImportError`) |
 | 0.1.26 | 2026-12-29 | More special methods of user classes ([ADR-052](adr/ADR-052-special-methods.md), in Japanese): augmented assignment (`__iadd__` and the like), `__and__`, `__or__`, `__xor__`, `__lshift__`, `__rshift__` and their `__r…__` forms, `__invert__`, `__int__`, `__float__`, `__index__`, `__round__`, `__trunc__`, `__floor__`, `__ceil__`, `__divmod__`, `__reversed__`, `__copy__`, `__deepcopy__`, `__getattr__`, `__setattr__`, `__delattr__`, `__new__`, `__init_subclass__` (with `class A(Base, flag=True)`), `__set_name__` and descriptors (`__get__`, `__set__`, `__delete__`), and `__class_getitem__`. `super().__init__()` in a class without a base, `object.__new__`, `object.__setattr__`, etc. Methods taken from a type, such as `str.upper` (`map(str.upper, xs)`, `key=str.lower`). `translate`, `maketrans`, `casefold`, `expandtabs`, `format_map`, `istitle`, `isascii`, `isidentifier` and `isprintable` of `str`; `fromkeys` and `popitem` of `dict`; `prod`, `lcm`, `dist`, `fmod`, `copysign`, `modf`, `sinh`, `tanh`, `asinh`, `acosh`, `atanh`, `log1p` and `expm1` of `math`. Fixed: `int(None)` and `float([1])` raise `TypeError` (before, `ValueError`); `reversed()` of a set etc. raises `TypeError`; `round("a")` caused an internal error; the message for `+=`; `__r…__` of a derived class is tried first; `hasattr` with a property that raises `AttributeError` |
 | 0.1.25 | 2026-12-29 | Names and syntax that are not supported yet are no longer reported as if they were mistakes ([ADR-051](adr/ADR-051-unsupported-names.md), in Japanese): names that Python has (`str.encode`, `ascii`, `math.prod`, etc.) give `NotImplemented: … exists in Python, but it is not supported yet` (before, `AttributeError` or `NameError`). For unsupported syntax, `error.type` is `'NotImplemented'` (before, `'SyntaxError'`; `status` is still `'syntax-error'`). The message for a module that cannot be imported now distinguishes the standard library from other names. Special methods of user classes that are not called yet (`__getattr__`, `__iadd__`, `__int__`, etc.) are reported instead of silently ignored. `hasattr` is `True` for names that Python has. Fixed: augmented assignment (`|=`, `&=`, `-=`, `^=`, `*=`, `a[i] += [...]`, and on `deque` and `Counter`) was not visible through other names for the same object; `|` and `|=` of dicts, `&` and `|` of `Counter`; formats such as `%#x` and `%.3d`; line continuation after a string containing `#`; an unterminated quote (`s = 'abc`) was accepted |
 | 0.1.24 | 2026-12-28 | Built-in functions and methods no longer silently drop arguments ([ADR-049](adr/ADR-049-builtin-arguments.md), in Japanese): the count of `split`, `splitlines(keepends)`, the ranges of `find` and `startswith`, `default` of `min`/`max`, `zip(strict=True)`, `print(file=…)` and others now work; arguments CPython does not have raise the same `TypeError`, and arguments not supported yet raise `NotImplemented`. `str.rsplit`. Instances of classes with `__call__` can be called like functions ([ADR-050](adr/ADR-050-call-dunder.md), in Japanese). `pow` with 3 arguments, `round`, `range`, `enumerate`, `math.log` and comparison with floats are exact for large integers. Arithmetic on integers too large for a float raises `OverflowError` instead of giving `inf`. Floats ending with a point (`90.`). Programs whose functions are indented differently (tabs in one, spaces in another). In the value JSON, the ends of a `range` beyond the safe integer range are `{"type": "int", "value": "…"}` |

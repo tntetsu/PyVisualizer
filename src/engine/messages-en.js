@@ -379,8 +379,7 @@ const PATTERNS = [
   [null, /^(\S+) には len\(\) を使えません$/,                   (t) => `object of type '${t}' has no len()`],
   [null, /^range\(\) の step に 0 は使えません$/,               () => 'range() arg 3 must not be zero'],
   [null, /^(\S+) には abs\(\) を使えません$/,                   (t) => `bad operand type for abs(): '${t}'`],
-  [null, /^sum\(\) は数値の並びにしか使えません（(\S+) が含まれています）$/,
-    (t) => `unsupported operand type(s) for +: 'int' and '${t}'`],
+  [null, /^sum\(\) では文字列を足せません（''\.join\(並び\) を使います）$/, () => "sum() can't sum strings [use ''.join(seq) instead]"],
   [null, /^(.*) は整数に変換できません$/s, (r) => (/^-?inf$/.test(r) ? 'cannot convert float infinity to integer'
     : r === 'nan' ? 'cannot convert float NaN to integer' : `invalid literal for int() with base 10: ${r}`)],
   [null, /^(.*) は小数に変換できません$/s,                     (r) => `could not convert string to float: ${r}`],

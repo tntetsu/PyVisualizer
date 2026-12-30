@@ -1540,3 +1540,31 @@ test('ADR-052 例7：int(None) は TypeError、a += の誤りは「+=」と書�
   assert.deepEqual(bothBoxes('int(None)\n'), ['TypeError: int() には数か文字列を渡します（NoneType が渡されました）（1行目）', "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType' (line 1)"]);
   assert.deepEqual(bothBoxes('n = 1\nn += "a"\n'), ['TypeError: 「+=」は int と str の組み合わせには使えません（2行目）', "TypeError: unsupported operand type(s) for +=: 'int' and 'str' (line 2)"]);
 });
+
+// ── ADR-053：書式の 0 埋めとそろえ方、title・capitalize・swapcase、sum の初めの値、from __future__（台帳 XR-081） ──
+
+test('ADR-053 例1：そろえ方と 0 埋めを両方書くと、0 で埋まる', () => {
+  assert.deepEqual(output('print(f"{5:>05b}", f"{5:<05d}", format(5, \'>05\'), f"{-5:06d}")\n'), ['00101 50000 00005 -00005']);
+});
+
+test('ADR-053 例2：f 文字列の書式指定が = で始まっても、代入式とは読まない', () => {
+  assert.deepEqual(output('n = 5\nprint(f"{n:=05d}", f"{n:=+5}")\n'), ['00005 +   5']);
+});
+
+test('ADR-053 例3：0 で埋めるときは、埋めた 0 にも桁区切りが入る', () => {
+  assert.deepEqual(output('print(f"{1234:09,}", f"{7:04,}")\n'), ['0,001,234 0,007']);
+});
+
+test('ADR-053 例4：title・capitalize・swapcase は CPython と同じ決まり', () => {
+  assert.deepEqual(output('print("o’hare".title(), "they\'re".title(), \'ǆ\'.capitalize(), \'ǅ\'.swapcase(), \'straße\'.title())\n'), ["O’Hare They'Re ǅ ǅ Straße"]);
+});
+
+test('ADR-053 例5：sum の初めの値にリスト・タプルを渡せる。文字列は TypeError', () => {
+  assert.deepEqual(output('print(sum([[1], [2]], []), sum(((1,), (2,)), ()), sum([1, 2], 10))\n'), ['[1, 2] (1, 2) 13']);
+  assert.deepEqual(bothBoxes("print(sum(['a', 'b'], ''))\n"),
+    ["TypeError: sum() では文字列を足せません（''.join(並び) を使います）（1行目）", "TypeError: sum() can't sum strings [use ''.join(seq) instead] (line 1)"]);
+});
+
+test('ADR-053 例6：from __future__ import print_function, division は何もしない', () => {
+  assert.deepEqual(output('from __future__ import print_function, division\nprint(7 / 2)\n'), ['3.5']);
+});
